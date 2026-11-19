@@ -6,6 +6,15 @@ endif()
 
 if(WIN32)
   enable_language(RC)
+  if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
+    if(NOT UT_STATIC_LINK)
+      message(FATAL_ERROR "The UWP build is a single executable: cmake --preset uwp")
+    endif()
+    set(UT_UWP ON)
+    # Store projects turn the SDL checks on, which make errors of the C runtime calls the old code is full of.
+    add_compile_options(/sdl-)
+    add_compile_definitions(UT_UWP=1)
+  endif()
 elseif(ANDROID)
   if(NOT UT_STATIC_LINK)
     message(FATAL_ERROR "Android needs UT_STATIC_LINK, the app is a single libmain.so: cmake --preset android-arm64")
@@ -52,7 +61,8 @@ endif()
 # Dev.ini and the web page served from build/web read the content through this link.
 file(TO_CMAKE_PATH "$ENV{UT_ASSETS_DIR}" UT_ASSETS_ENV_DIR)
 set(UT_ASSETS_DIR "${UT_ASSETS_ENV_DIR}" CACHE PATH "Content set for development runs, with the packages in src and the packed web files in build/web")
-if(UT_ASSETS_DIR AND NOT ANDROID AND NOT EXISTS ${CMAKE_BINARY_DIR}/assets)
+# The UWP layout gets a copy instead.
+if(UT_ASSETS_DIR AND NOT ANDROID AND NOT UT_UWP AND NOT EXISTS ${CMAKE_BINARY_DIR}/assets)
   if(CMAKE_HOST_WIN32)
     # A junction, because symbolic links need administrator rights on Windows.
     file(TO_NATIVE_PATH ${CMAKE_BINARY_DIR}/assets link)
@@ -143,7 +153,7 @@ else()
 endif()
 if(WIN32)
   target_compile_definitions(ut_common INTERFACE
-    _WIN32_IE=0x0200 _WIN32_WINNT=0x0601 WIN32_LEAN_AND_MEAN
+    _WIN32_IE=0x0200 _WIN32_WINNT=$<IF:$<BOOL:${UT_UWP}>,0x0A00,0x0601> WIN32_LEAN_AND_MEAN
     _CRT_SECURE_NO_WARNINGS _CRT_NON_CONFORMING_SWPRINTFS _WINSOCK_DEPRECATED_NO_WARNINGS
     WINDOWS_IGNORE_PACKING_MISMATCH)  # original code includes windows.h under /Zp4 too
 else()
@@ -273,10 +283,13 @@ if(VCPKG_TOOLCHAIN)
     find_library(GLES_TARGET GLESv3 REQUIRED)
     find_package(LibLZMA REQUIRED)
   elseif(WIN32)
+    if(NOT UT_UWP)
+      # vcpkg has no mimalloc for packaged apps, which keep the C runtime's heap.
+      find_package(mimalloc CONFIG REQUIRED)
+    endif()
     find_package(OpenAL CONFIG REQUIRED)
     find_package(unofficial-angle CONFIG REQUIRED)
     set(GLES_TARGET unofficial::angle::libGLESv2)
-    find_package(mimalloc CONFIG REQUIRED)
   else()
     # Emscripten links its own OpenAL on Web Audio (-lopenal), and WebGL sits behind the GLES3 headers.
     set(GLES_TARGET "")
@@ -335,7 +348,25 @@ else()
   file(WRITE ${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/bullet-config.cmake
     "set(BULLET_ROOT_DIR ${bullet3_SOURCE_DIR})\nset(BULLET_INCLUDE_DIRS ${bullet3_SOURCE_DIR}/src)\nset(BULLET_LIBRARIES \$<BUILD_INTERFACE:BulletDynamics>)\n")
 endif()
-find_package(SDL3 3.2 CONFIG REQUIRED)
+if(UT_UWP)
+  # SDL dropped UWP after SDL2, this fork carries the backend on.
+  include(FetchContent)
+  set(SDL_SHARED ON)
+  set(SDL_STATIC OFF)
+  set(SDL_TEST_LIBRARY OFF)
+  FetchContent_Declare(SDL3
+    GIT_REPOSITORY https://github.com/XboxEmulationHub/SDL3-uwp.git
+    # Branch uwp-3.4.20, by hash so a moved branch cannot change what gets built
+    GIT_TAG ec2e0e7c77ec9a04437eb3ae884d62ae0e6129b4
+    # A git source updates on every configure, which would patch the tree again and fail
+    UPDATE_DISCONNECTED ON
+    # The fork's CMake build leaves the DLL loader out, without which SDL cannot load ANGLE.
+    PATCH_COMMAND git apply ${CMAKE_SOURCE_DIR}/Uwp/sdl3-loadso.patch
+    EXCLUDE_FROM_ALL)
+  FetchContent_MakeAvailable(SDL3)
+else()
+  find_package(SDL3 3.2 CONFIG REQUIRED)
+endif()
 add_subdirectory(Tools/NVTriStrip)
 add_subdirectory(metoolkit-karma)
 
@@ -376,6 +407,10 @@ if(ANDROID)
 endif()
 if(EMSCRIPTEN)
   add_subdirectory(Emscripten)
+  return()
+endif()
+if(UT_UWP)
+  add_subdirectory(Uwp)
   return()
 endif()
 

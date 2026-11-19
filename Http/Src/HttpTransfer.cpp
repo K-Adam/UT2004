@@ -12,6 +12,9 @@
 #include <dirent.h>
 #include <fstream>
 #include <sstream>
+#elif UT_UWP
+#include <windows.h>
+#include <wincrypt.h>
 #endif
 #pragma pack(pop)
 
@@ -36,6 +39,31 @@ const std::string* SystemCaBundle()
 				if( !All.empty() )
 					break;
 			}
+		return All;
+	}();
+	return &Certs;
+}
+#elif UT_UWP
+// curl is built on OpenSSL for packaged apps and does not read the Windows certificate store there.
+const std::string* SystemCaBundle()
+{
+	static const std::string Certs = []()
+	{
+		std::string All;
+		if( HCERTSTORE Store = CertOpenSystemStoreW( 0, L"ROOT" ) )
+		{
+			for( PCCERT_CONTEXT Cert = NULL; (Cert = CertEnumCertificatesInStore( Store, Cert )) != NULL; )
+			{
+				DWORD Size = 0;
+				if( CryptBinaryToStringA( Cert->pbCertEncoded, Cert->cbCertEncoded, CRYPT_STRING_BASE64HEADER, NULL, &Size ) )
+				{
+					std::string Pem( Size, 0 );
+					if( CryptBinaryToStringA( Cert->pbCertEncoded, Cert->cbCertEncoded, CRYPT_STRING_BASE64HEADER, &Pem[0], &Size ) )
+						All.append( Pem, 0, Size );
+				}
+			}
+			CertCloseStore( Store, 0 );
+		}
 		return All;
 	}();
 	return &Certs;

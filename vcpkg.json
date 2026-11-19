@@ -2,7 +2,7 @@
   "dependencies": [
     "zlib",
     "libvorbis",
-    "sdl3",
+    { "name": "sdl3", "platform": "!uwp" },
     { "name": "openal-soft", "platform": "!emscripten" },
     "bullet3",
     "libsquish",
@@ -14,7 +14,7 @@
     { "name": "nlohmann-json", "platform": "windows | android | emscripten" },
     { "name": "curl", "platform": "windows | android" },
     { "name": "gtest", "platform": "windows" },
-    { "name": "mimalloc", "platform": "windows" }
+    { "name": "mimalloc", "platform": "windows & !uwp" }
   ],
   "overrides": [
     { "name": "libdatachannel", "version": "0.24.7" },
