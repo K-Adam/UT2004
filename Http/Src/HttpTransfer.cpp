@@ -254,6 +254,9 @@ bool FHttpTransfer::Poll()
 		return true;
 	int Running = 0, Left = 0;
 	curl_multi_perform( Impl->Multi, &Running );
+	curl_off_t Announced = 0;
+	if( !Length && curl_easy_getinfo( Impl->Easy, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &Announced ) == CURLE_OK && Announced > 0 )
+		Length = Announced;
 	if( Running )
 		return false;
 	Done = true;

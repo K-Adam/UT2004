@@ -61,8 +61,7 @@ endif()
 # Dev.ini and the web page served from build/web read the content through this link.
 file(TO_CMAKE_PATH "$ENV{UT_ASSETS_DIR}" UT_ASSETS_ENV_DIR)
 set(UT_ASSETS_DIR "${UT_ASSETS_ENV_DIR}" CACHE PATH "Content set for development runs, with the packages in src and the packed web files in build/web")
-# The UWP layout gets a copy instead.
-if(UT_ASSETS_DIR AND NOT ANDROID AND NOT UT_UWP AND NOT EXISTS ${CMAKE_BINARY_DIR}/assets)
+if(UT_ASSETS_DIR AND NOT ANDROID AND NOT EXISTS ${CMAKE_BINARY_DIR}/assets)
   if(CMAKE_HOST_WIN32)
     # A junction, because symbolic links need administrator rights on Windows.
     file(TO_NATIVE_PATH ${CMAKE_BINARY_DIR}/assets link)
@@ -283,7 +282,9 @@ if(VCPKG_TOOLCHAIN)
     find_library(GLES_TARGET GLESv3 REQUIRED)
     find_package(LibLZMA REQUIRED)
   elseif(WIN32)
-    if(NOT UT_UWP)
+    if(UT_UWP)
+      find_package(LibLZMA REQUIRED)
+    else()
       # vcpkg has no mimalloc for packaged apps, which keep the C runtime's heap.
       find_package(mimalloc CONFIG REQUIRED)
     endif()
@@ -360,8 +361,8 @@ if(UT_UWP)
     GIT_TAG ec2e0e7c77ec9a04437eb3ae884d62ae0e6129b4
     # A git source updates on every configure, which would patch the tree again and fail
     UPDATE_DISCONNECTED ON
-    # The fork's CMake build leaves the DLL loader out, without which SDL cannot load ANGLE.
-    PATCH_COMMAND git apply ${CMAKE_SOURCE_DIR}/Uwp/sdl3-loadso.patch
+    # The fork's CMake build leaves the DLL loader out, without which SDL cannot load ANGLE, and it reports fullscreen it did not get.
+    PATCH_COMMAND git apply ${CMAKE_SOURCE_DIR}/Uwp/sdl3-uwp.patch
     EXCLUDE_FROM_ALL)
   FetchContent_MakeAvailable(SDL3)
 else()
