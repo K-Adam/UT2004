@@ -10,7 +10,7 @@ addToLibrary({
     budget: 256 << 20,
     chunks: new Map(),
     async load(node, index) {
-      node.contentBlob ??= await Module.readContent(node.contentPath);
+      node.contentBlob ??= await Module.readContent(node.contentPath, node.contentHash);
       const start = index * UTContent.chunk;
       return new Uint8Array(await node.contentBlob.slice(start, start + UTContent.chunk).arrayBuffer());
     },
@@ -54,6 +54,7 @@ addToLibrary({
     // A failed read reaches FArchiveFileReader as one, for example when the browser cleared the storage.
     return Promise.all(missing.map(async (index) => chunks.set(key(index), await UTContent.load(node, index)))).then(copy, (e) => {
       err(e);
+      Module.contentFailed(e);
       return -1;
     });
   },

@@ -136,8 +136,9 @@ namespace
 class FArchiveFileReader : public FArchive
 {
 public:
-	FArchiveFileReader( FILE* InFile, FOutputDevice* InError, INT InSize )
-	:	File		( InFile )
+	FArchiveFileReader( const TCHAR* InFilename, FILE* InFile, FOutputDevice* InError, INT InSize )
+	:	Filename	( InFilename )
+	,	File		( InFile )
 	,	Error		( InError )
 	,	Size		( InSize )
 	,	Pos			( 0 )
@@ -156,7 +157,7 @@ public:
 		BufferBase = Pos;
 		BufferCount = Min( Min( Max( HintCount, 0 ), (INT)(ARRAY_COUNT(Buffer) - (Pos&(ARRAY_COUNT(Buffer)-1))) ), Size-Pos );
 		if( !Read( Buffer, BufferCount ) )
-			Error->Logf( TEXT("read failed: BufferCount=%i errno=%i"), BufferCount, (INT)errno );
+			Error->Logf( TEXT("read failed %s: BufferCount=%i errno=%i"), *Filename, BufferCount, (INT)errno );
 	}
 	void Seek( INT InPos )
 	{
@@ -167,7 +168,7 @@ public:
 		if( lseek( fileno(File), InPos, SEEK_SET )<0 )
 		{
 			ArIsError = 1;
-			Error->Logf( TEXT("seek failed %i/%i: %i %i"), InPos, Size, Pos, (INT)errno );
+			Error->Logf( TEXT("seek failed %s %i/%i: %i %i"), *Filename, InPos, Size, Pos, (INT)errno );
 		}
 		FLOAT DeltaTime = appSeconds() - StartTime;
 		if( DeltaTime < 100.f )
@@ -203,7 +204,7 @@ public:
 				if( Length >= ARRAY_COUNT(Buffer) )
 				{
 					if( !Read( V, Length ) )
-						Error->Logf( TEXT("read failed: Length=%i errno=%i"), Length, (INT)errno );
+						Error->Logf( TEXT("read failed %s: Length=%i errno=%i"), *Filename, Length, (INT)errno );
 					Pos += Length;
 					BufferBase += Length;
 					return;
@@ -213,7 +214,7 @@ public:
 				if( Copy<=0 )
 				{
 					ArIsError = 1;
-					Error->Logf( TEXT("ReadFile beyond EOF %i+%i/%i"), Pos, Length, Size );
+					Error->Logf( TEXT("ReadFile beyond EOF %s %i+%i/%i"), *Filename, Pos, Length, Size );
 				}
 				if( ArIsError )
 					return;
@@ -226,6 +227,7 @@ public:
 		unguardSlow;
 	}
 private:
+	FString			Filename;
 	FILE*			File;
 	FOutputDevice*	Error;
 	INT				Size;
@@ -411,7 +413,7 @@ FArchive* FFileManagerStd::CreateFileReader( const TCHAR* Filename, DWORD Flags,
 			appErrorf( TEXT("Failed to read file: %s"), Filename );
 		return NULL;
 	}
-	return new(TEXT("FileReader"))FArchiveFileReader( File, Error, (INT)Size );
+	return new(TEXT("FileReader"))FArchiveFileReader( Filename, File, Error, (INT)Size );
 	unguard;
 }
 

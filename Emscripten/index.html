@@ -162,9 +162,14 @@ const put = (path, value) => new Promise((resolve, reject) => {
   tx.onabort = () => reject(tx.error);
 });
 
-async function readContent(path) {
+let deletedElsewhere = false;
+const DELETED_ELSEWHERE = 'The stored game content was deleted in another tab, reload the page.';
+async function readContent(path, hash) {
+  if (deletedElsewhere) throw new Error(DELETED_ELSEWHERE);
   const entry = await request(store('readonly').get(path));
   if (!entry) throw new Error(`${path} is missing from the browser storage, reload the page.`);
+  // A content update in another tab would hand the open package new bytes at its old offsets.
+  if (entry.hash !== hash) throw new Error(`${path} was replaced by another tab, reload the page.`);
   return entry.blob;
 }
 
@@ -415,7 +420,10 @@ async function sync() {
   opening.onupgradeneeded = () => opening.result.createObjectStore('files');
   db = await request(opening);
   // Lets another tab delete the stored content.
-  db.onversionchange = () => db.close();
+  db.onversionchange = () => {
+    deletedElsewhere = true;
+    db.close();
+  };
 
   if (localStorage.getItem(ZIP_KEY)) {
     files = await storedFiles();
@@ -464,7 +472,7 @@ async function linked() {
   alert('The server of this link is not online, or this browser cannot join it.');
 }
 
-let places = 0;
+let places = 0, contentError;
 var Module = {
   canvas,
   // The game lists servers from the web master and joins them over WebRTC.
@@ -502,12 +510,13 @@ var Module = {
       FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
       const node = FS.create(path, 0o444);
       node.contentPath = f.path;
+      node.contentHash = f.hash;
       node.usedBytes = f.size;
       node.contents = null;
       if (f.size <= RESIDENT) resident.push(node);
     }
     Module.addRunDependency('content');
-    Promise.all(resident.map(async (node) => (node.contents = new Uint8Array(await (await readContent(node.contentPath)).arrayBuffer()))))
+    Promise.all(resident.map(async (node) => (node.contents = new Uint8Array(await (await readContent(node.contentPath, node.contentHash)).arrayBuffer()))))
       .then(() => Module.removeRunDependency('content'), (e) => stop(e.message, true));
   }],
   showSplash: (bmp) => {
@@ -516,7 +525,11 @@ var Module = {
   },
   hideSplash: () => splash.remove(),
   onAbort: (what) => stop(`The game stopped: ${what}`),
+  // A package opened before the delete reads its cached blob, which fails with the browser's own generic error.
+  contentFailed: (e) => (contentError ??= deletedElsewhere ? new Error(DELETED_ELSEWHERE) : e),
   gameError: (text, reportUrl, log) => {
+    // The engine stops on a package it could not read, which is the storage's fault rather than a bug to report.
+    if (contentError) return crash(contentError.message);
     const note = '\n\nSend report sends this text and the end of the log to the developers of this port. Your player name and network addresses are taken out of it.';
     crash('The game stopped on an error.', text + (reportUrl ? note : ''));
     const report = document.getElementById('report');
