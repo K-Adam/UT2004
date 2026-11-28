@@ -264,7 +264,7 @@ void FCoronaRender::RenderCoronas( FLevelSceneNode* SceneNode, FRenderInterface*
 		ALight* Light = Cast<ALight>(Actor);
 
 		if(		!Actor
-			||	!((CoronaLights[i].iActor <= SceneNode->Viewport->Actor->GetLevel()->Actors.Num()) && 
+			||	!(SceneNode->Viewport->Actor->GetLevel()->Actors.IsValidIndex(CoronaLights[i].iActor) &&
 				(SceneNode->Viewport->Actor->GetLevel()->Actors(CoronaLights[i].iActor)==Actor))
 			||	Actor->bDeleteMe
 			||	!Actor->Skins.Num()
