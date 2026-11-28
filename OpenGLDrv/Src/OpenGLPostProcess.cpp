@@ -808,7 +808,8 @@ void UOpenGLRenderDevice::PostProcess(UBOOL ViewValid,const FMatrix& CameraToScr
 	glUniform4fv(glGetUniformLocation(CompositeProgram,"Fog"),1,&ViewFog.X);
 	glUniform3fv(glGetUniformLocation(CompositeProgram,"FogColor"),1,&RenderInterface.ViewFogColor.X);
 	// The time wraps so the waves keep their precision, a jump every quarter hour goes unseen.
-	glUniform2f(glGetUniformLocation(CompositeProgram,"Haze"),ViewValid && HeatHaze ? 1.f : 0.f,(FLOAT)fmod(appSeconds(),1024.0));
+	APlayerController* Player = RenderInterface.Viewport->Actor;
+	glUniform2f(glGetUniformLocation(CompositeProgram,"Haze"),ViewValid && HeatHaze ? 1.f : 0.f,Player ? appFmod(Player->Level->TimeSeconds,1024.f) : 0.f);
 	glUniform4fv(glGetUniformLocation(CompositeProgram,"Blasts"),2 * HEAT_BLASTS,&Blasts[0].X);
 	glUniformMatrix4fv(glGetUniformLocation(CompositeProgram,"Reproject"),1,GL_FALSE,&Reproject.M[0][0]);
 	glUniform4fv(glGetUniformLocation(CompositeProgram,"PrevProj"),1,&PrevProj.X);
