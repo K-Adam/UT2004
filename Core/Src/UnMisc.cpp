@@ -1663,7 +1663,7 @@ CORE_API UBOOL appUpdateFileModTime( TCHAR* Filename )
 CORE_API UBOOL appLoadFileToArray( TArray<BYTE>& Result, const TCHAR* Filename, FFileManager* FileManager, DWORD ReadFlags, UBOOL bLogErrors )
 {
 	guard(appLoadFileToArray);
-	FArchive* Reader = FileManager->CreateFileReader( Filename, ReadFlags, bLogErrors ? GLog : NULL );
+	FArchive* Reader = FileManager->CreateFileReader( Filename, ReadFlags, bLogErrors ? GLog : GNull );
 	if( !Reader )
 		return 0;
 	Result.Empty();
@@ -1682,7 +1682,7 @@ CORE_API UBOOL appLoadFileToArray( TArray<BYTE>& Result, const TCHAR* Filename, 
 CORE_API UBOOL appLoadFileToString( FString& Result, const TCHAR* Filename, FFileManager* FileManager, DWORD ReadFlags, UBOOL bLogErrors )
 {
 	guard(appLoadFileToString);
-	FArchive* Reader = FileManager->CreateFileReader( Filename, ReadFlags, bLogErrors ? GLog : NULL );
+	FArchive* Reader = FileManager->CreateFileReader( Filename, ReadFlags, bLogErrors ? GLog : GNull );
 	if( !Reader )
 		return 0;
 	INT Size = Reader->TotalSize();
@@ -1726,7 +1726,7 @@ CORE_API UBOOL appLoadFileToString( FString& Result, const TCHAR* Filename, FFil
 CORE_API UBOOL appSaveArrayToFile( const TArray<BYTE>& Array, const TCHAR* Filename, FFileManager* FileManager, DWORD WriteFlags, UBOOL bLogErrors )
 {
 	guard(appSaveArrayToFile);
-	FArchive* Ar = FileManager->CreateFileWriter( Filename, WriteFlags, bLogErrors ? GLog : NULL );
+	FArchive* Ar = FileManager->CreateFileWriter( Filename, WriteFlags, bLogErrors ? GLog : GNull );
 	if( !Ar )
 		return 0;
 	Ar->Serialize( const_cast<BYTE*>(Array.GetTypedData()), Array.Num() );
@@ -1744,7 +1744,7 @@ CORE_API UBOOL appSaveStringToFile( const FString& String, const TCHAR* Filename
 	guard(appSaveStringToFile);
 	if( !String.Len() )
 		return 0;
-	FArchive* Ar = FileManager->CreateFileWriter( Filename, WriteFlags, bLogErrors ? GLog : NULL );
+	FArchive* Ar = FileManager->CreateFileWriter( Filename, WriteFlags, bLogErrors ? GLog : GNull );
 	if( !Ar )
 		return 0;
 	UBOOL SaveAsUnicode=0, Success=1;
