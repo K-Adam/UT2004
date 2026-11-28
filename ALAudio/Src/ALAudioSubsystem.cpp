@@ -38,6 +38,28 @@ Revision history:
 #undef ALC_PROC
 #endif
 
+#if __EMSCRIPTEN__
+#include <emscripten/html5.h>
+
+static ALCdevice* VisibilityDevice = NULL;
+
+static void SetDevicePaused( UBOOL Pause )
+{
+	typedef void (*DeviceFunc)( ALCdevice* );
+	static DeviceFunc PauseDevice = (DeviceFunc) ::alcGetProcAddress( NULL, "alcDevicePauseSOFT" );
+	static DeviceFunc ResumeDevice = (DeviceFunc) ::alcGetProcAddress( NULL, "alcDeviceResumeSOFT" );
+	if( VisibilityDevice )
+		(Pause ? PauseDevice : ResumeDevice)( VisibilityDevice );
+}
+
+// A hidden tab throttles the main loop, so the queued audio would stutter. Freeze it instead.
+static bool OnVisibilityChange( int, const EmscriptenVisibilityChangeEvent* Event, void* )
+{
+	SetDevicePaused( Event->hidden );
+	return false;
+}
+#endif
+
 #if SUPPORTS_EAX
 // The below two headers are not standard EAX SDK headers!
 #include "eax3.h"
@@ -173,6 +195,11 @@ void UALAudioSubsystem::Shutdown()
 		alcProcessContext( SoundContext );
 		alcMakeContextCurrent( NULL );
 		alcDestroyContext( SoundContext );
+#if __EMSCRIPTEN__
+		// The paused state is global in Emscripten and would carry over to the next device.
+		SetDevicePaused( 0 );
+		VisibilityDevice = NULL;
+#endif
 		alcCloseDevice( SoundDevice );
 
 		SetViewport(NULL);
@@ -427,6 +454,16 @@ UBOOL UALAudioSubsystem::Init()
 	LastVoiceTime	= GCurrentTime;
 	Listener		= new FListener();
 	USound::Audio	= this;
+
+#if __EMSCRIPTEN__
+	VisibilityDevice = SoundDevice;
+	// Removing the handler later would remove SDL's too, so it stays registered.
+	static const EMSCRIPTEN_RESULT VisibilityHook = emscripten_set_visibilitychange_callback( NULL, false, OnVisibilityChange );
+	// The page may have been hidden while it loaded.
+	EmscriptenVisibilityChangeEvent Visibility;
+	if( emscripten_get_visibility_status( &Visibility ) == EMSCRIPTEN_RESULT_SUCCESS )
+		SetDevicePaused( Visibility.hidden );
+#endif
 
 	debugf(NAME_Init,TEXT("ALAudio: subsystem initialized."));
 	return 1;
