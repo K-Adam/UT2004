@@ -1368,6 +1368,17 @@ void USDLViewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 					Input->ResetInput();
 				break;
 
+#ifdef __EMSCRIPTEN__
+			// SDL drops relative mode on blur and cannot restore it while the cursor is off the canvas.
+			case SDL_EVENT_WINDOW_MOUSE_ENTER:
+				if( MouseIsGrabbed )
+				{
+					SDL_SetWindowRelativeMouseMode( Client->Window, false );
+					UpdateMouseGrabState();
+				}
+				break;
+#endif
+
 			// The browser or the window manager left fullscreen without the engine asking.
 			case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
 				if( BlitFlags & BLIT_Fullscreen )
