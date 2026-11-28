@@ -315,6 +315,23 @@ else()
     COPY ${CMAKE_SOURCE_DIR}/ports/speex/CMakeLists.txt)
   pkg_check_modules(SPEEXDSP REQUIRED IMPORTED_TARGET GLOBAL speexdsp)
   target_link_libraries(speex PUBLIC PkgConfig::SPEEXDSP)
+  # Distributions change Bullet's soname every release, so it is linked statically, at the version vcpkg ships.
+  # Its own CMake is skipped, the unity sources build the three libraries Karma needs.
+  include(FetchContent)
+  FetchContent_Declare(bullet3
+    URL https://github.com/bulletphysics/bullet3/archive/3.25.tar.gz
+    URL_HASH SHA512=7086e5fcf69635801bb311261173cb8d173b712ca1bd78be03df48fad884674e85512861190e45a1a62d5627aaad65cde08c175c44a3be9afa410d3dfd5358d4
+    SOURCE_SUBDIR none)
+  FetchContent_MakeAvailable(bullet3)
+  foreach(lib LinearMath BulletCollision BulletDynamics)
+    add_library(${lib} STATIC ${bullet3_SOURCE_DIR}/src/bt${lib}All.cpp)
+    target_include_directories(${lib} SYSTEM PUBLIC ${bullet3_SOURCE_DIR}/src)
+  endforeach()
+  target_link_libraries(BulletCollision PUBLIC LinearMath)
+  target_link_libraries(BulletDynamics PUBLIC BulletCollision)
+  # Karma's install export would otherwise need these targets, the game never installs Karma.
+  file(WRITE ${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/bullet-config.cmake
+    "set(BULLET_ROOT_DIR ${bullet3_SOURCE_DIR})\nset(BULLET_INCLUDE_DIRS ${bullet3_SOURCE_DIR}/src)\nset(BULLET_LIBRARIES \$<BUILD_INTERFACE:BulletDynamics>)\n")
 endif()
 find_package(SDL3 3.2 CONFIG REQUIRED)
 add_subdirectory(Tools/NVTriStrip)
