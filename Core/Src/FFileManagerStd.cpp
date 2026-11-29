@@ -717,9 +717,12 @@ static void SearchDirectory( TArray<FString>& Result, const TCHAR* Filename, UBO
 			continue;
 		if( !WildcardMatch( *Pattern, *Name ) || Result.FindItemIndex( Name )!=INDEX_NONE )
 			continue;
-		// Type check after the name match, a stat per entry takes seconds on a network drive
+		// Type check after the name match, a stat per entry takes seconds on a network drive.
+		// The entry's own answer costs nothing but fails on Android's shared storage, then the path is asked.
 		std::error_code TypeEc;
 		UBOOL IsDirectory = It->is_directory( TypeEc );
+		if( TypeEc )
+			IsDirectory = fs::is_directory( It->path(), TypeEc );
 		if( !TypeEc && (IsDirectory ? Directories : Files) )
 			new(Result)FString( Name );
 	}
