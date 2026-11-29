@@ -15,6 +15,9 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #include "GamepadMotion.hpp"
 #include "SDLDrv.h"
@@ -452,6 +455,28 @@ UBOOL USDLViewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 			TextToSpeech( FString(Cmd), 1.f );
 		return 1;
 	}
+
+#ifdef __ANDROID__
+	// The launcher unpacks the APK's files again without the first stamp and asks for the content again without the second.
+	else if( ParseCommand(&Cmd,TEXT("GAMEFILES")) )
+	{
+		if( ParseCommand(&Cmd,TEXT("REPAIR")) )
+			GFileManager->Delete( TEXT("../../assets.stamp") );
+		else if( ParseCommand(&Cmd,TEXT("CONTENT")) )
+			GFileManager->Delete( TEXT("../../content.stamp") );
+		Ar.Log( TEXT("ANDROID") );
+		return 1;
+	}
+#elif defined(__EMSCRIPTEN__)
+	// The page deletes its stored content once the game has exited, so the inis are saved first.
+	else if( ParseCommand(&Cmd,TEXT("GAMEFILES")) )
+	{
+		if( ParseCommand(&Cmd,TEXT("CONTENT")) )
+			EM_ASM( Module.forget = true; );
+		Ar.Log( TEXT("WEB") );
+		return 1;
+	}
+#endif
 
         // vi style quit commands.
     else if ((ParseCommand(&Cmd,TEXT(":wq"))) || (ParseCommand(&Cmd,TEXT(":q!"))))

@@ -137,15 +137,28 @@ function crash(text, info) {
   stop(text, true, info);
 }
 
-forget.onclick = async () => {
-  if (!confirm('Delete the game content stored in this browser? Playing again needs a new download.')) return;
+forget.onclick = () => {
+  if (confirm('Delete the game content stored in this browser? Playing again needs a new download.')) forgetContent();
+};
+
+async function forgetContent() {
   // An open connection would block the delete.
   db?.close();
-  await request(indexedDB.deleteDatabase('ut2004-content')).catch(() => {});
+  try {
+    const deleting = indexedDB.deleteDatabase('ut2004-content');
+    // Another tab that keeps the content open holds the delete up, it goes on once that tab is closed.
+    deleting.onblocked = () => {
+      canvas.hidden = pick.hidden = true;
+      stop('Close the other tabs of the game to delete the stored content.');
+    };
+    await request(deleting);
+  } catch (e) {
+    return crash(`The stored content could not be deleted: ${e.message}`);
+  }
   localStorage.removeItem(ZIP_KEY);
   localStorage.removeItem(SYNCED_KEY);
   location.reload();
-};
+}
 
 const gb = (n) => (n / 2 ** 30).toFixed(1) + ' GB';
 const mb = (n) => Math.round(n / 2 ** 20) + ' MB';
@@ -559,6 +572,7 @@ var Module = {
   },
   // The engine has shut down, and passes the arguments when it did so to start a server.
   gameExit: (server) => {
+    if (Module.forget) return forgetContent();
     if (server) sessionStorage.setItem(SERVER_KEY, server);
     else sessionStorage.removeItem(SERVER_KEY);
     if (server || serverCmd) return location.reload();
