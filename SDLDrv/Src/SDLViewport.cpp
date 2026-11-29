@@ -17,6 +17,7 @@
 #include <fcntl.h>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <emscripten/html5.h>
 #endif
 
 #include "GamepadMotion.hpp"
@@ -1395,13 +1396,17 @@ void USDLViewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 
 #ifdef __EMSCRIPTEN__
 			// SDL drops relative mode on blur and cannot restore it while the cursor is off the canvas.
+			// Firefox also sends enter events during a lock, and a re-lock there shows its banner again.
 			case SDL_EVENT_WINDOW_MOUSE_ENTER:
-				if( MouseIsGrabbed )
+			{
+				EmscriptenPointerlockChangeEvent Lock;
+				if( MouseIsGrabbed && !(emscripten_get_pointerlock_status( &Lock ) == EMSCRIPTEN_RESULT_SUCCESS && Lock.isActive) )
 				{
 					SDL_SetWindowRelativeMouseMode( Client->Window, false );
 					UpdateMouseGrabState();
 				}
 				break;
+			}
 #endif
 
 			// The browser or the window manager left fullscreen without the engine asking.
