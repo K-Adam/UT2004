@@ -362,6 +362,10 @@ void UPlayInfo::execAddSetting( FFrame& Stack, RESULT_DECL )
 	P_GET_UBOOL_OPTX(bAdvanced,0);
 	P_FINISH;
 
+	// Retail script limits the player counts to 32, the game takes 128.
+	if( Extras==TEXT("3;0:32") && (PropertyName==TEXT("MaxPlayers") || PropertyName==TEXT("MaxSpectators") || PropertyName==TEXT("MinPlayers")) )
+		Extras = TEXT("3;0:128");
+
 	UBOOL& bResult = *(UBOOL*)Result = 0;
 
 	UProperty *Prop = NULL;

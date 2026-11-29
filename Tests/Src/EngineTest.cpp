@@ -28,11 +28,11 @@ void RunGame( FLOAT Seconds )
 
 static void Travel( const TCHAR* URL )
 {
-	ULevel* Old = GTestEngine->GLevel;
 	GTestEngine->Exec( *FString::Printf( TEXT("servertravel %s"), URL ) );
 	// The switch waits out the net driver's ServerTravelPause.
 	RunGame( 6.f );
-	ASSERT_NE( Old, GTestEngine->GLevel ) << "no map change to " << TCHAR_TO_ANSI(URL);
+	// By its age, as a reload of the same map can land on the old level's address.
+	ASSERT_LT( GTestEngine->GLevel->GetLevelInfo()->TimeSeconds, 6.f ) << "no map change to " << TCHAR_TO_ANSI(URL);
 }
 
 static INT CountObjects()
@@ -170,6 +170,20 @@ TEST( Engine, OnslaughtRuns )
 		}
 	}
 	EXPECT_GT( Vehicles, 0 );
+}
+
+TEST( Engine, MaxPlayersAboveRetailLimit )
+{
+	Travel( TEXT("DM-Rankin?game=XGame.xDeathMatch?MaxPlayers=128") );
+	AGameInfo* Game = GTestEngine->GLevel->GetLevelInfo()->Game;
+	ASSERT_TRUE( Game );
+	EXPECT_EQ( 128, Game->MaxPlayers );
+	for( INT i=0; i<33; i++ )
+	{
+		FString Error;
+		ASSERT_TRUE( Game->eventLogin( TEXT(""), FString::Printf( TEXT("?Name=Player%i"), i ), Error ) )
+			<< "player " << i+1 << ": " << TCHAR_TO_ANSI(*Error);
+	}
 }
 
 TEST( Engine, MapChangesDoNotLeak )

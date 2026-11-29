@@ -2498,7 +2498,27 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		// Init the game.
 		if( Info->Game )
 		{		
+			// Retail script clamps these to 32 in InitGame.
+			static const TCHAR* Limits[][2] =
+			{
+				{ TEXT("MaxPlayers="), TEXT("MaxPlayers") },
+				{ TEXT("MaxSpectators="), TEXT("MaxSpectators") },
+				{ TEXT("MinPlayers="), TEXT("MinPlayers") },
+				{ TEXT("NumBots="), TEXT("InitialBots") },
+			};
+			INT* Values[ARRAY_COUNT(Limits)];
+			INT Wanted[ARRAY_COUNT(Limits)];
+			for( INT i=0; i<ARRAY_COUNT(Limits); i++ )
+			{
+				UIntProperty* Property = FindField<UIntProperty>( Info->Game->GetClass(), Limits[i][1] );
+				Values[i] = Property ? (INT*)((BYTE*)Info->Game + Property->Offset) : NULL;
+				const TCHAR* Option = URL.GetOption( Limits[i][0], NULL );
+				Wanted[i] = (Option && *Option) ? appAtoi( Option ) : Values[i] ? *Values[i] : 0;
+			}
 			Info->Game->eventInitGame( Options, Error );
+			for( INT i=0; i<ARRAY_COUNT(Limits); i++ )
+				if( Values[i] && *Values[i]==32 && Wanted[i]>32 )
+					*Values[i] = Min( Wanted[i], 128 );
 			Info->Game->eventSetGrammar();
 		}
 
