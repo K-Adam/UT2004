@@ -26,9 +26,65 @@
 	"	SceneLight Lights[8];\n" \
 	"};\n"
 
+// FDynamicLight::SampleIntensity. Light types: 0 sunlight, 1 cylinder, 2 non incidence,
+// 3 quadratic non incidence, 4 point, 5 spot.
+#define OGL_LIGHT_FUNCTIONS \
+	"float SampleIntensity(int i, vec3 P, vec3 N)\n" \
+	"{\n" \
+	"	float Type = Lights[i].Params.x;\n" \
+	"	if (Type < 0.5)\n" \
+	"	{\n" \
+	"		float D = dot(Lights[i].Direction.xyz, N);\n" \
+	"		return D < 0.0 ? -2.0 * D : 0.0;\n" \
+	"	}\n" \
+	"	vec3 V = Lights[i].Position.xyz - P;\n" \
+	"	float R = Lights[i].Position.w;\n" \
+	"	float D2 = dot(V, V);\n" \
+	"	float D = sqrt(D2);\n" \
+	"	if (Type < 1.5)\n" \
+	"		return D < R ? max(0.0, 1.0 - dot(V.xy, V.xy) / (R * R)) * 2.0 : 0.0;\n" \
+	"	float VN = dot(V, N);\n" \
+	/* Per pixel the non incidence lights would end in a hard line where the surface turns away and at the radius, so both ends fade. */ \
+	"	float Soft = Options.x > 1.5 ? 1.0 : smoothstep(0.0, 0.1, VN / max(D, 0.0001)) * (1.0 - smoothstep(0.8, 1.0, D / R));\n" \
+	"	if (Type < 2.5)\n" \
+	"		return sqrt(max(1.02 - D / R, 0.0)) * 2.0 * Soft;\n" \
+	"	if (Type < 3.5)\n" \
+	"		return max(1.02 - D2 / (R * R), 0.0) * 2.0 * Soft;\n" \
+	"	if (VN <= 0.0 || D > R)\n" \
+	"		return 0.0;\n" \
+	"	float A = D / R;\n" \
+	"	float Attenuation = (2.0 * A * A * A - 3.0 * A * A + 1.0) * VN / max(D, 0.0001) * 2.0;\n" \
+	"	if (Type < 4.5)\n" \
+	"		return Attenuation;\n" \
+	"	float Sine = Lights[i].Params.y;\n" \
+	"	float RSine = 1.0 / max(1.0 - Sine, 0.0001);\n" \
+	"	float VDotV = -dot(V, Lights[i].Direction.xyz);\n" \
+	"	if (VDotV > 0.0 && VDotV * VDotV > Sine * Sine * D2)\n" \
+	"	{\n" \
+	"		float S = VDotV * RSine / D - Sine * RSine;\n" \
+	"		return S * S * Attenuation;\n" \
+	"	}\n" \
+	"	return 0.0;\n" \
+	"}\n" \
+	"vec3 SumLights(vec3 P, vec3 N)\n" \
+	"{\n" \
+	"	float Length = dot(N, N);\n" \
+	"	N = Length > 0.0 ? N * inversesqrt(Length) : N;\n" \
+	"	vec3 Light = Ambient.rgb;\n" \
+	"	int Count = int(Ambient.w);\n" \
+	"	for (int i = 0; i < 8; i++)\n" \
+	"	{\n" \
+	"		if (i >= Count)\n" \
+	"			break;\n" \
+	"		Light += Lights[i].Color.rgb * SampleIntensity(i, P, N);\n" \
+	"	}\n" \
+	"	return Light;\n" \
+	"}\n"
+
 // Compiled behind a header with the version line, and INSTANCED for the variant DrawInstanced uses.
 const ANSICHAR* OpenGLVertexShader =
 	OGL_SCENE_BLOCK
+	OGL_LIGHT_FUNCTIONS
 	"uniform mat4 LocalToWorld;\n"
 	"uniform mat3 NormalToWorld;\n"
 	"in vec4 aPosition;\n"
@@ -128,7 +184,7 @@ const ANSICHAR* OpenGLVertexShader =
 	"	vWorldNormal = NormalToWorld * Normal;\n"
 	"	vCameraPos = CameraPos.xyz;\n"
 	"	vDiffuse = Diffuse.bgra;\n"
-	"	vSpecular = aSpecular.bgra;\n"
+	"	vSpecular = Options.x > 1.5 ? vec4(clamp(SumLights(WorldPos.xyz, vWorldNormal), 0.0, 1.0), 1.0) : aSpecular.bgra;\n"
 	"	vTexCoord0 = aTexCoord0; vTexCoord1 = aTexCoord1; vTexCoord2 = aTexCoord2; vTexCoord3 = aTexCoord3;\n"
 	"#ifdef INSTANCED\n"
 	// Read where the plant stands at rest, or the light baked on the ground would crawl over the swaying leaves.
@@ -161,66 +217,19 @@ const ANSICHAR* OpenGLFragmentPrologue =
 	"layout(location = 2) out vec4 Albedo;\n"
 	// The camera space normal of the solid surface, the screen space reflections trace from it.
 	"layout(location = 3) out vec4 Normal;\n"
-	// FDynamicLight::SampleIntensity per pixel. Light types: 0 sunlight, 1 cylinder,
-	// 2 non incidence, 3 quadratic non incidence, 4 point, 5 spot.
-	"float SampleIntensity(int i, vec3 P, vec3 N)\n"
-	"{\n"
-	"	float Type = Lights[i].Params.x;\n"
-	"	if (Type < 0.5)\n"
-	"	{\n"
-	"		float D = dot(Lights[i].Direction.xyz, N);\n"
-	"		return D < 0.0 ? -2.0 * D : 0.0;\n"
-	"	}\n"
-	"	vec3 V = Lights[i].Position.xyz - P;\n"
-	"	float R = Lights[i].Position.w;\n"
-	"	float D2 = dot(V, V);\n"
-	"	float D = sqrt(D2);\n"
-	"	if (Type < 1.5)\n"
-	"		return D < R ? max(0.0, 1.0 - dot(V.xy, V.xy) / (R * R)) * 2.0 : 0.0;\n"
-	"	float VN = dot(V, N);\n"
-	// Per vertex these lights blend out between vertices. Per pixel they would end in a hard line
-	// where the surface turns away and at the radius, so both ends fade.
-	"	float Soft = smoothstep(0.0, 0.1, VN / max(D, 0.0001)) * (1.0 - smoothstep(0.8, 1.0, D / R));\n"
-	"	if (Type < 2.5)\n"
-	"		return sqrt(max(1.02 - D / R, 0.0)) * 2.0 * Soft;\n"
-	"	if (Type < 3.5)\n"
-	"		return max(1.02 - D2 / (R * R), 0.0) * 2.0 * Soft;\n"
-	"	if (VN <= 0.0 || D > R)\n"
-	"		return 0.0;\n"
-	"	float A = D / R;\n"
-	"	float Attenuation = (2.0 * A * A * A - 3.0 * A * A + 1.0) * VN / max(D, 0.0001) * 2.0;\n"
-	"	if (Type < 4.5)\n"
-	"		return Attenuation;\n"
-	"	float Sine = Lights[i].Params.y;\n"
-	"	float RSine = 1.0 / max(1.0 - Sine, 0.0001);\n"
-	"	float VDotV = -dot(V, Lights[i].Direction.xyz);\n"
-	"	if (VDotV > 0.0 && VDotV * VDotV > Sine * Sine * D2)\n"
-	"	{\n"
-	"		float S = VDotV * RSine / D - Sine * RSine;\n"
-	"		return S * S * Attenuation;\n"
-	"	}\n"
-	"	return 0.0;\n"
-	"}\n"
+	OGL_LIGHT_FUNCTIONS
 	// What D3D's lit diffuse colour would be: static vertex lighting as emissive plus
 	// dynamic lights scaled by the specular stream, or the vertex colour when unlit.
+	// Options.x 2: the vertex shader summed the light into vSpecular.
 	"vec4 Lighting()\n"
 	"{\n"
 	"	if (Options.x < 0.5)\n"
 	"		return vDiffuse;\n"
+	"	if (Options.x > 1.5)\n"
+	"		return vSpecular;\n"
 	"	vec4 Material = Options.y > 0.5 ? vSpecular : vec4(1.0);\n"
-	"	vec3 N = vWorldNormal;\n"
-	"	float Length = dot(N, N);\n"
-	"	N = Length > 0.0 ? N * inversesqrt(Length) : N;\n"
-	"	vec3 Light = Ambient.rgb;\n"
-	"	int Count = int(Ambient.w);\n"
-	"	for (int i = 0; i < 8; i++)\n"
-	"	{\n"
-	"		if (i >= Count)\n"
-	"			break;\n"
-	"		Light += Lights[i].Color.rgb * SampleIntensity(i, vWorldPos, N);\n"
-	"	}\n"
 	"	vec3 Emissive = Options.y > 0.5 ? vDiffuse.rgb : vec3(0.0);\n"
-	"	return clamp(vec4(Emissive + Light * Material.rgb, Material.a), 0.0, 1.0);\n"
+	"	return clamp(vec4(Emissive + SumLights(vWorldPos, vWorldNormal) * Material.rgb, Material.a), 0.0, 1.0);\n"
 	"}\n"
 	"vec3 CameraReflection()\n"
 	"{\n"
