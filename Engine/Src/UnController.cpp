@@ -2011,7 +2011,8 @@ void AActor::CheckNoiseHearing(FLOAT Loudness)
 {
 	guard(AActor::CheckNoiseHearing);
 
-	if ( !Instigator || !Instigator->Controller )
+	// Script reads an actor pending kill as None, and listeners like MonsterController.HearNoise do not check
+	if ( bDeleteMe || !Instigator || !Instigator->Controller )
 		return;
 
 	FLOAT CurrentTime = GetLevel()->TimeSeconds;
