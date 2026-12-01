@@ -609,7 +609,7 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 	{
 		UCanvas* Canvas = SceneNode->Viewport->Canvas;
 		FString	LightString;			
-		LightString = FString::Printf(TEXT(" Lighting - actor:%s sphereradius %f "), *RenderActor->GetName(), DynamicActor->BoundingSphere.W );
+		LightString = FString::Printf(TEXT(" Lighting - actor:%s sphereradius %f "), RenderActor->GetName(), DynamicActor->BoundingSphere.W );
 		
 		Canvas->CurY += 16; //skip line
 
