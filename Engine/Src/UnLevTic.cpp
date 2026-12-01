@@ -1442,10 +1442,10 @@ INT ULevel::TickDemoRecord( FLOAT DeltaSeconds )
 			UActorChannel* Channel = Connection->ActorChannels.FindRef( Actor );
 			if( !Channel && Connection->PackageMap->ObjectToIndex(Actor->GetClass())!=INDEX_NONE )
 			{
-				// Check we haven't run out of actor channels.
+				// Skipped once all channels are taken, as the server does.
 				Channel = (UActorChannel*)Connection->CreateChannel( CHTYPE_Actor, 1 );
-				check(Channel);
-				Channel->SetChannelActor( Actor );
+				if( Channel )
+					Channel->SetChannelActor( Actor );
 			}
 			if( Channel )
 			{
