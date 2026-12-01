@@ -124,6 +124,8 @@ struct FFoliageMesh
 	}
 };
 
+struct FFoliageGroup;
+
 struct FFoliageVariant
 {
 	FFoliageMesh*			LODs[FOLIAGE_LODS];
@@ -133,6 +135,9 @@ struct FFoliageVariant
 	FFoliageInstanceStream	Placed;		// This frame's hand placed plants.
 	// This frame's decorations of the terrain being drawn, by detail level and by whether its light texture lights them.
 	FFoliageInstanceStream	Merged[FOLIAGE_LODS][2];
+	// This frame's groups and the ones Merged was built from, so an unchanged frame skips the upload.
+	TArray<FFoliageGroup*>	Sources[FOLIAGE_LODS][2],
+							MergedFrom[FOLIAGE_LODS][2];
 };
 
 struct FFoliageSet
@@ -203,6 +208,7 @@ struct FFoliageLibrary
 	FVector									WindDirection;
 	FLOAT									WindStrength;
 	UBOOL									TreesSway;		// The level moves the shadows of its trees, so its mapper meant them to stand in wind.
+	FLOAT									FadeScale;
 };
 
 /*-----------------------------------------------------------------------------
@@ -229,6 +235,8 @@ static FFoliageLibrary* LoadLibrary()
 	Library->WindStrength = 1.f;
 	GConfig->GetFloat(TEXT("Wind"),TEXT("Direction"),Library->WindYaw,FOLIAGE_INI);
 	GConfig->GetFloat(TEXT("Wind"),TEXT("Strength"),Library->WindStrength,FOLIAGE_INI);
+	Library->FadeScale = 1.f;
+	GConfig->GetFloat(TEXT("Distance"),TEXT("Scale"),Library->FadeScale,FOLIAGE_INI);
 
 	for( INT i=0; i<Sections.Num(); i++ )
 	{
@@ -305,6 +313,7 @@ static FFoliageLibrary* LoadLibrary()
 		Set->Bend			*= Library->WindStrength;
 		Set->FadeScale		= 1.f;
 		GConfig->GetFloat(Section,TEXT("FadeScale"),Set->FadeScale,FOLIAGE_INI);
+		Set->FadeScale		*= Library->FadeScale;
 		Set->Tallest		= 0.f;
 
 		// Variant=<mesh>:<weight>
@@ -794,7 +803,7 @@ static FFoliageGroup* BuildGroup(FFoliageSet* Set,const FFoliageMeshEntry& Entry
 		Instance.FadeEnd	= Layer.FadeoutRadius.Max * Set->FadeScale;
 		// Retail thins the alpha over the whole range, often from the viewer's feet. Dissolving does that with holes
 		// in a noise, which shows up close and in the contact shadows, so it waits for the last tenth.
-		Instance.FadeStart	= Max(Layer.FadeoutRadius.Min,Instance.FadeEnd * 0.9f);
+		Instance.FadeStart	= Max(Layer.FadeoutRadius.Min * Set->FadeScale,Instance.FadeEnd * 0.9f);
 		Instance.Scale		= Scale;
 		// Half is full brightness, as for the retail colours.
 		Instance.Color		= Tint(UsesTerrainLight(Layer) ? FColor(127,127,127,255) : Info.Color,Set->Tint * Brightness);
@@ -818,8 +827,9 @@ static FFoliageSet* LayerSet(FFoliageLibrary* Library,ATerrainInfo* Terrain,INT 
 FLOAT FFoliage::FadeScale(ATerrainInfo* Terrain,INT LayerIndex,FLevelSceneNode* SceneNode)
 {
 	FFoliageMeshEntry Entry;
-	FFoliageSet* Set = LayerSet(GetEnabledLibrary(SceneNode),Terrain,LayerIndex,Entry);
-	return Set ? Set->FadeScale : 1.f;
+	FFoliageLibrary* Library = GetEnabledLibrary(SceneNode);
+	FFoliageSet* Set = LayerSet(Library,Terrain,LayerIndex,Entry);
+	return Set ? Set->FadeScale : Library ? Library->FadeScale : 1.f;
 }
 
 UBOOL FFoliage::RenderDecorations(ATerrainInfo* Terrain,INT LayerIndex,INT SectorIndex,FLevelSceneNode* SceneNode,FRenderInterface* RI)
@@ -879,19 +889,18 @@ UBOOL FFoliage::RenderDecorations(ATerrainInfo* Terrain,INT LayerIndex,INT Secto
 	{
 		if( !Group->Streams(i) )
 			continue;
-		const TArray<FFoliageInstance>& Source = Group->Streams(i)->Instances;
 		for( INT LOD=0; LOD<Set->Variants(i)->NumLODs; LOD++ )
-		{
-			if( !LODReaches(LODRange(Set,Set->Variants(i),LOD,SceneNode),Near,Far) )
-				continue;
-			TArray<FFoliageInstance>& Merged = Set->Variants(i)->Merged[LOD][Lightmapped].Instances;
-			INT First = Merged.Add(Source.Num());
-			appMemcpy(Merged.GetTypedData()+First,Source.GetTypedData(),Source.Num() * sizeof(FFoliageInstance));
-		}
+			if( LODReaches(LODRange(Set,Set->Variants(i),LOD,SceneNode),Near,Far) )
+				Set->Variants(i)->Sources[LOD][Lightmapped].AddItem(Group);
 	}
 	return 1;
 
 	unguard;
+}
+
+static QSORT_RETURN CDECL CompareGroups(FFoliageGroup* const* A,FFoliageGroup* const* B)
+{
+	return *A < *B ? -1 : *A > *B;
 }
 
 void FFoliage::FlushDecorations(ATerrainInfo* Terrain,FLevelSceneNode* SceneNode,FRenderInterface* RI)
@@ -913,14 +922,29 @@ void FFoliage::FlushDecorations(ATerrainInfo* Terrain,FLevelSceneNode* SceneNode
 			FFoliageSet* Set = Library->Sets(s);
 			for( INT v=0; v<Set->Variants.Num(); v++ )
 			{
-				for( INT LOD=0; LOD<Set->Variants(v)->NumLODs; LOD++ )
+				FFoliageVariant* Variant = Set->Variants(v);
+				for( INT LOD=0; LOD<Variant->NumLODs; LOD++ )
 				{
-					FFoliageInstanceStream& Merged = Set->Variants(v)->Merged[LOD][Lightmapped];
-					if( !Merged.Instances.Num() )
-						continue;
-					Merged.Revision++;
-					DrawLOD(RI,SceneNode,Set,Set->Variants(v),LOD,LODRange(Set,Set->Variants(v),LOD,SceneNode),&Merged,LevelWind(Library,SceneNode->Level),Lightmapped ? &(*Built)->WorldToLight : NULL);
-					Merged.Instances.Empty(Merged.Instances.Num());
+					FFoliageInstanceStream&	Merged = Variant->Merged[LOD][Lightmapped];
+					TArray<FFoliageGroup*>&	Sources = Variant->Sources[LOD][Lightmapped];
+					TArray<FFoliageGroup*>&	MergedFrom = Variant->MergedFrom[LOD][Lightmapped];
+					// The sectors come sorted by distance, which changes order as the viewer moves.
+					appQsort(Sources.GetTypedData(),Sources.Num(),sizeof(FFoliageGroup*),(QSORT_COMPARE)CompareGroups);
+					if( Sources.Num() != MergedFrom.Num() || appMemcmp(Sources.GetTypedData(),MergedFrom.GetTypedData(),Sources.Num() * sizeof(FFoliageGroup*)) )
+					{
+						Merged.Instances.Empty();
+						for( INT g=0; g<Sources.Num(); g++ )
+						{
+							const TArray<FFoliageInstance>& Source = Sources(g)->Streams(v)->Instances;
+							INT First = Merged.Instances.Add(Source.Num());
+							appMemcpy(Merged.Instances.GetTypedData()+First,Source.GetTypedData(),Source.Num() * sizeof(FFoliageInstance));
+						}
+						Merged.Revision++;
+						MergedFrom = Sources;
+					}
+					Sources.Empty(Sources.Num());
+					if( Merged.Instances.Num() )
+						DrawLOD(RI,SceneNode,Set,Variant,LOD,LODRange(Set,Variant,LOD,SceneNode),&Merged,LevelWind(Library,SceneNode->Level),Lightmapped ? &(*Built)->WorldToLight : NULL);
 				}
 			}
 		}
@@ -953,6 +977,12 @@ void FFoliage::ForgetTerrain(ATerrainInfo* Terrain,INT SectorIndex)
 		return;
 	FFoliageTerrain*	Built = *Found;
 	URenderDevice*		RenDev = Terrain->GetLevel() && Terrain->GetLevel()->Engine ? Terrain->GetLevel()->Engine->GRenDev : NULL;
+	// A new group can come back at the address of one deleted here.
+	for( INT s=0; s<Library->Sets.Num(); s++ )
+		for( INT v=0; v<Library->Sets(s)->Variants.Num(); v++ )
+			for( INT LOD=0; LOD<FOLIAGE_LODS; LOD++ )
+				for( INT Lightmapped=0; Lightmapped<2; Lightmapped++ )
+					Library->Sets(s)->Variants(v)->MergedFrom[LOD][Lightmapped].Empty();
 	for( INT i=0; i<Built->Groups.Num(); i++ )
 	{
 		if( !Built->Groups(i) || (SectorIndex != INDEX_NONE && i % Built->NumSectors != SectorIndex) )

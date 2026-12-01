@@ -3672,45 +3672,10 @@ void ATerrainInfo::RenderDecorations(FLevelSceneNode* SceneNode,FRenderInterface
 			// Bail out if sector too far away.
 			const FVector&	SectorLocation	= DecoLayerData(LayerIndex).Sectors(SectorIndices[s]).Location;
 			const FLOAT&	SectorRadius	= DecoLayerData(LayerIndex).Sectors(SectorIndices[s]).Radius;
-			const FLOAT		FadeMax			= DecoLayer.FadeoutRadius.Max * FFoliage::FadeScale(this,LayerIndex,SceneNode);
+			const FLOAT		FadeScale		= FFoliage::FadeScale(this,LayerIndex,SceneNode);
+			const FLOAT		FadeMin			= DecoLayer.FadeoutRadius.Min * FadeScale;
+			const FLOAT		FadeMax			= DecoLayer.FadeoutRadius.Max * FadeScale;
 			if ( FDistSquared( Origin, SectorLocation ) > Square(FadeMax + MaxMeshExtent + SectorRadius) )
-				continue;
-
-			FLOAT RMaxMin = 1.f;
-			if ( DecoLayer.FadeoutRadius.Max - DecoLayer.FadeoutRadius.Min )
-				RMaxMin /= DecoLayer.FadeoutRadius.Max - DecoLayer.FadeoutRadius.Min;
-	
-			FDecoInfo* DecoInfo = DecoLayerData(LayerIndex).Sectors(SectorIndices[s]).DecoInfo.GetTypedData();
-			
-			INT Rendered = 0;
-			for( INT DecoIndex=0; DecoIndex<Amount; DecoIndex++ )
-			{
-				FLOAT Distance			= FDist(Origin, DecoInfo->Location);
-                DecoInfo->TempScale.Y	= Distance; // sjs
-								
-				// Don't render if too far away.
-				if ( Distance > FadeMax )
-				{
-					DecoInfo->TempScale.X = -1.f;
-					DecoInfo++;
-					continue;
-				}
-
-				FLOAT DistanceScale = 1.f;	
-				if ( Distance > DecoLayer.FadeoutRadius.Min )
-					DistanceScale = 1 - (Distance - DecoLayer.FadeoutRadius.Min) * RMaxMin;
-				
-				DecoInfo->Distance		= (DecoInfo->Distance & 0xFFFF) | (appTrunc(Distance) << 16);
-				DecoInfo->TempScale.X	= DistanceScale;
-				
-				DecoInfo++;
-				Rendered++;
-			}
-
-			RenderedDecorations += Rendered;
-
-			// Bail out if nothing to render.
-			if ( !Rendered )
 				continue;
 
 			// Set sunlights.
@@ -3732,8 +3697,50 @@ void ATerrainInfo::RenderDecorations(FLevelSceneNode* SceneNode,FRenderInterface
 
 			RI->EnableLighting( (DecoLayers(LayerIndex).LitDirectional && !SceneNode->Viewport->IsWire()) ? 1 : 0, 0, 1, NULL, SceneNode->Viewport->Actor->RendMap == REN_LightingOnly );
 
+			// The replacement plants fade in the shader, so they need no distance of their own.
 			if( FFoliage::RenderDecorations(this,LayerIndex,SectorIndices[s],SceneNode,RI) )
+			{
+				RenderedDecorations += Amount;
 				continue;
+			}
+
+			FLOAT RMaxMin = 1.f;
+			if ( FadeMax - FadeMin )
+				RMaxMin /= FadeMax - FadeMin;
+	
+			FDecoInfo* DecoInfo = DecoLayerData(LayerIndex).Sectors(SectorIndices[s]).DecoInfo.GetTypedData();
+			
+			INT Rendered = 0;
+			for( INT DecoIndex=0; DecoIndex<Amount; DecoIndex++ )
+			{
+				FLOAT Distance			= FDist(Origin, DecoInfo->Location);
+                DecoInfo->TempScale.Y	= Distance; // sjs
+								
+				// Don't render if too far away.
+				if ( Distance > FadeMax )
+				{
+					DecoInfo->TempScale.X = -1.f;
+					DecoInfo++;
+					continue;
+				}
+
+				FLOAT DistanceScale = 1.f;	
+				if ( Distance > FadeMin )
+					DistanceScale = 1 - (Distance - FadeMin) * RMaxMin;
+				
+				DecoInfo->Distance		= (DecoInfo->Distance & 0xFFFF) | (appTrunc(Distance) << 16);
+				DecoInfo->TempScale.X	= DistanceScale;
+				
+				DecoInfo++;
+				Rendered++;
+			}
+
+			RenderedDecorations += Rendered;
+
+			// Bail out if nothing to render.
+			if ( !Rendered )
+				continue;
+
 			
 			// Set vertex and index buffers.
 			UStaticMesh*	StaticMesh			= DecoLayers(LayerIndex).StaticMesh;
