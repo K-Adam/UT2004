@@ -2929,6 +2929,45 @@ void AProjectile::PostRender(FLevelSceneNode* SceneNode, FRenderInterface* RI)
 }
 
 
+// Retail AddPRI hands VoiceID 0 to every player past the 32nd, so they all share the first player's voice
+// rooms. Script treats 255 as no room. Bots get it outright, they never talk and would take the 32 IDs from humans.
+class UVoiceIDOverflow : public AGameReplicationInfo
+{
+public:
+	void Run( FFrame& Stack, RESULT_DECL )
+	{
+		APlayerReplicationInfo* PRI = *(APlayerReplicationInfo**)Stack.Locals;
+		ProcessInternal( Stack, Result );
+		if( Level->NetMode==NM_Client || !PRI )
+			return;
+		if( PRI->bBot )
+		{
+			PRI->VoiceID = 255;
+			return;
+		}
+		if( PRI->VoiceID!=0 )
+			return;
+		for( INT i=0; i<PRIArray.Num(); i++ )
+			if( PRIArray(i) && PRIArray(i)!=PRI && PRIArray(i)->VoiceID==0 )
+			{
+				PRI->VoiceID = 255;
+				return;
+			}
+	}
+};
+
+static void (*NextBind)( UFunction* Function );
+
+static void BindVoiceIDOverflow( UFunction* Function )
+{
+	if( NextBind )
+		NextBind( Function );
+	if( Function->GetOwnerClass()==AGameReplicationInfo::StaticClass() && !appStricmp( Function->GetName(), TEXT("AddPRI") ) )
+		Function->Func = (Native)&UVoiceIDOverflow::Run;
+}
+
+static INT InstallVoiceIDOverflow = (NextBind = GBindScriptFunction, GBindScriptFunction = BindVoiceIDOverflow, 0);
+
 /*-----------------------------------------------------------------------------
 	The end.
 -----------------------------------------------------------------------------*/

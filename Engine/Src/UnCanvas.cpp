@@ -1797,8 +1797,12 @@ public:
 	}
 };
 
+static void (*NextBind)( UFunction* Function );
+
 static void BindWideRightHud( UFunction* Function )
 {
+	if( NextBind )
+		NextBind( Function );
 	UObjectProperty* Parm = Cast<UObjectProperty>( Function->Children );
 	if( !Parm || Parm->PropertyClass != UCanvas::StaticClass() )
 		return;
@@ -1807,7 +1811,7 @@ static void BindWideRightHud( UFunction* Function )
 			Function->Func = (Native)&UWideRightHud::Run;
 }
 
-static INT InstallWideRightHud = (GBindScriptFunction = BindWideRightHud, 0);
+static INT InstallWideRightHud = (NextBind = GBindScriptFunction, GBindScriptFunction = BindWideRightHud, 0);
 
 /*-----------------------------------------------------------------------------
 	The End.

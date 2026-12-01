@@ -59,4 +59,5 @@ event PreLogin( string Options, string Address, string PlayerID, out string Erro
 defaultproperties
 {
 	bDontAddDefaultAdmin=True
+	AdminClass=Class'XAdminFix.FixAdminIni'
 }

@@ -2518,7 +2518,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 			Info->Game->eventInitGame( Options, Error );
 			for( INT i=0; i<ARRAY_COUNT(Limits); i++ )
 				if( Values[i] && *Values[i]==32 && Wanted[i]>32 )
-					*Values[i] = Min( Wanted[i], 128 );
+					*Values[i] = Min( Wanted[i], 255 );
 			Info->Game->eventSetGrammar();
 		}
 

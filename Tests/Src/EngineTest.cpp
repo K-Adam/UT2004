@@ -174,16 +174,24 @@ TEST( Engine, OnslaughtRuns )
 
 TEST( Engine, MaxPlayersAboveRetailLimit )
 {
-	Travel( TEXT("DM-Rankin?game=XGame.xDeathMatch?MaxPlayers=128") );
+	Travel( TEXT("DM-Rankin?game=XGame.xDeathMatch?MaxPlayers=255") );
 	AGameInfo* Game = GTestEngine->GLevel->GetLevelInfo()->Game;
 	ASSERT_TRUE( Game );
-	EXPECT_EQ( 128, Game->MaxPlayers );
+	EXPECT_EQ( 255, Game->MaxPlayers );
+	APlayerController* Last = NULL;
 	for( INT i=0; i<33; i++ )
 	{
 		FString Error;
-		ASSERT_TRUE( Game->eventLogin( TEXT(""), FString::Printf( TEXT("?Name=Player%i"), i ), Error ) )
-			<< "player " << i+1 << ": " << TCHAR_TO_ANSI(*Error);
+		Last = Game->eventLogin( TEXT(""), FString::Printf( TEXT("?Name=Player%i"), i ), Error );
+		ASSERT_TRUE( Last ) << "player " << i+1 << ": " << TCHAR_TO_ANSI(*Error);
 	}
+	// Voice IDs run out at 32.
+	EXPECT_EQ( 255, Last->PlayerReplicationInfo->VoiceID );
+	INT ZeroIDs = 0;
+	TArray<APlayerReplicationInfo*>& PRIs = Game->GameReplicationInfo->PRIArray;
+	for( INT i=0; i<PRIs.Num(); i++ )
+		ZeroIDs += PRIs(i)->VoiceID==0;
+	EXPECT_EQ( 1, ZeroIDs );
 }
 
 TEST( Engine, MapChangesDoNotLeak )
