@@ -153,7 +153,13 @@ typedef unsigned long PTRINT;
 #define IMPLEMENT_PACKAGE_PLATFORM(pkgname) \
 	extern "C" {HINSTANCE hInstance;} \
 	INT DLL_EXPORT STDCALL DllMain( HINSTANCE hInInstance, DWORD Reason, void* Reserved ) \
-	{ hInstance = hInInstance; return 1; }
+	{ \
+		hInstance = hInInstance; \
+		/* Runs before this module's static destructors. Reason 0 is the detach, Reserved is set when the process ends. */ \
+		if( Reason==0 && Reserved ) \
+			UObject::StaticAbandon(); \
+		return 1; \
+	}
 #endif
 
 // Platform support options.

@@ -686,6 +686,7 @@ public:
 	static UObject* StaticConstructObject( UClass* Class, UObject* InOuter=(UObject*)GetTransientPackage(), FName Name=NAME_None, DWORD SetFlags=0, UObject* Template=NULL, FOutputDevice* Error=GError, UObject* SuperObject=NULL );
 	static void StaticInit();
 	static void StaticExit();
+	static void StaticAbandon() { GObjInitialized = 0; }
 	static UBOOL StaticExec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
 	static void StaticTick();
 	static UObject* LoadPackage( UObject* InOuter, const TCHAR* Filename, DWORD LoadFlags );
