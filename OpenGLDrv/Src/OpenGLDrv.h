@@ -12,6 +12,9 @@
 
 class UOpenGLRenderDevice;
 
+#define STRINGIFY2(X) #X
+#define STRINGIFY(X) STRINGIFY2(X)
+
 // The first person weapon is drawn into the front of the depth range.
 #define VIEW_MODEL_DEPTH 0.015625
 
@@ -30,6 +33,11 @@ enum
 #define FOG_TILE		32	// Octahedral distance map of a light, in texels.
 #define FOG_ATLAS_TILES	16	// Tiles across the atlas.
 #define FOG_SUN_SIZE	64
+
+// The blend indices are bytes. A palette is a texture of three texels per bone, read by the vertex shader from the unit
+// after the materials'.
+#define OGL_MAX_BONES	256
+#define OGL_BONE_UNIT	OGL_MAX_TEXTURES
 
 // The share of the distance fog at X from its start to its end. It builds up exponentially like real
 // fog and ramps in after the start so there is no visible edge, yet still covers everything at the
@@ -57,8 +65,17 @@ enum EOpenGLAttribute
 	GLA_Diffuse,
 	GLA_Specular,
 	GLA_TexCoord0,
+	GLA_Blend0 = GLA_TexCoord0 + 4,		// Skinned draws read bone indices and weights from the last four texture coordinates.
 	GLA_Instance0 = GLA_TexCoord0 + 8,	// These four advance once per instance.
 	GLA_Max = GLA_Instance0 + 4
+};
+
+enum EOpenGLVertexShader
+{
+	GVS_Plain,
+	GVS_Instanced,
+	GVS_Skinned,
+	GVS_Max
 };
 
 class FOpenGLResource
@@ -268,6 +285,8 @@ public:
 		FVertexStream*		Source;			// What Streams[0] was cached from, NULL for dynamic vertices. Only valid until the draw.
 		FOpenGLStream			Instances;
 		UBOOL				Instanced;		// Programs come from the instanced vertex shader while this is set.
+		INT					BoneFirst,		// The palette in BoneRows, the skinned vertex shader's while NumBones is set.
+							NumBones;
 		FMatrix				WorldToLightmap;
 		FPlane				InstanceRange;
 		FPlane				InstanceWind;
@@ -293,6 +312,8 @@ public:
 		FColor				FogColor;
 
 		FOpenGLMaterialState	Material;
+
+		EOpenGLVertexShader VertexShader() const { return Instanced ? GVS_Instanced : NumBones ? GVS_Skinned : GVS_Plain; }
 	};
 
 	UOpenGLRenderDevice*	RenDev;
@@ -339,6 +360,7 @@ public:
 	};
 	TArray<FDeferredDraw>	DeferredDraws;
 	TArray<BYTE>			DeferredIndices;
+	TArray<FPlane>			BoneRows;		// This frame's palettes, three rows of each bone matrix.
 
 	// A world env map's capture point and the box its surroundings are projected on, the Probe uniform.
 	struct FProbe
@@ -399,6 +421,7 @@ public:
 	virtual void DrawPrimitive(EPrimitiveType PrimitiveType,INT FirstIndex,INT NumPrimitives,INT MinIndex,INT MaxIndex);
 	virtual UBOOL SetInstanceStream(FVertexStream* Instances,const FMatrix* WorldToLightmap,const FPlane* Range,const FPlane* Wind);
 	virtual void DrawInstanced(EPrimitiveType PrimitiveType,INT FirstIndex,INT NumPrimitives,INT NumInstances);
+	virtual UBOOL SetSkinning(const FMatrix* Bones,INT NumBones);
 	void Draw(EPrimitiveType PrimitiveType,INT FirstIndex,INT NumPrimitives,INT NumInstances);
 	virtual int LockDynBuffer(BYTE** OutBuffer,int NumVerts,int Stride,DWORD ComponentFlags);
 	virtual int UnlockDynBuffer();
@@ -491,8 +514,7 @@ class UOpenGLRenderDevice : public URenderDevice
 			EmptyVertexArray,
 			SceneBuffer,
 			QuadIndices,
-			VertexShaderObject,
-			InstancedVertexShaderObject,
+			VertexShaders[GVS_Max],
 			CopyProgram,
 			OcclusionProgram,
 			CompositeProgram,
@@ -509,6 +531,9 @@ class UOpenGLRenderDevice : public URenderDevice
 	PFNGLDRAWELEMENTSBASEVERTEXOESPROC	DrawElementsBaseVertex;
 	FOpenGLDynamicBuffer	DynamicVertexBuffer,
 						DynamicIndexBuffer;
+	// A texture per palette uploaded while the viewport is locked, so no draw waits for an earlier one to finish.
+	TArray<GLuint>		BoneTextures;
+	INT					BoneTexturesUsed;
 
 	// The world is drawn into World, scaled by ResolutionScale, and post processed into Scene. Scene then goes to the window.
 	FOpenGLFramebuffer	Scene,
@@ -579,6 +604,7 @@ class UOpenGLRenderDevice : public URenderDevice
 		INT				NumStreams,
 						BaseVertex;
 		UBOOL			Instanced;
+		INT				BoneFirst;		// The palette bound to OGL_BONE_UNIT.
 		UBOOL			Attributes[GLA_Max],
 						BlackDiffuse;
 		FOpenGLSceneBlock	Scene;
@@ -613,7 +639,7 @@ class UOpenGLRenderDevice : public URenderDevice
 	GLuint StartProgram(GLuint VertexShader,const ANSICHAR* FragmentSource,GLuint& FragmentShader);
 	GLuint FinishProgram(GLuint Program,GLuint FragmentShader);
 	// Takes the program from the file a former run left for these sources. Returns 0 when it has to be built.
-	UBOOL LoadProgram(FOpenGLProgram* Program,UBOOL Instanced,const ANSICHAR* FragmentSource);
+	UBOOL LoadProgram(FOpenGLProgram* Program,EOpenGLVertexShader VertexShader,const ANSICHAR* FragmentSource);
 	void SaveProgram(FOpenGLProgram* Program);
 	// Without Wait an unfinished program returns 0 and its draws are skipped.
 	UBOOL ProgramReady(FOpenGLProgram* Program,UBOOL Wait);

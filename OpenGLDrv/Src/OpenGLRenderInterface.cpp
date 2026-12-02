@@ -28,6 +28,10 @@ void FOpenGLRenderInterface::Locked(UViewport* InViewport)
 	CurrentState->ViewportY			= 0;
 	CurrentState->ViewportWidth		= Viewport->SizeX;
 	CurrentState->ViewportHeight	= Viewport->SizeY;
+	CurrentState->NumBones			= 0;
+	BoneRows.Empty(BoneRows.Num());
+	RenDev->GL.BoneFirst = INDEX_NONE;
+	RenDev->BoneTexturesUsed = 0;
 	InWorld = ViewModel = 0;
 	PushState();
 }
@@ -80,6 +84,8 @@ UBOOL FOpenGLRenderInterface::SetRenderTarget(FRenderTarget* RenderTarget)
 	CurrentState->ViewportY			= 0;
 	CurrentState->ViewportWidth		= Target->Width;
 	CurrentState->ViewportHeight	= Target->Height;
+	// A material may render its texture while a skinned mesh draws, that scene starts unskinned.
+	CurrentState->NumBones			= 0;
 	return 1;
 }
 
@@ -377,6 +383,23 @@ UBOOL FOpenGLRenderInterface::SetInstanceStream(FVertexStream* Instances,const F
 		CurrentState->WorldToLightmap = *WorldToLightmap;
 	else
 		appMemzero(&CurrentState->WorldToLightmap,sizeof(FMatrix));
+	return 1;
+}
+
+UBOOL FOpenGLRenderInterface::SetSkinning(const FMatrix* Bones,INT NumBones)
+{
+	CurrentState->NumBones = 0;
+	if( !Bones )
+		return 1;
+	if( NumBones <= 0 || NumBones > OGL_MAX_BONES )
+		return 0;
+	// Kept for the frame, deferred draws upload it again.
+	CurrentState->BoneFirst	= BoneRows.Num() / 3;
+	CurrentState->NumBones	= NumBones;
+	FPlane* Rows = &BoneRows(BoneRows.Add(NumBones * 3));
+	for( INT i=0; i<NumBones; i++ )
+		for( INT Axis=0; Axis<3; Axis++ )
+			*Rows++ = FPlane(Bones[i].M[0][Axis],Bones[i].M[1][Axis],Bones[i].M[2][Axis],Bones[i].M[3][Axis]);
 	return 1;
 }
 
@@ -682,6 +705,25 @@ void FOpenGLRenderInterface::Commit()
 		GL.Valid = 1;
 	}
 
+	if( S->NumBones && GL.BoneFirst != S->BoneFirst )
+	{
+		TArray<GLuint>& Pool = RenDev->BoneTextures;
+		glActiveTexture(GL_TEXTURE0 + OGL_BONE_UNIT);
+		UBOOL New = RenDev->BoneTexturesUsed == Pool.Num();
+		if( New )
+			glGenTextures(1,&Pool(Pool.Add()));
+		glBindTexture(GL_TEXTURE_2D,Pool(RenDev->BoneTexturesUsed++));
+		if( New )
+		{
+			glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA32F,OGL_MAX_BONES * 3,1);
+			// Float textures are incomplete with the default filters.
+			glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+		}
+		glTexSubImage2D(GL_TEXTURE_2D,0,0,0,S->NumBones * 3,1,GL_RGBA,GL_FLOAT,&BoneRows(S->BoneFirst * 3));
+		GL.BoneFirst = S->BoneFirst;
+	}
+
 	// Per draw uniforms. Normals take the inverse transpose, so scaled meshes light correctly.
 	UBOOL Moved = appMemcmp(&Program->SentLocalToWorld,&S->LocalToWorld,sizeof(FMatrix)) != 0;
 	if( Moved )
@@ -839,6 +881,7 @@ static void CommitStreams(UOpenGLRenderDevice* RenDev,FOpenGLRenderInterface::FS
 										: Component.Function == FVF_Normal ? GLA_Normal
 										: Component.Function == FVF_Diffuse ? GLA_Diffuse
 										: Component.Function == FVF_Specular ? GLA_Specular
+										: Component.Function >= FVF_BlendIndices0 ? GLA_Blend0 + (Component.Function - FVF_BlendIndices0)
 										: Component.Function >= FVF_Instance0 ? GLA_Instance0 + (Component.Function - FVF_Instance0)
 										: GLA_TexCoord0 + (Component.Function - FVF_TexCoord0);
 			if( Component.Type == CT_Color )

@@ -13,7 +13,8 @@ UOpenGLRenderDevice::UOpenGLRenderDevice()
 {
 	LockedViewport	= NULL;
 	ContextReady	= 0;
-	VertexArray = EmptyVertexArray = SceneBuffer = QuadIndices = VertexShaderObject = InstancedVertexShaderObject = 0;
+	VertexArray = EmptyVertexArray = SceneBuffer = QuadIndices = 0;
+	appMemzero(VertexShaders,sizeof(VertexShaders));
 	CopyProgram = OcclusionProgram = OcclusionResolveProgram = CompositeProgram = DepthOfFieldProgram = VolumetricProgram = ResolveProgram = OverlayProgram = IndirectProgram = ReflectProgram = ShadowAtlas = SunShadow = 0;
 	FrameFence = NULL;
 	DrawElementsBaseVertex = NULL;
@@ -188,6 +189,13 @@ static const TCHAR* ProgramBinaryPath = TEXT("..") PATH_SEPARATOR TEXT("ShaderCa
 // A file starts with the format and the layouts, what the driver gave follows.
 static const INT ProgramBinaryHeader = sizeof(GLenum) + 1;
 
+static const ANSICHAR* VertexShaderHeaders[GVS_Max] =
+{
+	"#version 300 es\n",
+	"#version 300 es\n#define INSTANCED\n",
+	"#version 300 es\n#define SKINNED\n",
+};
+
 static QWORD HashText(QWORD Hash,const ANSICHAR* Text)
 {
 	for( ; *Text; Text++ )
@@ -195,11 +203,11 @@ static QWORD HashText(QWORD Hash,const ANSICHAR* Text)
 	return Hash;
 }
 
-UBOOL UOpenGLRenderDevice::LoadProgram(FOpenGLProgram* Program,UBOOL Instanced,const ANSICHAR* FragmentSource)
+UBOOL UOpenGLRenderDevice::LoadProgram(FOpenGLProgram* Program,EOpenGLVertexShader VertexShader,const ANSICHAR* FragmentSource)
 {
 	if( !ProgramBinaries )
 		return 0;
-	QWORD Hash = HashText(HashText(HashText(0xCBF29CE484222325ull,OpenGLVertexShader),Instanced ? "I" : "P"),FragmentSource);
+	QWORD Hash = HashText(HashText(HashText(0xCBF29CE484222325ull,OpenGLVertexShader),VertexShaderHeaders[VertexShader]),FragmentSource);
 	Program->BinaryFile = FString(ProgramBinaryPath) * FString::Printf(TEXT("%08X%08X.bin"),(DWORD)(Hash >> 32),(DWORD)Hash);
 
 	TArray<BYTE> Data;
@@ -316,6 +324,7 @@ void UOpenGLRenderDevice::ResetStateCache()
 	GL.SrcBlend		= GL_ONE;
 	GL.DstBlend		= GL_ZERO;
 	GL.NumStreams	= INDEX_NONE;
+	GL.BoneFirst	= INDEX_NONE;
 	for( INT i=0; i<4; i++ )
 		GL.Viewport[i] = -1;
 	appMemset(GL.Textures,0xff,sizeof(GL.Textures));
@@ -365,12 +374,13 @@ UBOOL UOpenGLRenderDevice::InitContext()
 	if( ProgramBinaries )
 		GFileManager->MakeDirectory(ProgramBinaryPath,1);
 
-	VertexShaderObject = CompileShader(GL_VERTEX_SHADER,OpenGLVertexShader,"#version 300 es\n");
-	InstancedVertexShaderObject = CompileShader(GL_VERTEX_SHADER,OpenGLVertexShader,"#version 300 es\n#define INSTANCED\n");
+	UBOOL VertexReady = 1;
+	for( INT i=0; i<GVS_Max; i++ )
+		VertexReady &= (VertexShaders[i] = CompileShader(GL_VERTEX_SHADER,OpenGLVertexShader,VertexShaderHeaders[i])) != 0;
 	GLuint FullscreenVertex = CompileShader(GL_VERTEX_SHADER,FullscreenVertexShader);
 	UBOOL PostReady = InitPostProcess(FullscreenVertex);
 	glDeleteShader(FullscreenVertex);
-	if( !VertexShaderObject || !InstancedVertexShaderObject || !PostReady )
+	if( !VertexReady || !PostReady )
 		return 0;
 
 	glGenVertexArrays(1,&EmptyVertexArray);
@@ -550,6 +560,8 @@ void UOpenGLRenderDevice::ReleaseObjects()
 	DestroyFramebuffer(Overlay);
 	DynamicVertexBuffer.Release();
 	DynamicIndexBuffer.Release();
+	glDeleteTextures(BoneTextures.Num(),BoneTextures.GetTypedData());
+	BoneTextures.Empty();
 	if( QuadIndices )			glDeleteBuffers(1,&QuadIndices);
 	if( SceneBuffer )			glDeleteBuffers(1,&SceneBuffer);
 	if( VertexArray )			glDeleteVertexArrays(1,&VertexArray);
@@ -557,14 +569,15 @@ void UOpenGLRenderDevice::ReleaseObjects()
 	GLuint PostPrograms[] = { CopyProgram, OcclusionProgram, OcclusionResolveProgram, CompositeProgram, DepthOfFieldProgram, VolumetricProgram, ResolveProgram, OverlayProgram, IndirectProgram, ReflectProgram };
 	for( INT i=0; i<ARRAY_COUNT(PostPrograms); i++ )
 		glDeleteProgram(PostPrograms[i]);
-	if( VertexShaderObject )	glDeleteShader(VertexShaderObject);
-	if( InstancedVertexShaderObject )	glDeleteShader(InstancedVertexShaderObject);
+	for( INT i=0; i<GVS_Max; i++ )
+		if( VertexShaders[i] )	glDeleteShader(VertexShaders[i]);
 	if( FrameFence )			glDeleteSync(FrameFence);
 	GLuint ShadowTextures[] = { ShadowAtlas, SunShadow };
 	glDeleteTextures(ARRAY_COUNT(ShadowTextures),ShadowTextures);
 	FlushShadows();
 	FrameFence = NULL;
-	VertexArray = EmptyVertexArray = SceneBuffer = QuadIndices = VertexShaderObject = InstancedVertexShaderObject = 0;
+	VertexArray = EmptyVertexArray = SceneBuffer = QuadIndices = 0;
+	appMemzero(VertexShaders,sizeof(VertexShaders));
 	CopyProgram = OcclusionProgram = OcclusionResolveProgram = CompositeProgram = DepthOfFieldProgram = VolumetricProgram = ResolveProgram = OverlayProgram = IndirectProgram = ReflectProgram = ShadowAtlas = SunShadow = 0;
 }
 

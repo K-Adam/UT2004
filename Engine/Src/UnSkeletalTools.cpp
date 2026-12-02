@@ -240,7 +240,8 @@ void CreateSkinningStream( FStaticLODModel* NewLOD, USkeletalMesh* ParentMesh )
 			}
 
 			// First in any influence seqeuence: indicator bits to store the number of influences, or a copy-back instruction.			
-			DWORD IndicatorBits = ((DWORD)(Min(8,InfluenceCount)-1)) << (DWORD)(32-4);			
+			// A vertex without influences gets one, to the root, below.
+			DWORD IndicatorBits = ((DWORD)(Max(InfluenceCount,1)-1)) << (DWORD)(32-4);
 
 			// Set high bit IF this one has to go into the duplicate-vertex-buffer at render time.
 			if( WedgeMarkers(w) == 0 )
@@ -278,17 +279,9 @@ void CreateSkinningStream( FStaticLODModel* NewLOD, USkeletalMesh* ParentMesh )
 			// Special fixup case of missing influences...
 			if( InfluenceCount == 0)
 			{
-				if( WedgeMarkers(w) == 0 )
-				{
-					IndicatorBits |= 0x80000000;				
-					BufSizeSim++;				
-				}
-				InfluenceCount = 1;
-				FLOAT Weight = 1.0f;
-				INT   BoneIndex = 0;
-				DWORD IndicatorBits = (DWORD)( 0 ) << (DWORD)(32-4);			
-				DWORD CompiledInfluence =  IndicatorBits |  (((DWORD)( Weight * 65535.f )) << 12 )  |  (DWORD)(BoneIndex * 6);
-				NewLOD->SkinningStream.AddItem( CompiledInfluence );				
+				// Keeps the store bit set above.
+				DWORD CompiledInfluence =  IndicatorBits |  (((DWORD)65535) << 12 );
+				NewLOD->SkinningStream.AddItem( CompiledInfluence );
 			}
 
 			InfIdx = LookIdx; // Advance influences.

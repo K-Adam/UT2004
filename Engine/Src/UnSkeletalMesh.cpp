@@ -3513,6 +3513,52 @@ void ComputeSkinVerts( USkeletalMesh* Mesh, USkeletalMeshInstance* MInst, void* 
 	unguardSlow;
 };
 
+// Decodes the SkinningStream as ComputeSkinVerts walks it. Every vertex is an influence count in bits 28-30,
+// a store flag in bit 31, the influences (weight in bits 12-27, bone index * 6 in bits 0-11) and the UV.
+// A wedge whose top bits are all set reuses the stored vertex its low bits point at, in floats.
+// Streams that ComputeSkinVerts gets wrong without crashing, a reuse of a slot never stored or too few
+// wedges, leave zeroed vertices here.
+void FSkinWeightStream::Build(FStaticLODModel& LODModel)
+{
+	guard(FSkinWeightStream::Build);
+	Vertices.Empty(LODModel.SmoothStreamWedges);
+	TArray<FSkinWeightVertex> Stored;
+	Stored.AddZeroed(LODModel.DupVertCount);
+	INT NumStored = 0;
+	FSkinPoint* Point = LODModel.SmoothVerts.GetTypedData();
+	for( DWORD* In = LODModel.SkinningStream.GetTypedData(); *In != 0xFFFFFFFF && Vertices.Num() < LODModel.SmoothStreamWedges; )
+	{
+		FSkinWeightVertex& Out = Vertices(Vertices.AddZeroed());
+		INT Count;
+		if( *In >= 0xF0000000 )
+		{
+			INT Slot = (*In & 0x0FFFFFFF) / 6;
+			if( Slot < Stored.Num() )
+				Out = Stored(Slot);
+			Count = 1;
+		}
+		else
+		{
+			Count = ((*In >> 28) & 7) + 1;
+			Out.Position	= Point->Point;
+			Out.Normal		= FVector((INT)Point->Normal.X - 511,(INT)Point->Normal.Y - 511,(INT)Point->Normal.Z - 511);
+			for( INT i=0; i<Count; i++ )
+			{
+				Out.Bones[i]	= (In[i] & 0x0FFF) / 6;
+				Out.Weights[i]	= ((In[i] >> 12) & 0xFFFF) / 65535.f;
+			}
+			if( (*In & 0x80000000) && NumStored < Stored.Num() )
+				Stored(NumStored++) = Out;
+			Point++;
+		}
+		Out.U = ((FLOAT*)In)[Count];
+		Out.V = ((FLOAT*)In)[Count + 1];
+		In += Count + 2;
+	}
+	Vertices.AddZeroed(LODModel.SmoothStreamWedges - Vertices.Num());
+	unguard;
+}
+
 // Stat drawing
 void DrawStat(UCanvas* Canvas,FColor Color,INT X,const TCHAR* Format,...)
 {
@@ -5054,26 +5100,73 @@ void USkeletalMeshInstance::Render( FDynamicActor* Owner, FLevelSceneNode* Scene
 	}
 
 			
-	// Render smooth (software-skinned) parts.	
-	if( DrawSkin && ( SkelMesh->LODModels(CurrentLODLevel).SmoothSections.Num() > 0 )  )
-	{	
-		DWORD IdxCycles=0;clock(IdxCycles);			
-		//  Calling the SetDynamicStream causes ComputeSkinVerts to generate the vertices directly into stream buffer memory.
-		SkinStream.bStreamCallback = true; // Indicate software-skinning callback required.
-		SkinStream.MeshInstance = this; // Make aware of current mesh/Instance				
+	FStaticLODModel& LODModel = SkelMesh->LODModels(CurrentLODLevel);
+	TArray<FMatrix> FinalMatrices;
+	if( DrawSkin && ( LODModel.SmoothSections.Num() || LODModel.RigidSections.Num() ) )
+	{
+		FinalMatrices.Add( SpaceBases.Num() );
 
-		// Get a vertex pool to render this skeletal mesh from.
+		for( INT s=0; s< SpaceBases.Num(); s++ )
+		{
+			// Perform the transform recombine that effectively accomplishes: NewTrafo = MInst->SpaceBases(s).ApplyPivot(Mesh->RefBases(s).PivotInverse());
+			FCoords& SpaceBaseRef   = SpaceBases(s);
+			FCoords& SpaceCopy      = SkelMesh->RefBasesInverse(s);
+			FMatrix& SpaceFinal     = FinalMatrices(s);
 
-		FVertexPool*	VertexPool = GetVertexPool(&SkinStream);
+			FVector XAxis = SpaceCopy.XAxis * SpaceBaseRef.XAxis.X + SpaceCopy.YAxis * SpaceBaseRef.XAxis.Y + SpaceCopy.ZAxis * SpaceBaseRef.XAxis.Z;
+			FVector YAxis = SpaceCopy.XAxis * SpaceBaseRef.YAxis.X + SpaceCopy.YAxis * SpaceBaseRef.YAxis.Y + SpaceCopy.ZAxis * SpaceBaseRef.YAxis.Z;
+			FVector ZAxis = SpaceCopy.XAxis * SpaceBaseRef.ZAxis.X + SpaceCopy.YAxis * SpaceBaseRef.ZAxis.Y + SpaceCopy.ZAxis * SpaceBaseRef.ZAxis.Z;
 
-		if(VertexPool->GetClient() != &SkinStream)
-			VertexPool->SetClient(&SkinStream);
+			SpaceFinal.M[3][0] = SpaceBaseRef.Origin.X + ( SpaceBaseRef.XAxis | SpaceCopy.Origin );
+			SpaceFinal.M[3][1] = SpaceBaseRef.Origin.Y + ( SpaceBaseRef.YAxis | SpaceCopy.Origin );
+			SpaceFinal.M[3][2] = SpaceBaseRef.Origin.Z + ( SpaceBaseRef.ZAxis | SpaceCopy.Origin );
+			SpaceFinal.M[3][3] = 1.0f;
 
-		VertexPool->LifeTimeFrames = 1000;
+			SpaceFinal.M[0][0] = XAxis.X;
+			SpaceFinal.M[0][1] = YAxis.X;
+			SpaceFinal.M[0][2] = ZAxis.X;
+			SpaceFinal.M[0][3] = 0.0f;
+			SpaceFinal.M[1][0] = XAxis.Y;
+			SpaceFinal.M[1][1] = YAxis.Y;
+			SpaceFinal.M[1][2] = ZAxis.Y;
+			SpaceFinal.M[1][3] = 0.0f;
+			SpaceFinal.M[2][0] = XAxis.Z;
+			SpaceFinal.M[2][1] = YAxis.Z;
+			SpaceFinal.M[2][2] = ZAxis.Z;
+			SpaceFinal.M[2][3] = 0.0f;
+		}
+	}
 
-		FVertexStream*	VertexStreams[] = { VertexPool };
-		
-		RI->SetVertexStreams( VS_FixedFunction, VertexStreams, 1 ); 
+	// Render smooth parts.
+	if( DrawSkin && ( LODModel.SmoothSections.Num() > 0 )  )
+	{
+		DWORD IdxCycles=0;clock(IdxCycles);
+		// The debug normals read back what ComputeSkinVerts wrote.
+		UBOOL DeviceSkinned = !bDisplayNormals && LODModel.SkinningStream.Num() && FinalMatrices.Num() && RI->SetSkinning( &FinalMatrices(0), FinalMatrices.Num() );
+		if( DeviceSkinned )
+		{
+			if( !LODModel.SkinWeightStream.Vertices.Num() )
+				LODModel.SkinWeightStream.Build( LODModel );
+			FVertexStream* VertexStreams[] = { &LODModel.SkinWeightStream };
+			RI->SetVertexStreams( VS_FixedFunction, VertexStreams, 1 );
+		}
+		else
+		{
+			//  Calling the SetDynamicStream causes ComputeSkinVerts to generate the vertices directly into stream buffer memory.
+			SkinStream.bStreamCallback = true; // Indicate software-skinning callback required.
+			SkinStream.MeshInstance = this; // Make aware of current mesh/Instance
+
+			// Get a vertex pool to render this skeletal mesh from.
+			FVertexPool*	VertexPool = GetVertexPool(&SkinStream);
+
+			if(VertexPool->GetClient() != &SkinStream)
+				VertexPool->SetClient(&SkinStream);
+
+			VertexPool->LifeTimeFrames = 1000;
+
+			FVertexStream*	VertexStreams[] = { VertexPool };
+			RI->SetVertexStreams( VS_FixedFunction, VertexStreams, 1 );
+		}
 		if( SkelMesh->SkinTesselationFactor > 1.0f )
 			RI->SetNPatchTesselation( SkelMesh->SkinTesselationFactor);
 		unclock(IdxCycles);
@@ -5188,9 +5281,11 @@ void USkeletalMeshInstance::Render( FDynamicActor* Owner, FLevelSceneNode* Scene
 					RI->PopState();
 				}
 
-				BaseIdxIndex += Section.TotalFaces * 3;		
+				BaseIdxIndex += Section.TotalFaces * 3;
 			}
 		}
+		if( DeviceSkinned )
+			RI->SetSkinning( NULL, 0 );
 
 		unclock(DrawCycles);
 		GStats.DWORDStats( GEngineStats.STATS_Mesh_DrawCycles ) += DrawCycles;
@@ -5216,40 +5311,7 @@ void USkeletalMeshInstance::Render( FDynamicActor* Owner, FLevelSceneNode* Scene
 				
 		RI->SetIndexBuffer( &(SkelMesh->LODModels(CurrentLODLevel).RigidIndexBuffer), 0 ); // NON-dynamic index buffer.
 		FVertexStream*	VertexStreams[1] = { &SkelMesh->LODModels(CurrentLODLevel).RigidVertexStream };
-		RI->SetVertexStreams( VS_FixedFunction, VertexStreams, 1 );		
-				
-		TArray<FMatrix> FinalMatrices;		
-		FinalMatrices.Add( SpaceBases.Num() );
-
-		for( INT s=0; s< SpaceBases.Num(); s++ ) 
-		{
-			// Perform the transform recombine that effectively accomplishes: NewTrafo = MInst->SpaceBases(s).ApplyPivot(Mesh->RefBases(s).PivotInverse());			
-			FCoords& SpaceBaseRef   = SpaceBases(s);
-			FCoords& SpaceCopy      = SkelMesh->RefBasesInverse(s); 
-			FMatrix& SpaceFinal     = FinalMatrices(s);
-
-			FVector XAxis = SpaceCopy.XAxis * SpaceBaseRef.XAxis.X + SpaceCopy.YAxis * SpaceBaseRef.XAxis.Y + SpaceCopy.ZAxis * SpaceBaseRef.XAxis.Z;
-			FVector YAxis = SpaceCopy.XAxis * SpaceBaseRef.YAxis.X + SpaceCopy.YAxis * SpaceBaseRef.YAxis.Y + SpaceCopy.ZAxis * SpaceBaseRef.YAxis.Z;
-			FVector ZAxis = SpaceCopy.XAxis * SpaceBaseRef.ZAxis.X + SpaceCopy.YAxis * SpaceBaseRef.ZAxis.Y + SpaceCopy.ZAxis * SpaceBaseRef.ZAxis.Z;			
-			
-			SpaceFinal.M[3][0] = SpaceBaseRef.Origin.X + ( SpaceBaseRef.XAxis | SpaceCopy.Origin );
-			SpaceFinal.M[3][1] = SpaceBaseRef.Origin.Y + ( SpaceBaseRef.YAxis | SpaceCopy.Origin );
-			SpaceFinal.M[3][2] = SpaceBaseRef.Origin.Z + ( SpaceBaseRef.ZAxis | SpaceCopy.Origin );
-			SpaceFinal.M[3][3] = 1.0f;	
-
-			SpaceFinal.M[0][0] = XAxis.X;
-			SpaceFinal.M[0][1] = YAxis.X;
-			SpaceFinal.M[0][2] = ZAxis.X;
-			SpaceFinal.M[0][3] = 0.0f;
-			SpaceFinal.M[1][0] = XAxis.Y;
-			SpaceFinal.M[1][1] = YAxis.Y;
-			SpaceFinal.M[1][2] = ZAxis.Y;
-			SpaceFinal.M[1][3] = 0.0f;
-			SpaceFinal.M[2][0] = XAxis.Z;
-			SpaceFinal.M[2][1] = YAxis.Z;
-			SpaceFinal.M[2][2] = ZAxis.Z;
-			SpaceFinal.M[2][3] = 0.0f;
-		}
+		RI->SetVertexStreams( VS_FixedFunction, VertexStreams, 1 );
 
 		UMaterial*	Material = NULL;
 		// Do any special set-up on the overlay material

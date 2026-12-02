@@ -81,7 +81,7 @@
 	"	return Light;\n" \
 	"}\n"
 
-// Compiled behind a header with the version line, and INSTANCED for the variant DrawInstanced uses.
+// Compiled behind a header with the version line, and INSTANCED or SKINNED for the variants of DrawInstanced and SetSkinning.
 const ANSICHAR* OpenGLVertexShader =
 	OGL_SCENE_BLOCK
 	OGL_LIGHT_FUNCTIONS
@@ -111,6 +111,16 @@ const ANSICHAR* OpenGLVertexShader =
 	"{\n"
 	"	return V + 2.0 * cross(aInstance1.xyz, cross(aInstance1.xyz, V) + aInstance1.w * V);\n"
 	"}\n"
+	"#endif\n"
+	"#ifdef SKINNED\n"
+	// The bones' rows of the matrix, which takes a vertex from the reference pose to the current one.
+	// Indexing a uniform array by the vertex costs ANGLE's D3D compiler half a second per program, a texture a third of it.
+	"uniform highp sampler2D Bones;\n"
+	"vec4 BoneRow(int i) { return texelFetch(Bones, ivec2(i, 0), 0); }\n"
+	"#define aBlendIndices0 aTexCoord4\n"
+	"#define aBlendIndices1 aTexCoord5\n"
+	"#define aBlendWeights0 aTexCoord6\n"
+	"#define aBlendWeights1 aTexCoord7\n"
 	"#endif\n"
 	"void main()\n"
 	"{\n"
@@ -155,6 +165,20 @@ const ANSICHAR* OpenGLVertexShader =
 	"	}\n"
 	"	vec4 WorldPos = vec4(Base + mat3(LocalToWorld) * Offset, 1.0);\n"
 	"	vec4 Diffuse = aInstance3 * aDiffuse;\n"
+	"#elif defined(SKINNED)\n"
+	"	ivec4 I0 = ivec4(aBlendIndices0 * 255.0 + 0.5) * 3, I1 = ivec4(aBlendIndices1 * 255.0 + 0.5) * 3;\n"
+	"	vec4 X = vec4(0.0), Y = vec4(0.0), Z = vec4(0.0);\n"
+	"	for (int i = 0; i < 4; i++)\n"
+	"	{\n"
+	"		X += aBlendWeights0[i] * BoneRow(I0[i]) + aBlendWeights1[i] * BoneRow(I1[i]);\n"
+	"		Y += aBlendWeights0[i] * BoneRow(I0[i] + 1) + aBlendWeights1[i] * BoneRow(I1[i] + 1);\n"
+	"		Z += aBlendWeights0[i] * BoneRow(I0[i] + 2) + aBlendWeights1[i] * BoneRow(I1[i] + 2);\n"
+	"	}\n"
+	"	vec4 RefPose = vec4(aPosition.xyz, 1.0);\n"
+	"	vec4 WorldPos = LocalToWorld * vec4(dot(X, RefPose), dot(Y, RefPose), dot(Z, RefPose), 1.0);\n"
+	// Like the CPU skinning, the normal takes the same matrix.
+	"	vec3 Normal = vec3(dot(X.xyz, aNormal), dot(Y.xyz, aNormal), dot(Z.xyz, aNormal));\n"
+	"	vec4 Diffuse = aDiffuse;\n"
 	"#else\n"
 	"	vec4 WorldPos = LocalToWorld * vec4(aPosition.xyz, 1.0);\n"
 	"	vec3 Normal = aNormal;\n"
@@ -190,7 +214,12 @@ const ANSICHAR* OpenGLVertexShader =
 	// Read where the plant stands at rest, or the light baked on the ground would crawl over the swaying leaves.
 	"	vTexCoord1 = WorldToLightmap * vec4(Rest, 1.0);\n"
 	"#endif\n"
+	// They carry the bones, which mean nothing to a material.
+	"#ifdef SKINNED\n"
+	"	vTexCoord4 = vTexCoord5 = vTexCoord6 = vTexCoord7 = vec4(0.0, 0.0, 0.0, 1.0);\n"
+	"#else\n"
 	"	vTexCoord4 = aTexCoord4; vTexCoord5 = aTexCoord5; vTexCoord6 = aTexCoord6; vTexCoord7 = aTexCoord7;\n"
+	"#endif\n"
 	"}\n";
 
 const ANSICHAR* OpenGLFragmentPrologue =
@@ -308,6 +337,7 @@ UBOOL UOpenGLRenderDevice::ProgramReady(FOpenGLProgram* P,UBOOL Wait)
 		sprintf(Name,"s%i",i);
 		glUniform1i(glGetUniformLocation(P->Program,Name),i);
 	}
+	glUniform1i(glGetUniformLocation(P->Program,"Bones"),OGL_BONE_UNIT);
 	for( INT i=0; i<OGL_MAX_MATRICES; i++ )
 	{
 		sprintf(Name,"m%i",i);

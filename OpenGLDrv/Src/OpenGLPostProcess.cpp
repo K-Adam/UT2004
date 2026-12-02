@@ -4,9 +4,6 @@
 
 #include "OpenGLDrv.h"
 
-#define STRINGIFY2(X) #X
-#define STRINGIFY(X) STRINGIFY2(X)
-
 const ANSICHAR* FullscreenVertexShader =
 	"#version 300 es\n"
 	"out vec2 UV;\n"

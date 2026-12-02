@@ -167,7 +167,12 @@ enum EFixedVertexFunction
 	FVF_Instance0,
 	FVF_Instance1,
 	FVF_Instance2,
-	FVF_Instance3
+	FVF_Instance3,
+	// Bones and their weights for SetSkinning, four per component.
+	FVF_BlendIndices0,
+	FVF_BlendIndices1,
+	FVF_BlendWeights0,
+	FVF_BlendWeights1
 };
 
 //

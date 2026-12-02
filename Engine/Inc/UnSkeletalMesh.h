@@ -120,6 +120,50 @@ struct FSkinPoint
 };
 
 
+struct FSkinWeightVertex
+{
+	FVector	Position;
+	FVector	Normal;
+	FLOAT	U, V;
+	BYTE	Bones[8];
+	FLOAT	Weights[8];
+};
+
+// The smooth sections in the reference pose with their bone weights, for RI->SetSkinning.
+// Built from the SkinningStream on first use, never saved.
+class ENGINE_API FSkinWeightStream : public FVertexStream
+{
+public:
+
+	TArray<FSkinWeightVertex>	Vertices;
+	QWORD						CacheId;
+
+	FSkinWeightStream()
+	{
+		CacheId = MakeCacheID(CID_RenderVertices);
+	}
+
+	void Build(class FStaticLODModel& LODModel);
+
+	virtual QWORD GetCacheId() { return CacheId; }
+	virtual INT GetRevision() { return 1; }
+	virtual INT GetStride() { return sizeof(FSkinWeightVertex); }
+	virtual INT GetSize() { return Vertices.Num() * sizeof(FSkinWeightVertex); }
+	virtual void GetStreamData(void* Dest) { appMemcpy(Dest,Vertices.GetData(),GetSize()); }
+	virtual void GetRawStreamData(void** Dest,INT FirstVertex) { *Dest = &Vertices(FirstVertex); }
+	virtual INT GetComponents(FVertexComponent* OutComponents)
+	{
+		OutComponents[0] = FVertexComponent(CT_Float3,FVF_Position);
+		OutComponents[1] = FVertexComponent(CT_Float3,FVF_Normal);
+		OutComponents[2] = FVertexComponent(CT_Float2,FVF_TexCoord0);
+		OutComponents[3] = FVertexComponent(CT_Color,FVF_BlendIndices0);
+		OutComponents[4] = FVertexComponent(CT_Color,FVF_BlendIndices1);
+		OutComponents[5] = FVertexComponent(CT_Float4,FVF_BlendWeights0);
+		OutComponents[6] = FVertexComponent(CT_Float4,FVF_BlendWeights1);
+		return 7;
+	}
+};
+
 // Defines
 #define MAXSKELANIMCHANNELS (256)    // Arbitrary maxima.
 #define MAXSKELBONESCALERS  (256)    //
@@ -835,7 +879,8 @@ public:
 	// Pre-filled buffers. 
 	FRawIndexBuffer      SmoothIndexBuffer;
 	FRawIndexBuffer      RigidIndexBuffer;
-	FSkinVertexStream    RigidVertexStream;	
+	FSkinVertexStream    RigidVertexStream;
+	FSkinWeightStream    SkinWeightStream;
 
 	// Bone hierarchy subset active for this chunk.
 	TArray<_WORD> ActiveBoneIndices;  

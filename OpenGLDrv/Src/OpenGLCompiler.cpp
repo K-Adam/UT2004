@@ -1304,7 +1304,7 @@ UBOOL FOpenGLRenderInterface::CompileMaterial(UMaterial* Material,FString* Error
 	Compiler.K(State.NumTextures);
 	Compiler.K(State.NumMatrices);
 	Compiler.K(State.NumConstants);
-	Compiler.K(CurrentState->Instanced);
+	Compiler.K(CurrentState->VertexShader());
 
 	INT KeyNum = Compiler.KeyNum;
 	// Consecutive draws, a HUD's tiles or a mesh's sections, mostly share a program.
@@ -1371,8 +1371,8 @@ UBOOL FOpenGLRenderInterface::CompileMaterial(UMaterial* Material,FString* Error
 	appMemset(&Program->SentAlphaRef,0xff,sizeof(Program->SentAlphaRef));
 	Program->Layouts = Program->SavedLayouts = 0;
 	TArray<ANSICHAR> Source = ToAnsi(Fragment);
-	if( !RenDev->LoadProgram(Program,CurrentState->Instanced,Source.GetTypedData()) )
-		Program->Program = RenDev->StartProgram(CurrentState->Instanced ? RenDev->InstancedVertexShaderObject : RenDev->VertexShaderObject,Source.GetTypedData(),Program->FragmentShader);
+	if( !RenDev->LoadProgram(Program,CurrentState->VertexShader(),Source.GetTypedData()) )
+		Program->Program = RenDev->StartProgram(RenDev->VertexShaders[CurrentState->VertexShader()],Source.GetTypedData(),Program->FragmentShader);
 	Program->Pending = 1;
 	Program->NextSameHash = Same ? *Same : NULL;
 	RenDev->Programs.Set(Hash,Program);

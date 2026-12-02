@@ -193,6 +193,12 @@ public:
 	virtual UBOOL SetInstanceStream(FVertexStream* Instances,const FMatrix* WorldToLightmap = NULL,const FPlane* Range = NULL,const FPlane* Wind = NULL) { return 0; }
 	virtual void DrawInstanced(EPrimitiveType PrimitiveType,INT FirstIndex,INT NumPrimitives,INT NumInstances) {}
 
+	// Blends each vertex of the following draws from up to eight of Bones, by the stream's FVF_BlendIndices
+	// (CT_Color, the bytes are indices) and FVF_BlendWeights. The bones take the vertex from local space to local
+	// space, before LocalToWorld. NULL ends it. Set before the material, a device may build a variant.
+	// Returns 0 when the device cannot, the caller then blends on the CPU.
+	virtual UBOOL SetSkinning(const FMatrix* Bones,INT NumBones) { return 0; }
+
 	// sjs ---
 	virtual int  LockDynBuffer(BYTE** pOutBuffer, int numVerts, int stride, DWORD componentFlags) {*pOutBuffer=NULL; return 0;}
     virtual int  UnlockDynBuffer(void) {return 0;}

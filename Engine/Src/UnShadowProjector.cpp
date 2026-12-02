@@ -221,6 +221,11 @@ public:
 	{
 		RI->DrawPrimitive(PrimitiveType,FirstIndex,NumPrimitives,MinIndex,MaxIndex);
 	}
+
+	virtual UBOOL SetSkinning(const FMatrix* Bones,INT NumBones)
+	{
+		return RI->SetSkinning(Bones,NumBones);
+	}
 };
 
 //
