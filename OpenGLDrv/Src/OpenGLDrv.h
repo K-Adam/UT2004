@@ -160,10 +160,12 @@ struct FOpenGLProgram
 {
 	TArray<BYTE>	Key;
 	FOpenGLProgram*	NextSameHash;
+	FOpenGLProgram*	SameSource;		// Drawn in place of this one, which then holds no program of its own.
 	FString			BinaryFile;		// Where the linked program is kept between runs.
 	// ANGLE compiles a pixel shader per layout of draw buffers at the first draw into it, so the file is written again after one.
 	BYTE			Layouts,		// Bit per layout drawn into.
-					SavedLayouts;	// Those the file had.
+					SavedLayouts;	// Those the file has.
+	UBOOL			InFile;			// Otherwise it is written even when never drawn.
 	GLuint			Program,
 					FragmentShader;	// Kept until the link finishes, for its error log.
 	UBOOL			Pending;
@@ -181,6 +183,8 @@ struct FOpenGLProgram
 					SentMatrices[OGL_MAX_MATRICES];
 	FPlane			SentConstants[OGL_MAX_CONSTANTS];
 	FLOAT			SentAlphaRef;
+
+	FOpenGLProgram* Drawn() { return SameSource ? SameSource : this; }
 };
 
 enum EOpenGLSamplerFlags
@@ -506,6 +510,7 @@ class UOpenGLRenderDevice : public URenderDevice
 
 	TMap<QWORD,FOpenGLResource*>			Resources;
 	TMap<DWORD,FOpenGLProgram*>				Programs;	// By key hash, chained through NextSameHash.
+	TMap<QWORD,FOpenGLProgram*>				ProgramsBySource;	// By ProgramHash, keys whose code comes out the same share one.
 	TMap<DWORD,GLuint>					Samplers;
 	TMap<FName,BYTE>					HeatKinds;	// EOpenGLHeat by material name, the matching is too slow for every draw.
 	TMap<FName,FLOAT>					BlastRadii;	// By actor class name, for the same reason.
@@ -638,8 +643,9 @@ class UOpenGLRenderDevice : public URenderDevice
 	// Links without waiting, FinishProgram blocks until the result is known.
 	GLuint StartProgram(GLuint VertexShader,const ANSICHAR* FragmentSource,GLuint& FragmentShader);
 	GLuint FinishProgram(GLuint Program,GLuint FragmentShader);
-	// Takes the program from the file a former run left for these sources. Returns 0 when it has to be built.
-	UBOOL LoadProgram(FOpenGLProgram* Program,EOpenGLVertexShader VertexShader,const ANSICHAR* FragmentSource);
+	QWORD ProgramHash(EOpenGLVertexShader VertexShader,const ANSICHAR* FragmentSource);
+	// Takes the program from the file a former run left for the sources of this hash. Returns 0 when it has to be built.
+	UBOOL LoadProgram(FOpenGLProgram* Program,QWORD Hash);
 	void SaveProgram(FOpenGLProgram* Program);
 	// Without Wait an unfinished program returns 0 and its draws are skipped.
 	UBOOL ProgramReady(FOpenGLProgram* Program,UBOOL Wait);

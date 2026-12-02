@@ -1310,7 +1310,7 @@ UBOOL FOpenGLRenderInterface::CompileMaterial(UMaterial* Material,FString* Error
 	// Consecutive draws, a HUD's tiles or a mesh's sections, mostly share a program.
 	if( LastProgram && LastProgram->Key.Num() == KeyNum && appMemcmp(LastProgram->Key.GetTypedData(),Key.GetTypedData(),KeyNum) == 0 )
 	{
-		State.Program = LastProgram;
+		State.Program = LastProgram->Drawn();
 		return 1;
 	}
 	DWORD Hash = appMemCrc(Key.GetTypedData(),KeyNum);
@@ -1319,7 +1319,8 @@ UBOOL FOpenGLRenderInterface::CompileMaterial(UMaterial* Material,FString* Error
 	{
 		if( Candidate->Key.Num() == KeyNum && appMemcmp(Candidate->Key.GetTypedData(),Key.GetTypedData(),KeyNum) == 0 )
 		{
-			State.Program = LastProgram = Candidate;
+			LastProgram = Candidate;
+			State.Program = Candidate->Drawn();
 			return 1;
 		}
 	}
@@ -1330,10 +1331,6 @@ UBOOL FOpenGLRenderInterface::CompileMaterial(UMaterial* Material,FString* Error
 	State.Reset();
 	FOpenGLCompiler Writer(this,State,Unused,&Body,ErrorString,ErrorMaterial);
 	Writer.Compile(Material);
-	// Browsers without parallel compiles stall the frame on this.
-	if( InWorld && !Viewport->Precaching )
-		debugf(TEXT("OpenGLDrv: Compiled %s during play, lit %i, lightmap %i, instanced %i"),Material->GetFullName(),
-			CurrentState->UseStaticLighting || CurrentState->UseDynamicLighting,CurrentState->Lightmap != NULL,CurrentState->Instanced);
 
 	// Two detail levels that hand over keep exactly one of them per sample. Each multisample gets its own
 	// threshold, which the resolve averages into a smooth fade. With a single sample the noise is new
@@ -1361,22 +1358,37 @@ UBOOL FOpenGLRenderInterface::CompileMaterial(UMaterial* Material,FString* Error
 		  TEXT("#endif\n")
 		: TEXT("");
 	FString Fragment = FString(OpenGLFragmentPrologue) + Fade + Writer.Declarations() + TEXT("void main()\n{\n") + Dissolve + Body + TEXT("}\n");
-	FOpenGLProgram* Program = new FOpenGLProgram;
+	TArray<ANSICHAR> Source = ToAnsi(Fragment);
+	QWORD SourceHash = RenDev->ProgramHash(CurrentState->VertexShader(),Source.GetTypedData());
+	FOpenGLProgram** Shared = RenDev->ProgramsBySource.Find(SourceHash);
+	FOpenGLProgram* Program = new FOpenGLProgram();
 	Program->Key.Add(KeyNum);
 	appMemcpy(Program->Key.GetTypedData(),Key.GetTypedData(),KeyNum);
+	Program->NextSameHash = Same ? *Same : NULL;
+	RenDev->Programs.Set(Hash,Program);
+	LastProgram = Program;
+	// Key bits that only set GL state, such as the blend factors, can leave two keys with the same code.
+	if( Shared )
+	{
+		Program->SameSource = *Shared;
+		State.Program = *Shared;
+		return 1;
+	}
+
+	// Browsers without parallel compiles stall the frame on this.
+	if( InWorld && !Viewport->Precaching )
+		debugf(TEXT("OpenGLDrv: Compiled %s during play, lit %i, lightmap %i, instanced %i"),Material->GetFullName(),
+			CurrentState->UseStaticLighting || CurrentState->UseDynamicLighting,CurrentState->Lightmap != NULL,CurrentState->Instanced);
 	// No real value has this pattern, so the first draw sends everything.
 	appMemset(&Program->SentLocalToWorld,0xff,sizeof(Program->SentLocalToWorld));
 	appMemset(Program->SentMatrices,0xff,sizeof(Program->SentMatrices));
 	appMemset(Program->SentConstants,0xff,sizeof(Program->SentConstants));
 	appMemset(&Program->SentAlphaRef,0xff,sizeof(Program->SentAlphaRef));
-	Program->Layouts = Program->SavedLayouts = 0;
-	TArray<ANSICHAR> Source = ToAnsi(Fragment);
-	if( !RenDev->LoadProgram(Program,CurrentState->VertexShader(),Source.GetTypedData()) )
+	if( !RenDev->LoadProgram(Program,SourceHash) )
 		Program->Program = RenDev->StartProgram(RenDev->VertexShaders[CurrentState->VertexShader()],Source.GetTypedData(),Program->FragmentShader);
 	Program->Pending = 1;
-	Program->NextSameHash = Same ? *Same : NULL;
-	RenDev->Programs.Set(Hash,Program);
-	State.Program = LastProgram = Program;
+	RenDev->ProgramsBySource.Set(SourceHash,Program);
+	State.Program = Program;
 	return 1;
 
 	unguard;

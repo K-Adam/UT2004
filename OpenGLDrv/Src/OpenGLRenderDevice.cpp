@@ -203,11 +203,15 @@ static QWORD HashText(QWORD Hash,const ANSICHAR* Text)
 	return Hash;
 }
 
-UBOOL UOpenGLRenderDevice::LoadProgram(FOpenGLProgram* Program,EOpenGLVertexShader VertexShader,const ANSICHAR* FragmentSource)
+QWORD UOpenGLRenderDevice::ProgramHash(EOpenGLVertexShader VertexShader,const ANSICHAR* FragmentSource)
+{
+	return HashText(HashText(HashText(0xCBF29CE484222325ull,OpenGLVertexShader),VertexShaderHeaders[VertexShader]),FragmentSource);
+}
+
+UBOOL UOpenGLRenderDevice::LoadProgram(FOpenGLProgram* Program,QWORD Hash)
 {
 	if( !ProgramBinaries )
 		return 0;
-	QWORD Hash = HashText(HashText(HashText(0xCBF29CE484222325ull,OpenGLVertexShader),VertexShaderHeaders[VertexShader]),FragmentSource);
 	Program->BinaryFile = FString(ProgramBinaryPath) * FString::Printf(TEXT("%08X%08X.bin"),(DWORD)(Hash >> 32),(DWORD)Hash);
 
 	TArray<BYTE> Data;
@@ -216,25 +220,26 @@ UBOOL UOpenGLRenderDevice::LoadProgram(FOpenGLProgram* Program,EOpenGLVertexShad
 	GLenum	Format;
 	GLint	Status = 0;
 	appMemcpy(&Format,Data.GetTypedData(),sizeof(Format));
-	GLuint Loaded = glCreateProgram();
-	glProgramBinary(Loaded,Format,&Data(ProgramBinaryHeader),Data.Num() - ProgramBinaryHeader);
-	glGetProgramiv(Loaded,GL_LINK_STATUS,&Status);
+	GLuint Binary = glCreateProgram();
+	glProgramBinary(Binary,Format,&Data(ProgramBinaryHeader),Data.Num() - ProgramBinaryHeader);
+	glGetProgramiv(Binary,GL_LINK_STATUS,&Status);
 	if( !Status )
 	{
 		// Another driver or another version of it wrote the file.
-		glDeleteProgram(Loaded);
+		glDeleteProgram(Binary);
 		while( glGetError() != GL_NO_ERROR );
 		return 0;
 	}
-	Program->Program		= Loaded;
+	Program->Program		= Binary;
 	Program->FragmentShader	= 0;
 	Program->SavedLayouts	= Data(sizeof(GLenum));
+	Program->InFile			= 1;
 	return 1;
 }
 
 void UOpenGLRenderDevice::SaveProgram(FOpenGLProgram* Program)
 {
-	if( !Program->BinaryFile.Len() || !Program->Program || Program->Pending || !(Program->Layouts & ~Program->SavedLayouts) )
+	if( !Program->BinaryFile.Len() || !Program->Program || Program->Pending || (Program->InFile && !(Program->Layouts & ~Program->SavedLayouts)) )
 		return;
 	GLint		Length = 0;
 	GLsizei		Written = 0;
@@ -250,7 +255,11 @@ void UOpenGLRenderDevice::SaveProgram(FOpenGLProgram* Program)
 	appMemcpy(Data.GetTypedData(),&Format,sizeof(Format));
 	Data(sizeof(GLenum)) = Program->Layouts | Program->SavedLayouts;
 	Data.Remove(ProgramBinaryHeader + Written,Data.Num() - ProgramBinaryHeader - Written);
-	appSaveArrayToFile(Data,*Program->BinaryFile);
+	if( appSaveArrayToFile(Data,*Program->BinaryFile) )
+	{
+		Program->InFile			= 1;
+		Program->SavedLayouts	|= Program->Layouts;
+	}
 }
 
 GLuint UOpenGLRenderDevice::FinishProgram(GLuint Program,GLuint FragmentShader)
@@ -538,6 +547,21 @@ UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fu
 
 void UOpenGLRenderDevice::ReleaseObjects()
 {
+	for( TMap<DWORD,FOpenGLProgram*>::TIterator It(Programs); It; ++It )
+	{
+		for( FOpenGLProgram* Program = It.Value(), *Next; Program; Program = Next )
+		{
+			Next = Program->NextSameHash;
+			if( Program->Program )
+				glDeleteProgram(Program->Program);
+			if( Program->Pending )
+				glDeleteShader(Program->FragmentShader);
+			delete Program;
+		}
+	}
+	Programs.Empty();
+	ProgramsBySource.Empty();
+	RenderInterface.LastProgram = NULL;
 	for( TMap<DWORD,GLuint>::TIterator It(Samplers); It; ++It )
 		glDeleteSamplers(1,&It.Value());
 	Samplers.Empty();
@@ -603,21 +627,10 @@ void UOpenGLRenderDevice::Flush(UViewport* Viewport)
 	for( INT i=0; i<All.Num(); i++ )
 		delete All(i);
 
+	// A program depends only on its key, so it is kept for the next map.
 	for( TMap<DWORD,FOpenGLProgram*>::TIterator It(Programs); It; ++It )
-	{
-		for( FOpenGLProgram* Program = It.Value(), *Next; Program; Program = Next )
-		{
-			Next = Program->NextSameHash;
+		for( FOpenGLProgram* Program = It.Value(); Program; Program = Program->NextSameHash )
 			SaveProgram(Program);
-			if( Program->Program )
-				glDeleteProgram(Program->Program);
-			if( Program->Pending )
-				glDeleteShader(Program->FragmentShader);
-			delete Program;
-		}
-	}
-	Programs.Empty();
-	RenderInterface.LastProgram = NULL;
 	GL.Program = (GLuint)-1;
 	GL.NumStreams = INDEX_NONE;
 
