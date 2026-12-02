@@ -1713,6 +1713,7 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 		Viewport->Actor->PostRender(this);
 		if( Viewport->Canvas->pCanvasUtil )
 			Viewport->Canvas->pCanvasUtil->Flush();
+		Viewport->RenderHUDOverlay();
 	}
 
 	// Send along PostRenders to the Interactions

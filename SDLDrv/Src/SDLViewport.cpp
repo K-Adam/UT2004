@@ -307,6 +307,119 @@ INT USDLViewport::VehicleSeats( INT& Seat )
 	return Array->Num() + 1;
 }
 
+/*-----------------------------------------------------------------------------
+	Weapon wheel.
+-----------------------------------------------------------------------------*/
+
+static const INT WheelMaxWeapons = 32;
+static const FLOAT WheelHoldTime = 0.25f;
+static const FLOAT WheelOpenTime = 0.12f;
+static const FLOAT WheelPickTime = 0.08f;
+
+static INT WheelOrder( AWeapon* W )
+{
+	return (W->InventoryGroup ? W->InventoryGroup : 10) * 256 + W->GroupOffset;
+}
+
+//
+// The weapons the wheel offers, in the HUD weapon bar's order with group 0 last.
+//
+static INT CollectWheelWeapons( APlayerController* PC, AWeapon** List )
+{
+	APawn* Pawn = PC ? PC->Pawn : NULL;
+	if( !Pawn )
+		return 0;
+	INT Count = 0, Guard = 0;
+	for( AInventory* Inv = Pawn->Inventory; Inv && Count < WheelMaxWeapons && Guard < 1000; Inv = Inv->Inventory, Guard++ )
+	{
+		AWeapon* W = Cast<AWeapon>( Inv );
+		if( !W || !W->IconMaterial )
+			continue;
+		INT j = Count++;
+		for( ; j > 0 && WheelOrder( List[j-1] ) > WheelOrder( W ); j-- )
+			List[j] = List[j-1];
+		List[j] = W;
+	}
+	return Count;
+}
+
+static UBOOL WeaponHasAmmo( AWeapon* W )
+{
+	UFunction* F = W->FindFunction( FName(TEXT("HasAmmo")) );
+	struct { UBOOL ReturnValue; } Parms = { 1 };
+	if( F )
+		W->ProcessEvent( F, &Parms );
+	return Parms.ReturnValue;
+}
+
+void USDLViewport::UpdateWeaponWheel( SDL_Gamepad* Pad, UBOOL InMenu, FLOAT DeltaSeconds )
+{
+	guard(USDLViewport::UpdateWeaponWheel);
+	if( WeaponWheel == WW_None )
+		return;
+	if( InMenu || !Actor || Actor->Pawn != WeaponWheelPawn )
+	{
+		WeaponWheel = WW_None;
+		return;
+	}
+	WeaponWheelTime += DeltaSeconds;
+	WeaponWheelPickTime += DeltaSeconds;
+	if( WeaponWheel == WW_Held && WeaponWheelTime >= WheelHoldTime )
+	{
+		WeaponWheel = WW_Open;
+		WeaponWheelTime = 0.f;
+		// A finger on Weapon may already point at a weapon and hold still.
+		if( VJFinger[VJ_Weapon] )
+			VJWrite( VJ_Weapon, 1, VJX[VJ_Weapon], VJY[VJ_Weapon] );
+	}
+	if( WeaponWheel != WW_Open )
+		return;
+
+	// The pick stays where the stick last pointed, so the stick can spring back before the release.
+	AWeapon* Weapons[WheelMaxWeapons];
+	INT Count = CollectWheelWeapons( Actor, Weapons );
+	FLOAT X = SDL_GetGamepadAxis( Pad, SDL_GAMEPAD_AXIS_RIGHTX ) / 32767.f;
+	FLOAT Y = SDL_GetGamepadAxis( Pad, SDL_GAMEPAD_AXIS_RIGHTY ) / 32767.f;
+	if( Count && X*X + Y*Y > 0.25f )
+	{
+		FLOAT Angle = appAtan2( X, -Y );
+		if( Angle < 0.f )
+			Angle += 2.f * PI;
+		AWeapon* W = Weapons[appFloor( Angle / (2.f * PI / Count) + 0.5f ) % Count];
+		if( W != WeaponWheelPick && WeaponHasAmmo( W ) )
+		{
+			WeaponWheelPick = W;
+			WeaponWheelPickTime = 0.f;
+		}
+	}
+	unguard;
+}
+
+//
+// The right shoulder let go. A short press is the tap its binding expects, after an open wheel the pick is wielded.
+//
+void USDLViewport::ReleaseWeaponWheel()
+{
+	guard(USDLViewport::ReleaseWeaponWheel);
+	if( WeaponWheel == WW_Held )
+	{
+		CauseInputEvent( IK_Joy11, IST_Press );
+		CauseInputEvent( IK_Joy11, IST_Release );
+	}
+	else if( WeaponWheel == WW_Open && WeaponWheelPick )
+	{
+		AWeapon* Weapons[WheelMaxWeapons];
+		INT Count = CollectWheelWeapons( Actor, Weapons );
+		INT i = 0;
+		while( i < Count && Weapons[i] != WeaponWheelPick )
+			i++;
+		if( i < Count )
+			Exec( *FString::Printf( TEXT("GETWEAPON %s"), WeaponWheelPick->GetClass()->GetPathName() ), *GLog );
+	}
+	WeaponWheel = WW_None;
+	unguard;
+}
+
 // Phones and tablets, which type on a keyboard on the screen.
 static UBOOL IsTouchDevice()
 {
@@ -658,18 +771,18 @@ void USDLViewport::UpdateMousePosition()
 //
 // Pixel layout of the on-screen controls: the move stick bottom left, the look stick bottom right
 // and the buttons in an arc over the look stick, where the right thumb reaches.
-// Use sits above and inside the move stick for the left thumb.
+// Use and Weapon arc over the move stick the same way for the left thumb.
 //
 void USDLViewport::VJLayout( INT i, FLOAT& X, FLOAT& Y, FLOAT& R )
 {
 	USDLClient* Client = GetOuterUSDLClient();
 	FLOAT StickR = SizeY * 0.11f * Clamp( Client->VirtualJoystickScale, 0.75f, 1.5f ), Margin = SizeY * 0.06f;
-	X = i == VJ_Move || i == VJ_Use ? Margin + StickR : SizeX - Margin - StickR;
+	X = i == VJ_Move || i >= VJ_Use ? Margin + StickR : SizeX - Margin - StickR;
 	Y = SizeY - Margin - StickR;
 	R = StickR;
 	if( i >= VJ_Fire )
 	{
-		static const FLOAT Angles[] = { 195.f, 150.f, 105.f, 60.f, 60.f };
+		static const FLOAT Angles[] = { 195.f, 150.f, 105.f, 60.f, 30.f, 75.f };
 		FLOAT A = Angles[i - VJ_Fire] * PI / 180.f;
 		X += appCos( A ) * StickR * 1.7f;
 		Y -= appSin( A ) * StickR * 1.7f;
@@ -679,19 +792,35 @@ void USDLViewport::VJLayout( INT i, FLOAT& X, FLOAT& Y, FLOAT& R )
 		X = SizeX - X;
 }
 
+// Weapon has nothing to pick with one weapon and gives its place to SEAT in vehicles.
+UBOOL USDLViewport::VJVisible( INT i )
+{
+	AWeapon* Weapons[WheelMaxWeapons];
+	INT Seat;
+	return i != VJ_Weapon || (CollectWheelWeapons( Actor, Weapons ) > 1 && VehicleSeats( Seat ) <= 1);
+}
+
 //
 // Writes one control to the virtual pad. SDL would write into a physical pad's driver data.
 //
 void USDLViewport::VJWrite( INT i, UBOOL Held, FLOAT X, FLOAT Y )
 {
 	guard(USDLViewport::VJWrite);
-	if( !USDLClient::VirtualPad )
+	if( !USDLClient::VirtualPad || (i == VJ_Look && VJFinger[VJ_Weapon]) )
 		return;
 	SDL_Joystick* Joystick = SDL_GetGamepadJoystick( USDLClient::Gamepad );
-	if( i == VJ_Move || i == VJ_Look )
+	// The fourth button is the right shoulder and its weapon wheel. Once the wheel is open the drag points the look stick at it.
+	if( i == VJ_Weapon )
 	{
-		FLOAT CX, CY, R;
+		SDL_SetJoystickVirtualButton( Joystick, 3, Held != 0 );
+		Held = Held && WeaponWheel == WW_Open;
+	}
+	if( i == VJ_Move || i == VJ_Look || i == VJ_Weapon )
+	{
+		FLOAT CX, CY, R, LX, LY;
 		VJLayout( i, CX, CY, R );
+		if( i == VJ_Weapon )
+			VJLayout( VJ_Look, LX, LY, R );
 		FLOAT DX = Held ? (X - CX) / R : 0.f, DY = Held ? (Y - CY) / R : 0.f;
 		FLOAT Len = appSqrt( DX * DX + DY * DY );
 		if( Len > 1.f )
@@ -734,7 +863,7 @@ UBOOL USDLViewport::VJPointer( SDL_TouchID Touch, SDL_FingerID Finger, Uint32 Ph
 			FLOAT CX, CY, R;
 			VJLayout( i, CX, CY, R );
 			FLOAT Grab = i <= VJ_Look ? R * 1.5f : R * 1.2f;
-			if( !VJFinger[i] && Square(X - CX) + Square(Y - CY) < Grab * Grab )
+			if( !VJFinger[i] && VJVisible( i ) && Square(X - CX) + Square(Y - CY) < Grab * Grab )
 				break;
 		}
 		if( i < 0 )
@@ -756,9 +885,14 @@ UBOOL USDLViewport::VJPointer( SDL_TouchID Touch, SDL_FingerID Finger, Uint32 Ph
 	else if( i == VJ_Count )
 		return 0;
 	UBOOL Held = Phase == SDL_EVENT_FINGER_DOWN || Phase == SDL_EVENT_FINGER_MOTION;
+	VJX[i] = X;
+	VJY[i] = Y;
 	VJWrite( i, Held, X, Y );
 	if( !Held )
 		VJFinger[i] = 0;
+	// The look stick was put aside while Weapon was held, a thumb still on it takes it back.
+	if( !Held && i == VJ_Weapon && VJFinger[VJ_Look] )
+		VJWrite( VJ_Look, 1, VJX[VJ_Look], VJY[VJ_Look] );
 	return 1;
 	unguard;
 }
@@ -772,6 +906,7 @@ void USDLViewport::SwitchVirtualJoystick( UBOOL On )
 	GetOuterUSDLClient()->SetVirtualJoystick( On );
 	// The pad block stops polling once no pad is open, so held pad keys would never release.
 	PadHeld = 0;
+	WeaponWheel = WW_None;
 	if( GUIController )
 		GUIController->ResetInput();
 	Input->ResetInput();
@@ -809,6 +944,15 @@ void USDLViewport::VJRelease()
 	unguard;
 }
 
+// Untextured alpha blended 2D, for the overlays' shapes.
+static UMaterial* WhiteBlend()
+{
+	static FSolidColorTexture WhiteTexture( FColor(255,255,255,255) );
+	DECLARE_STATIC_UOBJECT( UProxyBitmapMaterial, WhiteMaterial, { WhiteMaterial->SetTextureInterface(&WhiteTexture); } );
+	DECLARE_STATIC_UOBJECT( UFinalBlend, Blend, { Blend->FrameBufferBlending = FB_AlphaBlend; Blend->Material = WhiteMaterial; Blend->ZWrite = 0; Blend->ZTest = 0; } );
+	return Blend;
+}
+
 static void DrawDisc( FCanvasUtil* CU, UMaterial* Material, FLOAT X, FLOAT Y, FLOAT R, FColor Color )
 {
 	const INT Segments = 40;
@@ -833,15 +977,14 @@ void USDLViewport::RenderOverlay()
 	if( !VJShown || !Canvas->pCanvasUtil )
 		return;
 
-	static FSolidColorTexture WhiteTexture( FColor(255,255,255,255) );
-	DECLARE_STATIC_UOBJECT( UProxyBitmapMaterial, WhiteMaterial, { WhiteMaterial->SetTextureInterface(&WhiteTexture); } );
-	DECLARE_STATIC_UOBJECT( UFinalBlend, WhiteBlend, { WhiteBlend->FrameBufferBlending = FB_AlphaBlend; WhiteBlend->Material = WhiteMaterial; WhiteBlend->ZWrite = 0; WhiteBlend->ZTest = 0; } );
-
-	static const FColor Tints[] = { FColor(230,70,60,0), FColor(240,160,40,0), FColor(80,200,90,0), FColor(60,190,190,0), FColor(70,140,230,0) };
-	static const TCHAR* Captions[] = { TEXT("FIRE"), TEXT("ALT"), TEXT("JUMP"), TEXT("CROUCH"), TEXT("USE") };
+	UMaterial* White = WhiteBlend();
+	static const FColor Tints[] = { FColor(230,70,60,0), FColor(240,160,40,0), FColor(80,200,90,0), FColor(60,190,190,0), FColor(70,140,230,0), FColor(220,200,80,0) };
+	static const TCHAR* Captions[] = { TEXT("FIRE"), TEXT("ALT"), TEXT("JUMP"), TEXT("CROUCH"), TEXT("USE"), TEXT("WEAPON") };
 	FCanvasUtil* CU = Canvas->pCanvasUtil;
 	for( INT i=0; i<VJ_Count; i++ )
 	{
+		if( !VJVisible( i ) )
+			continue;
 		FLOAT X, Y, R;
 		VJLayout( i, X, Y, R );
 		UBOOL Held = VJFinger[i] != 0;
@@ -849,15 +992,15 @@ void USDLViewport::RenderOverlay()
 		{
 			SDL_GamepadAxis Axis = i == VJ_Move ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX;
 			FLOAT KX = SDL_GetGamepadAxis( USDLClient::Gamepad, Axis ) / 32767.f, KY = SDL_GetGamepadAxis( USDLClient::Gamepad, (SDL_GamepadAxis)(Axis + 1) ) / 32767.f;
-			DrawDisc( CU, WhiteBlend, X, Y, R, FColor(255,255,255,40) );
-			DrawDisc( CU, WhiteBlend, X, Y, R * 0.94f, FColor(0,0,0,70) );
-			DrawDisc( CU, WhiteBlend, X + KX * R, Y + KY * R, R * 0.45f, FColor(255,255,255,Held ? 170 : 100) );
+			DrawDisc( CU, White, X, Y, R, FColor(255,255,255,40) );
+			DrawDisc( CU, White, X, Y, R * 0.94f, FColor(0,0,0,70) );
+			DrawDisc( CU, White, X + KX * R, Y + KY * R, R * 0.45f, FColor(255,255,255,Held ? 170 : 100) );
 		}
 		else
 		{
 			FColor Tint = Tints[i - VJ_Fire];
 			Tint.A = Held ? 190 : 110;
-			DrawDisc( CU, WhiteBlend, X, Y, R, Tint );
+			DrawDisc( CU, White, X, Y, R, Tint );
 		}
 	}
 
@@ -865,6 +1008,8 @@ void USDLViewport::RenderOverlay()
 	Canvas->Color = FColor(255,255,255,220);
 	for( INT i=VJ_Fire; i<VJ_Count; i++ )
 	{
+		if( !VJVisible( i ) )
+			continue;
 		FLOAT X, Y, R, XL, YL;
 		VJLayout( i, X, Y, R );
 		const TCHAR* Caption = Captions[i - VJ_Fire];
@@ -874,14 +1019,12 @@ void USDLViewport::RenderOverlay()
 		Canvas->ClippedPrint( Canvas->SmallFont, 1.f, 1.f, 0, Caption );
 	}
 
-	// Left thumb reach above Use, in vehicles with more than one seat.
 	INT Seat;
 	if( VehicleSeats( Seat ) > 1 )
 	{
 		FLOAT X, Y, R, XL, YL;
-		VJLayout( VJ_Use, X, Y, R );
-		Y -= R * 2.6f;
-		DrawDisc( CU, WhiteBlend, X, Y, R, FColor(170,90,220,110) );
+		VJLayout( VJ_Weapon, X, Y, R );
+		DrawDisc( CU, White, X, Y, R, FColor(170,90,220,110) );
 		Canvas->ClippedStrLen( Canvas->SmallFont, 1.f, 1.f, XL, YL, TEXT("SEAT") );
 		Canvas->CurX = X - XL * 0.5f;
 		Canvas->CurY = Y - YL * 0.5f;
@@ -890,6 +1033,127 @@ void USDLViewport::RenderOverlay()
 	}
 	CU->Flush();
 	// The HUD expects the canvas as Update left it.
+	Canvas->eventReset();
+	unguard;
+}
+
+//
+// A band of a ring between angles A0 and A1, clockwise from the top. Gap pixels come off each side,
+// so neighbouring bands are split by gaps of even width.
+//
+static void DrawRingSector( FCanvasUtil* CU, UMaterial* Material, FLOAT X, FLOAT Y, FLOAT R0, FLOAT R1, FLOAT A0, FLOAT A1, FLOAT Gap, FColor Color )
+{
+	FLOAT I0 = A0 + Gap * 0.5f / R0, I1 = A1 - Gap * 0.5f / R0, O0 = A0 + Gap * 0.5f / R1, O1 = A1 - Gap * 0.5f / R1;
+	if( I1 <= I0 )
+		return;
+	const INT Steps = Max( 1, appCeil( (A1 - A0) / (4.f * PI / 180.f) ) );
+	Color = Color.RenderColor();
+	CU->BeginPrimitive( PT_TriangleList, Material );
+	for( INT i=0; i<Steps; i++ )
+	{
+		FLOAT T0 = (FLOAT)i / Steps, T1 = (FLOAT)(i + 1) / Steps;
+		FLOAT In0 = Lerp( I0, I1, T0 ), In1 = Lerp( I0, I1, T1 ), Out0 = Lerp( O0, O1, T0 ), Out1 = Lerp( O0, O1, T1 );
+		FVector P[4] =
+		{
+			FVector( X + appSin(In0) * R0, Y - appCos(In0) * R0, 0 ),
+			FVector( X + appSin(In1) * R0, Y - appCos(In1) * R0, 0 ),
+			FVector( X + appSin(Out0) * R1, Y - appCos(Out0) * R1, 0 ),
+			FVector( X + appSin(Out1) * R1, Y - appCos(Out1) * R1, 0 ),
+		};
+		static const INT Order[6] = { 0, 2, 3, 0, 3, 1 };
+		for( INT j=0; j<6; j++ )
+			new(CU->Vertices) FCanvasVertex( P[Order[j]], Color, 0.f, 0.f );
+	}
+	CU->NumPrimitives += Steps * 2;
+}
+
+static FLOAT EaseOut( FLOAT T )
+{
+	return 1.f - Square( 1.f - Clamp( T, 0.f, 1.f ) );
+}
+
+static FColor MixColor( FColor A, FColor B, FLOAT T )
+{
+	return FColor( A.Plane() * (1.f - T) + B.Plane() * T );
+}
+
+// The HUD's own font for weapon names, sized for the screen.
+static UFont* HUDMediumFont( UCanvas* Canvas, AHUD* HUD )
+{
+	UFunction* F = HUD ? HUD->FindFunction( FName(TEXT("GetMediumFontFor")) ) : NULL;
+	struct { UCanvas* Canvas; UFont* ReturnValue; } Parms = { Canvas, NULL };
+	if( F )
+		HUD->ProcessEvent( F, &Parms );
+	return Parms.ReturnValue ? Parms.ReturnValue : Canvas->MedFont;
+}
+
+void USDLViewport::RenderHUDOverlay()
+{
+	guard(USDLViewport::RenderHUDOverlay);
+	if( WeaponWheel != WW_Open || !Canvas->pCanvasUtil )
+		return;
+	AWeapon* Weapons[WheelMaxWeapons];
+	INT Count = CollectWheelWeapons( Actor, Weapons );
+	if( !Count )
+		return;
+	APawn* Pawn = Actor->Pawn;
+	AWeapon* Current = Pawn->PendingWeapon ? Pawn->PendingWeapon : Pawn->Weapon;
+
+	FLOAT Open = EaseOut( WeaponWheelTime / WheelOpenTime ), PickIn = EaseOut( WeaponWheelPickTime / WheelPickTime );
+	FLOAT CX = SizeX * 0.5f, CY = SizeY * 0.5f;
+	FLOAT R1 = SizeY * 0.34f * (0.9f + 0.1f * Open), R0 = R1 * 0.5f, Gap = SizeY * 0.007f;
+	FLOAT Step = 2.f * PI / Count;
+	const FColor Glass( 16, 18, 22, appRound(160 * Open) );
+	const FColor Accent( 255, 160, 0, appRound(210 * Open) );
+
+	FCanvasUtil* CU = Canvas->pCanvasUtil;
+	UMaterial* White = WhiteBlend();
+	DrawDisc( CU, White, CX, CY, R0 - Gap, FColor(16, 18, 22, appRound(200 * Open)) );
+	FLOAT Outer[WheelMaxWeapons];
+	// A vehicle can wield a weapon the wheel does not list, its name would only confuse.
+	AWeapon* Named = NULL;
+	for( INT i=0; i<Count; i++ )
+	{
+		UBOOL Picked = Weapons[i] == WeaponWheelPick;
+		FLOAT Grow = Picked ? PickIn : 0.f;
+		Outer[i] = R1 * (1.f + 0.06f * Grow);
+		DrawRingSector( CU, White, CX, CY, R0, Outer[i], (i - 0.5f) * Step, (i + 0.5f) * Step, Gap, MixColor( Glass, Accent, Grow ) );
+		if( Weapons[i] == Current )
+			DrawRingSector( CU, White, CX, CY, R0, R0 + R1 * 0.035f, (i - 0.5f) * Step, (i + 0.5f) * Step, Gap, Picked ? FColor(255,255,255,appRound(230 * Open)) : Accent );
+		if( Picked || (Weapons[i] == Current && !Named) )
+			Named = Weapons[i];
+	}
+	CU->Flush();
+
+	Canvas->Style = STY_Alpha;
+	for( INT i=0; i<Count; i++ )
+	{
+		AWeapon* W = Weapons[i];
+		FLOAT IW = W->IconCoords.X2 - W->IconCoords.X1, IH = W->IconCoords.Y2 - W->IconCoords.Y1;
+		if( IW <= 0.f || IH <= 0.f )
+			continue;
+		FLOAT Mid = i * Step, Band = Outer[i] - R0, Rm = R0 + Band * 0.5f;
+		FLOAT Scale = Min( Min( Rm * Step * 0.85f, Band * 1.4f ) / IW, Band * 0.55f / IH );
+		FLOAT X = CX + appSin(Mid) * Rm, Y = CY - appCos(Mid) * Rm;
+		FColor Tint = W == WeaponWheelPick ? MixColor( FColor(255,255,255), FColor(20,20,20), PickIn ) : FColor(255,255,255);
+		Tint.A = appRound( (WeaponHasAmmo( W ) ? 235 : 70) * Open );
+		Canvas->DrawTile( W->IconMaterial, X - IW * Scale * 0.5f, Y - IH * Scale * 0.5f, IW * Scale, IH * Scale,
+			W->IconCoords.X1, W->IconCoords.Y1, IW, IH, 0.f, Tint.Plane(), FPlane(0,0,0,0) );
+	}
+
+	if( Named )
+	{
+		UFont* Font = HUDMediumFont( Canvas, Actor->myHUD );
+		FLOAT XL, YL;
+		Canvas->ClippedStrLen( Font, 1.f, 1.f, XL, YL, *Named->ItemName );
+		FLOAT TextScale = XL > 0.f ? Min( 1.f, (R0 - Gap) * 1.7f / XL ) : 1.f;
+		Canvas->CurX = CX - XL * TextScale * 0.5f;
+		Canvas->CurY = CY - YL * TextScale * 0.5f;
+		Canvas->Color = FColor( 255, 255, 255, appRound((Named == WeaponWheelPick ? 240 : 140) * Open) );
+		Canvas->ClippedPrint( Font, TextScale, TextScale, 0, *Named->ItemName );
+	}
+	CU->Flush();
+	// The interactions after expect the canvas as Update left it.
 	Canvas->eventReset();
 	unguard;
 }
@@ -977,6 +1241,7 @@ void USDLViewport::UpdateGamepad( UBOOL InMenu, FLOAT DeltaSeconds )
         static const EInputKey Keys[SDL_GAMEPAD_BUTTON_MISC1 + 7] = { IK_Joy1, IK_Joy2, IK_Joy3, IK_Joy4, IK_Joy5, IK_None, IK_Joy7, IK_Joy8, IK_Joy9, IK_Joy10, IK_Joy11, IK_Joy13, IK_Joy14, IK_Joy15, IK_Joy16, IK_None, IK_Joy6, IK_Joy12, IK_Joy13, IK_Joy14, IK_Joy15, IK_Joy16 };
         static const EInputKey Axes[SDL_GAMEPAD_AXIS_COUNT] = { IK_JoyX, IK_JoyY, IK_JoyV, IK_JoySlider1, IK_JoyZ, IK_JoyR };
         SDL_Gamepad* Pad = USDLClient::Gamepad;
+        AWeapon* Weapons[WheelMaxWeapons];
         SDL_UpdateGamepads();
         FLOAT StickX = SDL_GetGamepadAxis( Pad, SDL_GAMEPAD_AXIS_LEFTX ) / 32767.f, StickY = SDL_GetGamepadAxis( Pad, SDL_GAMEPAD_AXIS_LEFTY ) / 32767.f;
         for( INT i=0; i<ARRAY_COUNT(Keys); i++ )
@@ -1010,16 +1275,27 @@ void USDLViewport::UpdateGamepad( UBOOL InMenu, FLOAT DeltaSeconds )
                 INT Seat;
                 if( Send && Keys[i] == IK_Joy4 && !InMenu && VehicleSeats( Seat ) > 1 )
                     Exec( TEXT("NEXTSEAT"), *GLog );
+                else if( Send && Keys[i] == IK_Joy11 && !InMenu && Client->PadWeaponWheel && CollectWheelWeapons( Actor, Weapons ) > 1 )
+                {
+                    // Waits for the release or the hold time to tell a tap from a hold.
+                    WeaponWheel = WW_Held;
+                    WeaponWheelTime = 0.f;
+                    WeaponWheelPawn = Actor->Pawn;
+                    WeaponWheelPick = NULL;
+                }
                 else if( Send )
                     CauseInputEvent( Keys[i], IST_Press );
             }
             else if( !Pressed && (PadHeld & Bit) )
             {
                 PadHeld &= ~Bit;
-                if( Send )
+                if( Keys[i] == IK_Joy11 && WeaponWheel != WW_None )
+                    ReleaseWeaponWheel();
+                else if( Send )
                     CauseInputEvent( Keys[i], IST_Release );
             }
         }
+        UpdateWeaponWheel( Pad, InMenu, DeltaSeconds );
         if( !InMenu )
         {
             FLOAT V[SDL_GAMEPAD_AXIS_COUNT];
@@ -1036,6 +1312,9 @@ void USDLViewport::UpdateGamepad( UBOOL InMenu, FLOAT DeltaSeconds )
             V[SDL_GAMEPAD_AXIS_RIGHTX] *= 1.f + Client->PadTurnBoost * Clamp( (PadEdgeTime - 0.15f) / 0.3f, 0.f, 1.f );
             V[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] *= 0.5f;
             V[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] *= 0.5f;
+            // The look stick points at the wheel, the view holds still.
+            if( WeaponWheel == WW_Open )
+                V[SDL_GAMEPAD_AXIS_RIGHTX] = V[SDL_GAMEPAD_AXIS_RIGHTY] = 0.f;
             for( INT i=0; i<ARRAY_COUNT(Axes); i++ )
                 Input->DirectAxis( Axes[i], V[i], DeltaSeconds );
         }
@@ -1249,6 +1528,7 @@ void USDLViewport::GamepadEvent( const SDL_Event& Event )
 				if( Client->UseJoystick )
 					Client->OpenGamepad();
 				PadHeld = 0;
+				WeaponWheel = WW_None;
 				if( GUIController )
 					GUIController->ResetInput();
 				Input->ResetInput();
@@ -1263,7 +1543,7 @@ void USDLViewport::SendGyro()
 {
 	USDLClient* Client = GetOuterUSDLClient();
 	// The JoyU and JoySlider2 binds turn degrees into view rotation, menus drop the turn.
-	if( (GyroYaw || GyroPitch) && !(GUIController && GUIController->bActive) )
+	if( (GyroYaw || GyroPitch) && !(GUIController && GUIController->bActive) && WeaponWheel != WW_Open )
 	{
 		CauseInputEvent( IK_JoyU, IST_Axis, GyroYaw * Client->PadGyroSensitivity );
 		CauseInputEvent( IK_JoySlider2, IST_Axis, GyroPitch * Client->PadGyroSensitivity );

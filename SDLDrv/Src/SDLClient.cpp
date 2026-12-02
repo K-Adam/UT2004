@@ -50,6 +50,7 @@ void USDLClient::StaticConstructor()
 	new(GetClass(),TEXT("PadGyro"),              RF_Public)UBoolProperty(CPP_PROPERTY(PadGyro),              TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("PadGyroSensitivity"),   RF_Public)UFloatProperty(CPP_PROPERTY(PadGyroSensitivity),  TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("PadInvertY"),           RF_Public)UBoolProperty(CPP_PROPERTY(PadInvertY),           TEXT("Joystick"), CPF_Config );
+	new(GetClass(),TEXT("PadWeaponWheel"),       RF_Public)UBoolProperty(CPP_PROPERTY(PadWeaponWheel),       TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("VirtualJoystick"),      RF_Public)UIntProperty(CPP_PROPERTY(VirtualJoystick),       TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("VirtualJoystickScale"), RF_Public)UFloatProperty(CPP_PROPERTY(VirtualJoystickScale), TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("VirtualJoystickSwap"),  RF_Public)UBoolProperty(CPP_PROPERTY(VirtualJoystickSwap),  TEXT("Joystick"), CPF_Config );
@@ -60,6 +61,7 @@ void USDLClient::StaticConstructor()
 	PadTurnBoost = 1.5f;
 	PadGyroSensitivity = 2.f;
 	VirtualJoystickScale = 1.f;
+	PadWeaponWheel = 1;
 
 	unguard;
 }
@@ -306,7 +308,8 @@ void USDLClient::SetVirtualJoystick( UBOOL On )
 		SDL_INIT_INTERFACE( &Desc );
 		Desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
 		Desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
-		Desc.nbuttons = 3;
+		Desc.nbuttons = 4;
+		Desc.button_mask = (1 << SDL_GAMEPAD_BUTTON_SOUTH) | (1 << SDL_GAMEPAD_BUTTON_EAST) | (1 << SDL_GAMEPAD_BUTTON_WEST) | (1 << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
 		Desc.name = "UT2004 Virtual Joystick";
 		VirtualPad = SDL_AttachVirtualJoystick( &Desc );
 		if( VirtualPad )

@@ -64,6 +64,7 @@ class USDLClient : public UClient, public FNotifyHook
 	UBOOL               PadGyro;
 	FLOAT               PadGyroSensitivity;
 	UBOOL               PadInvertY;
+	UBOOL               PadWeaponWheel;
 	INT                 VirtualJoystick;
 	FLOAT               VirtualJoystickScale;
 	UBOOL               VirtualJoystickSwap;
@@ -124,7 +125,9 @@ class USDLClient : public UClient, public FNotifyHook
 	USDLViewport.
 -----------------------------------------------------------------------------*/
 
-enum { VJ_Move, VJ_Look, VJ_Fire, VJ_AltFire, VJ_Jump, VJ_Crouch, VJ_Use, VJ_Count };
+enum { VJ_Move, VJ_Look, VJ_Fire, VJ_AltFire, VJ_Jump, VJ_Crouch, VJ_Use, VJ_Weapon, VJ_Count };
+
+enum { WW_None, WW_Held, WW_Open };
 
 // The VirtualJoystick setting, in the order of the menu's list.
 enum { VJM_Auto, VJM_Enabled, VJM_Disabled };
@@ -154,11 +157,21 @@ class USDLViewport : public UViewport
 	// The touch and finger holding each on-screen control, a zero finger is free. The mouse is touch 0, finger 1.
 	SDL_TouchID			VJTouch[VJ_Count];
 	SDL_FingerID		VJFinger[VJ_Count];
+	// Where each control's finger last was, to write a control again without a new event.
+	FLOAT				VJX[VJ_Count];
+	FLOAT				VJY[VJ_Count];
 	UBOOL				VJShown;
 	TArray<FTouchTarget> TouchTargets;
 	// The seat NEXTSEAT last asked for, while the player keeps this pawn.
 	APawn*				LastSeatPawn;
 	INT					LastSeat;
+
+	// The weapon wheel. The pick is only compared against the pawn's live inventory, never dereferenced alone.
+	BYTE				WeaponWheel;
+	FLOAT				WeaponWheelTime;
+	FLOAT				WeaponWheelPickTime;
+	APawn*				WeaponWheelPawn;
+	AWeapon*			WeaponWheelPick;
 
 	UBOOL				WantGrab;
 	FLOAT				WheelRemainder;
@@ -192,6 +205,7 @@ class USDLViewport : public UViewport
 	void SetMouseCapture( UBOOL Capture, UBOOL Clip, UBOOL FocusOnly );
 	void UpdateMousePosition();
 	void RenderOverlay();
+	void RenderHUDOverlay();
 	FLOAT GUIFontScale();
 	void AddTouchTarget( FLOAT X1, FLOAT Y1, FLOAT X2, FLOAT Y2, const TCHAR* Command );
 
@@ -219,12 +233,15 @@ class USDLViewport : public UViewport
 	void SendMouse( FLOAT DX, FLOAT DY );
 
 	void VJLayout( INT i, FLOAT& X, FLOAT& Y, FLOAT& R );
+	UBOOL VJVisible( INT i );
 	UBOOL VJPointer( SDL_TouchID Touch, SDL_FingerID Finger, Uint32 Phase, FLOAT X, FLOAT Y );
 	void VJWrite( INT i, UBOOL Held, FLOAT X, FLOAT Y );
 	void VJRelease();
 	void SwitchVirtualJoystick( UBOOL On );
 	void VJStepAside();
 	INT VehicleSeats( INT& Seat );
+	void UpdateWeaponWheel( SDL_Gamepad* Pad, UBOOL InMenu, FLOAT DeltaSeconds );
+	void ReleaseWeaponWheel();
 
 	virtual UBOOL TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY, UBOOL Fullscreen );
     void SetTitleBar();

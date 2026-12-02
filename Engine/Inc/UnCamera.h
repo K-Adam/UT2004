@@ -352,6 +352,8 @@ class ENGINE_API UViewport : public UPlayer
 	virtual void UpdateMousePosition() {}
 	// Drawn on Canvas over the world and under the HUD.
 	virtual void RenderOverlay() {}
+	// Drawn on Canvas over the HUD and under the console and menus.
+	virtual void RenderHUDOverlay() {}
 	// How much larger GUI text should be than its resolution step picks.
 	virtual FLOAT GUIFontScale() { return 1.f; }
 	// A HUD part drawn this frame that a tap on it runs Command for.
