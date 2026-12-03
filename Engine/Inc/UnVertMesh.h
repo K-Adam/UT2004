@@ -158,7 +158,12 @@ class ENGINE_API UVertMesh : public ULodMesh
 	
 	FAnimMeshVertexStream VertexStream; // Vertex buffer for hardware rendering.
     FMeshLODChunk LODChunks[4];         // 4 levels of static LOD - Vertex uses only the [0]th with dynamic lod.
-	
+
+	// Dynamic LOD rounded to VERTMESH_LODS vertex budgets, with the indices and faces per section of each, built on first use.
+	enum { VERTMESH_LODS = 16 };
+	FRawIndexBuffer	LODIndices[VERTMESH_LODS];
+	TArray<INT>		LODFaces[VERTMESH_LODS];
+
 
 	//  Object interface.
 	void Serialize( FArchive& Ar );	

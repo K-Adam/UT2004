@@ -1250,8 +1250,11 @@ void UVertMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,T
 	VertexSubset          = Max( Min( appRound(TargetSubset), VertMesh->ModelVerts ), 1 );
 
 	// Safety - do we even have this LOD level ?
-	if( VertMesh->LODChunks[0].Sections.Num() == 0)
+	if( VertMesh->LODChunks[0].Sections.Num() == 0 || VertMesh->ModelVerts <= 0 )
 		return;
+	// Rounded up to a cached budget before GetFrame, so the indices only reach wedges it writes.
+	const INT LODs = UVertMesh::VERTMESH_LODS;
+	VertexSubset = (((VertexSubset * LODs + VertMesh->ModelVerts - 1) / VertMesh->ModelVerts) * VertMesh->ModelVerts + LODs - 1) / LODs;
 
 	UMaterial*	EnvironmentMap = NULL;
 
@@ -1282,45 +1285,45 @@ void UVertMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,T
 	
 	FMeshLODChunk& Chunk = VertMesh->LODChunks[0]; // Dynamic LOD, use LODChunks[0].
 
-	// Build the index buffer.
-	FRawIndexBuffer		IndexBuffer;
-
-	IndexBuffer.Indices.Empty(VertMesh->Faces.Num() * 3);
-
-	// Record dynamic chunk sizes at current LOD for rendering.
-	TArray<INT> DynSectionFaces;
+	// A tween can return fewer vertices than requested, those round down.
+	INT Level = Clamp(RequestedVerts * LODs / VertMesh->ModelVerts, 1, LODs) - 1;
+	VertexSubset = ((Level + 1) * VertMesh->ModelVerts + LODs - 1) / LODs;
+	FRawIndexBuffer& IndexBuffer = VertMesh->LODIndices[Level];
+	TArray<INT>& DynSectionFaces = VertMesh->LODFaces[Level];
 
 	// Set up faces, appropriate for this LOD level.
-	for( INT SectIndex = 0; SectIndex< Chunk.Sections.Num(); SectIndex++)
-	{		
-		INT LodFaces = 0;
-		// current index..
-		Chunk.Sections(SectIndex).FirstIndex = IndexBuffer.Indices.Num();
-		INT FaceStart = Chunk.Sections(SectIndex).FirstFace;
-
-		for( INT FaceIdx = 0; FaceIdx < Chunk.Sections(SectIndex).TotalFaces; FaceIdx ++)
+	if( !DynSectionFaces.Num() )
+	{
+		for( INT SectIndex = 0; SectIndex< Chunk.Sections.Num(); SectIndex++)
 		{
-			//  Use face only if FaceLevel indicates it falls within our vertex budget.
-			if( VertMesh->FaceLevel( FaceStart+FaceIdx ) <= VertexSubset ) 
-			{			
-				FMeshFace Face = VertMesh->Faces(FaceStart+FaceIdx);  
-				for( INT v=0; v<3; v++ )
-				{
-					INT WedgeIndex = Face.iWedge[2-v]; // Handedness flip 2-v?
-					INT LODVertIndex = VertMesh->Wedges(WedgeIndex).iVertex;						
+			INT LodFaces = 0;
+			INT FaceStart = Chunk.Sections(SectIndex).FirstFace;
 
-					// Go down LOD wedge collapse list until below the current LOD vertex count.
-					while( LODVertIndex >= VertexSubset ) 
+			for( INT FaceIdx = 0; FaceIdx < Chunk.Sections(SectIndex).TotalFaces; FaceIdx ++)
+			{
+				//  Use face only if FaceLevel indicates it falls within our vertex budget.
+				if( VertMesh->FaceLevel( FaceStart+FaceIdx ) <= VertexSubset ) 
+				{			
+					FMeshFace Face = VertMesh->Faces(FaceStart+FaceIdx);  
+					for( INT v=0; v<3; v++ )
 					{
-						WedgeIndex = VertMesh->CollapseWedgeThus(WedgeIndex);
-						LODVertIndex = VertMesh->Wedges(WedgeIndex).iVertex;
-					}					
-					IndexBuffer.Indices.AddItem( WedgeIndex );
+						INT WedgeIndex = Face.iWedge[2-v]; // Handedness flip 2-v?
+						INT LODVertIndex = VertMesh->Wedges(WedgeIndex).iVertex;						
+
+						// Go down LOD wedge collapse list until below the current LOD vertex count.
+						while( LODVertIndex >= VertexSubset ) 
+						{
+							WedgeIndex = VertMesh->CollapseWedgeThus(WedgeIndex);
+							LODVertIndex = VertMesh->Wedges(WedgeIndex).iVertex;
+						}					
+						IndexBuffer.Indices.AddItem( WedgeIndex );
+					}
+					LodFaces++; 
 				}
-				LodFaces++; 
-			}
-		}   
-		DynSectionFaces.AddItem(LodFaces);		
+			}   
+			DynSectionFaces.AddItem(LodFaces);		
+		}
+		IndexBuffer.Revision++;
 	}
 
 	if( Wireframe )
@@ -1360,8 +1363,8 @@ void UVertMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,T
 	}
 
 	// Set buffers
-	INT	BaseVertexIndex = RI->SetDynamicStream(VS_FixedFunction,&(VertMesh->VertexStream)),
-	BaseIndex = RI->SetDynamicIndexBuffer(&IndexBuffer,BaseVertexIndex);
+	INT	BaseVertexIndex = RI->SetDynamicStream(VS_FixedFunction,&(VertMesh->VertexStream));
+	RI->SetIndexBuffer(&IndexBuffer,BaseVertexIndex);
 
 	UBOOL bRegularTexturing = true;
 
@@ -1391,12 +1394,13 @@ void UVertMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,T
 	}
 
 	// Now finally draw the stuff.
-	for( INT SectionIndex = 0; SectionIndex < VertMesh->LODChunks[LodIdx].Sections.Num(); SectionIndex++ )
+	INT FirstIndex = 0;
+	for( INT SectionIndex = 0; SectionIndex < VertMesh->LODChunks[LodIdx].Sections.Num(); FirstIndex += DynSectionFaces(SectionIndex++) * 3 )
 	{
 		FLODMeshSection& Section = Chunk.Sections(SectionIndex);
 	
 		// Draw if the section has any visible triangles at this LOD level.		
-		if( VertMesh->LODChunks[LodIdx].Sections(SectionIndex).TotalFaces ) //#DEBUG 
+		if( DynSectionFaces(SectionIndex) )
 		{									
 				UMaterial*	Material = VertMesh->MeshGetInstance(Actor)->GetMaterial( VertMesh->MeshMaterials(Section.MaterialIndex).MaterialIndex, Actor );
 				if( SceneNode->Viewport->IsWire() || bForceWireframe ) // Wireframe.
@@ -1424,7 +1428,7 @@ void UVertMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,T
 			RI->DrawPrimitive
 			( 
 				PT_TriangleList,
-				BaseIndex + Section.FirstIndex,
+				FirstIndex,
 				DynSectionFaces(SectionIndex), 
 				Section.MinIndex, 
 				Section.MaxIndex

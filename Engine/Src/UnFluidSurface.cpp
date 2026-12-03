@@ -507,14 +507,14 @@ void AFluidSurfaceInfo::Render(FDynamicActor* Actor,
 		// Set the particle vertex stream and index buffer. The particle vertices aren't actually 
 		// generated until now.
 		INT	BaseVertexIndex = RI->SetDynamicStream(VS_FixedFunction,&FluidSurfaceVertices);
-		INT BaseIndex		= RI->SetDynamicIndexBuffer(&FluidSurfaceIndices,BaseVertexIndex);
+		RI->SetIndexBuffer(&FluidSurfaceIndices,BaseVertexIndex);
 
 		// Two tris per square.
 		INT NumTris = (FluidXSize-1) * (FluidYSize-1) * 2;
 
 		RI->DrawPrimitive(
 			PT_TriangleList,
-			BaseIndex,
+			0,
 			NumTris,
 			0,
 			(FluidXSize * FluidYSize) - 1);
@@ -651,6 +651,11 @@ void AFluidSurfaceInfo::Spawned()
 void AFluidSurfaceInfo::Destroy()
 {
 	guard(AFluidSurfaceInfo::Destroy);
+
+	// A fluid spawned later can get this object index and revision with another grid size.
+	URenderDevice* RenDev = GetLevel() && GetLevel()->Engine ? GetLevel()->Engine->GRenDev : NULL;
+	if( RenDev )
+		RenDev->FlushResource(FFluidSurfaceIndexBuffer(this).GetCacheId());
 
 	Super::Destroy();
 

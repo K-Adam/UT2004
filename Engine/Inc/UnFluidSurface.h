@@ -216,7 +216,8 @@ public:
 	FFluidSurfaceIndexBuffer(AFluidSurfaceInfo* InFluid)
 	{
 		Fluid = InFluid;
-		CacheId	= MakeCacheID(CID_RenderIndices);
+		// Bit 62 keeps the per actor id clear of the MakeCacheID counter.
+		CacheId	= CID_RenderIndices | (1ull<<62) | ((QWORD)InFluid->GetIndex()<<8);
 	}
 
 	virtual QWORD GetCacheId()
@@ -226,7 +227,7 @@ public:
 
 	virtual INT GetRevision()
 	{
-		return 1;
+		return Fluid->RenderRevision + 1;
 	}
 
 	virtual INT GetIndexSize()
