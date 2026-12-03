@@ -623,6 +623,38 @@ UBOOL FURL::operator==( const FURL& Other ) const
 }
 
 
+// PreLogin reads the first of a repeated option and Login, through FURL, the last, and Login strips color codes
+// first, so a client could show the password throttle one option and Login another. Load would make the
+// server treat the rest of the match as a loaded save.
+FString ClientLoginOptions( const TCHAR* Text, FString& OutURL )
+{
+	guard(ClientLoginOptions);
+	TCHAR Stripped[1024];
+	INT Len=0;
+	for( const TCHAR* c=Text; *c && Len<ARRAY_COUNT(Stripped)-1; c++ )
+	{
+		if( *c==27 )
+		{
+			for( INT i=0; i<3 && c[1]; i++ )
+				c++;
+			continue;
+		}
+		Stripped[Len++] = *c;
+	}
+	Stripped[Len] = 0;
+
+	FURL URL( NULL, Stripped, TRAVEL_Absolute );
+	for( INT i=URL.Op.Num()-1; i>=0; i-- )
+	{
+		INT Eq = URL.Op(i).InStr( TEXT("=") );
+		if( (Eq==INDEX_NONE ? URL.Op(i) : URL.Op(i).Left(Eq))==TEXT("LOAD") )
+			URL.Op.Remove( i );
+	}
+	OutURL = URL.String();
+	return URL.OptionString();
+	unguard;
+}
+
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/

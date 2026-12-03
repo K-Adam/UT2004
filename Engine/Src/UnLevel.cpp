@@ -1395,10 +1395,9 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 			TCHAR Str[1024]=TEXT("");
 			FString Error, FailCode;
 			Parse( Text, TEXT("URL="), Str, ARRAY_COUNT(Str) );
-			Connection->RequestURL = Str;
+			FString Options = ClientLoginOptions( Str, Connection->RequestURL );
 			debugf( NAME_DevNet, TEXT("Login request: %s"), *Connection->RequestURL );
-			const TCHAR* Tmp;
-			for( Tmp=Str; *Tmp && *Tmp!='?'; Tmp++ );
+			const TCHAR* Tmp = *Options;
 
 			if(GetLevelInfo()->Game->GameStats)
 			{

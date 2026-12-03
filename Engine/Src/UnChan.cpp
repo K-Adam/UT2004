@@ -9,6 +9,9 @@
 #include "EnginePrivate.h"
 #include "UnNet.h"
 
+// Out of order bunches a client may have waiting across all its channels. A real client has a few.
+#define MAX_QUEUED_IN_BUNCHES 1024
+
 static inline void SerializeCompVector( FArchive& Ar, FVector& V )
 {
 	INT X(appRound(V.X)), Y(appRound(V.Y)), Z(appRound(V.Z));
@@ -330,6 +333,18 @@ void UChannel::ReceivedRawBunch( FInBunch& Bunch )
 		{
 			Connection->State = USOCK_Closed;
 			return;
+		}
+		// The limit above is per channel, and a client can hold back one bunch on each of hundreds of actor channels.
+		if( !Connection->Driver->ServerConnection )
+		{
+			INT Queued = 0;
+			for( INT i=0; i<Connection->OpenChannels.Num(); i++ )
+				Queued += Connection->OpenChannels(i)->NumInRec;
+			if( Queued>=MAX_QUEUED_IN_BUNCHES )
+			{
+				Connection->State = USOCK_Closed;
+				return;
+			}
 		}
 		FInBunch* New = new(TEXT("FInBunch"))FInBunch(Bunch);
 		New->Next     = *InPtr;
@@ -834,7 +849,7 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 		{
 			// Transient actor.
 			UClass* ActorClass = Cast<UClass>( Object );
-			if (!ActorClass || !ActorClass->IsChildOf(AActor::StaticClass()))
+			if (!ActorClass || !ActorClass->IsChildOf(AActor::StaticClass()) || !Connection->PackageMap->GetClassNetCache(ActorClass))
 			{
 				// We are unsynchronized. Instead of crashing, let's try to recover.
 				GWarn->Logf(TEXT("Received invalid actor class '%s'"), Object ? Object->GetName() : TEXT(""));
@@ -863,6 +878,12 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 		if( !InActor->bStatic && !InActor->bNoDelete && Connection->ActorChannels.FindRef(InActor) )
 		{
 			GWarn->Logf( TEXT("Received second channel for actor '%s'"), InActor->GetName() );
+			Broken = 1;
+			return;
+		}
+		if( !Connection->PackageMap->GetClassNetCache(InActor->GetClass()) )
+		{
+			GWarn->Logf( TEXT("Received actor '%s' of an unmapped class"), InActor->GetName() );
 			Broken = 1;
 			return;
 		}
@@ -1038,7 +1059,7 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 				if( Connection->Driver->ServerConnection )
 					Actor->ProcessEvent( Function, Parms );
 				else
-					ProcessClientCall( Connection->MarginPawn, Actor, Function, Parms );
+					ProcessClientCall( Connection, Actor, Function, Parms );
 			}
 
 			// Destroy the parameters.
@@ -1269,7 +1290,9 @@ void UActorChannel::ReplicateActor()
 		:	It->GetFName()==NAME_RemoteRole
 		?	ClassCache->GetFromField(Connection->Driver->RoleProperty)
 		:	ClassCache->GetFromField(It);
-		checkSlow(FieldCache);
+		// Native replication can name a property newer than the generation the client has.
+		if( !FieldCache )
+			continue;
 
 		// Send property name and optional array index.
 		FBitWriterMark Mark( Bunch );

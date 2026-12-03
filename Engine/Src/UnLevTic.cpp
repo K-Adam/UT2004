@@ -1254,7 +1254,7 @@ INT ULevel::ServerTickClients( FLOAT DeltaSeconds )
 					{
 						// Find or create the channel for this actor.
 						GStats.DWORDStats(GEngineStats.STATS_Net_NumPV)++;
-						if( !Channel && Connection->PackageMap->ObjectToIndex(Actor->GetClass())!=INDEX_NONE )
+						if( !Channel && Connection->PackageMap->GetClassNetCache(Actor->GetClass()) )
 						{
 							// Create a new channel for this actor.
 							Channel = (UActorChannel*)Connection->CreateChannel( CHTYPE_Actor, 1 );
@@ -1440,7 +1440,7 @@ INT ULevel::TickDemoRecord( FLOAT DeltaSeconds )
 		{
 			// Create a new channel for this actor.
 			UActorChannel* Channel = Connection->ActorChannels.FindRef( Actor );
-			if( !Channel && Connection->PackageMap->ObjectToIndex(Actor->GetClass())!=INDEX_NONE )
+			if( !Channel && Connection->PackageMap->GetClassNetCache(Actor->GetClass()) )
 			{
 				// Skipped once all channels are taken, as the server does.
 				Channel = (UActorChannel*)Connection->CreateChannel( CHTYPE_Actor, 1 );

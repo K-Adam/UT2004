@@ -1334,6 +1334,15 @@ static APlayerController* NewRemotePlayer( APawn* Pawn )
 	return PC;
 }
 
+// A driver of its own, whose clock stands still, so the connection's call budget never refills.
+static UNetConnection* NewRemoteConnection()
+{
+	UNetDriver* Driver = ConstructObject<UDemoRecDriver>( UDemoRecDriver::StaticClass() );
+	UNetConnection* Connection = new UDemoRecConnection( Driver, FURL(NULL) );
+	Driver->ClientConnections.AddItem( Connection );
+	return Connection;
+}
+
 static APawn* SpawnPawn()
 {
 	ULevel* Level = GTestEngine->GLevel;
@@ -1358,12 +1367,12 @@ TEST( Security, RemoteCallsThatResetTheSpeedCheck )
 	UFunction* Ack = PC->FindFunctionChecked( FName(TEXT("ServerAcknowledgePossession")) );
 	BYTE Parms[64] = {};
 	ASSERT_LE( (INT)Ack->ParmsSize, (INT)sizeof(Parms) );
-	APawn* MarginPawn = NULL;
+	UNetConnection* Connection = NewRemoteConnection();
 	auto Acknowledge = [&]( APawn* P )
 	{
 		PC->TimeMargin = Ahead;
 		*(APawn**)Parms = P;
-		ProcessClientCall( MarginPawn, PC, Ack, Parms );
+		ProcessClientCall( Connection, PC, Ack, Parms );
 	};
 	Acknowledge( Pawn );
 	EXPECT_LT( PC->TimeMargin, Ahead ) << "a new pawn must reset the speed check";
@@ -1377,11 +1386,68 @@ TEST( Security, RemoteCallsThatResetTheSpeedCheck )
 	UFunction* Short = PC->FindFunctionChecked( FName(TEXT("ServerShortTimeout")) );
 	PC->bShortConnectTimeOut = 1;
 	PC->TimeMargin = Ahead;
-	ProcessClientCall( MarginPawn, PC, Short, NULL );
+	ProcessClientCall( Connection, PC, Short, NULL );
 	EXPECT_EQ( Ahead, PC->TimeMargin ) << "a repeated short timeout reset the speed check";
+
+	// A NaN time stamp compares as false against every limit the speed check has.
+	FBitWriter Writer( 64 );
+	FLOAT NaN = appSqrt( -1.f );
+	Writer << NaN;
+	FBitReader Reader( Writer.GetData(), Writer.GetNumBits() );
+	FLOAT Read = 1.f;
+	FirstProperty<UFloatProperty>()->NetSerializeItem( Reader, NULL, &Read );
+	EXPECT_EQ( 0.f, Read ) << "a float that is not finite came through from the network";
 
 	Pawn->Controller = NULL;
 	GTestEngine->GLevel->DestroyActor( Pawn );
+}
+
+// A client may claim an older generation of a package, which can leave the super of a class it still maps unmapped.
+TEST( Security, OldGenerationClassIsNotMapped )
+{
+	UClass* Class = LoadActorClass( TEXT("UnrealGame.UnrealVoiceReplicationInfo") );
+	ASSERT_TRUE( Class && Class->GetLinker() );
+	UPackageMap* Map = ConstructObject<UPackageMap>( UPackageMap::StaticClass() );
+	Map->AddLinker( Class->GetLinker() );
+	for( INT i=0; i<Map->List.Num(); i++ )
+		if( appStricmp( Map->List(i).Parent->GetName(), TEXT("Engine") )==0 )
+		{
+			ASSERT_GT( Map->List(i).Linker->Summary.Generations.Num(), 1 );
+			Map->List(i).RemoteGeneration = 1;
+		}
+	Map->Compute();
+	ASSERT_NE( INDEX_NONE, Map->ObjectToIndex( Class ) );
+	EXPECT_EQ( NULL, Map->GetClassNetCache( Class ) );
+}
+
+// The chat budget all players share must not be one player's to spend.
+TEST( Security, ChatFloodIsLimitedPerConnection )
+{
+	APlayerController* PC = NewRemotePlayer( NULL );
+	UNetConnection* Connection = NewRemoteConnection();
+	AActor* Handler = (AActor*)PC->Level->Game->BroadcastHandler;
+	ASSERT_TRUE( Handler );
+	UIntProperty* SentText = FindField<UIntProperty>( Handler->GetClass(), TEXT("SentText") );
+	ASSERT_TRUE( SentText );
+	UFunction* Say = PC->FindFunctionChecked( FName(TEXT("ServerSay")) );
+	FString Msg = Repeat( TEXT("a"), 100 );
+	INT& Sent = *(INT*)((BYTE*)Handler + SentText->Offset);
+	INT Before = Sent;
+	for( INT i=0; i<5; i++ )
+	{
+		FString Copy = Msg;
+		ProcessClientCall( Connection, PC, Say, (BYTE*)&Copy );
+	}
+	EXPECT_EQ( Before + 200, Sent ) << "chat past the connection's budget reached the broadcast handler";
+}
+
+TEST( Security, LoginOptionsMatchLogin )
+{
+	// A client on a port other than the default sends its map as a portal.
+	const TCHAR Esc[] = { 27, 0 };
+	FString URL;
+	FString Options = ClientLoginOptions( *(FString(TEXT(":7787/Index.ut2?Name=a?Pass")) + Esc + TEXT("abcword=x?Password=?Load?Password=g")), URL );
+	EXPECT_STREQ( "?Name=a?Password=g", TCHAR_TO_ANSI( *Options ) );
 }
 
 TEST( Security, BanInfoHidesAddressFromPlayers )

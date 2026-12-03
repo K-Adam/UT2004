@@ -93,6 +93,8 @@ class ENGINE_API UNetConnection : public UPlayer
 	UBOOL			PassedChallenge;		// Whether client has passed the challenge/response mechanism.
 	UBOOL			ChallengeSent;			// Until then Challenge is zero and its response a known constant.
 	APawn*			MarginPawn;				// Pawn whose acknowledgement last reset the speed check, only compared.
+	FLOAT			CallBudget;				// What is left for remote calls that broadcast or log.
+	DOUBLE			CallBudgetTime;			// When CallBudget was last refilled.
 
 	// Merge info.
 	FBitWriterMark  LastStart;				// Most recently sent bunch start.

@@ -1065,6 +1065,9 @@ UBOOL UFloatProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Da
 {
 	guardSlow(UFloatProperty::NetSerializeItem);
 	Ar << *(FLOAT*)Data;
+	// Script compares against NaN as false either way, which turns the speed check off for good.
+	if( Ar.IsLoading() && !isfinite(*(FLOAT*)Data) )
+		*(FLOAT*)Data = 0.f;
 	return 1;
 	unguardSlow;
 }
@@ -2320,7 +2323,11 @@ UBOOL UStructProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* D
 		// All transmitted quaternions *MUST BE* unit quaternions, in which case we can deduce the value of W.
 		Ar << Q.X << Q.Y << Q.Z;
 		if ( Ar.IsLoading() )
-			Q.W = appSqrt(1 - Q.X*Q.X - Q.Y*Q.Y - Q.Z*Q.Z);
+		{
+			if( !isfinite(Q.X) || !isfinite(Q.Y) || !isfinite(Q.Z) )
+				Q.X = Q.Y = Q.Z = 0.f;
+			Q.W = appSqrt( Max(1.f - Q.X*Q.X - Q.Y*Q.Y - Q.Z*Q.Z, 0.f) );
+		}
 	}		
 	else if( Ar.NetPackData() && Struct->GetFName()==NAME_Plane && ElementSize==sizeof(FPlane) )
 	{

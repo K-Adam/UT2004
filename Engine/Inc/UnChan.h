@@ -148,7 +148,7 @@ class ENGINE_API UActorChannel : public UChannel
 };
 
 // Server side rules for remote calls.
-ENGINE_API void ProcessClientCall( APawn*& MarginPawn, AActor* Actor, UFunction* Function, BYTE* Parms );
+ENGINE_API void ProcessClientCall( UNetConnection* Connection, AActor* Actor, UFunction* Function, BYTE* Parms );
 ENGINE_API void FilterRemoteCall( APlayerController* Receiver, UFunction* Function, BYTE* Parms );
 
 /*-----------------------------------------------------------------------------

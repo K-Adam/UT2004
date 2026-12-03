@@ -65,6 +65,9 @@ public:
 	UBOOL operator==( const FURL& Other ) const;
 };
 
+// The options a joining client sends, as PreLogin and Login both read them, and the URL to keep for Login.
+ENGINE_API FString ClientLoginOptions( const TCHAR* Text, FString& OutURL );
+
 #pragma pack(pop)
 
 /*-----------------------------------------------------------------------------

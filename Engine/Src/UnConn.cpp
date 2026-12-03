@@ -38,6 +38,8 @@ UNetConnection::UNetConnection( UNetDriver* InDriver, const FURL& InURL )
 ,	BestLag				( 9999 )
 ,	AvgLag				( 9999 )
 ,	NegotiatedVer		( ENGINE_NEGOTIATION_VERSION )
+,	CallBudget			( 200.f )
+,	CallBudgetTime		( Driver->Time )
 ,	LastOut				( this )
 {
 	guard(UNetConnection::UNetConnection);

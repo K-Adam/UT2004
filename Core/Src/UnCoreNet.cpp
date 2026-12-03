@@ -155,13 +155,16 @@ FClassNetCache* UPackageMap::GetClassNetCache( UClass* Class )
 	FClassNetCache* Result = ClassFieldIndices.FindRef(Class);
 	if( !Result && ObjectToIndex(Class)!=INDEX_NONE )
 	{
+		// A remote generation older than the class's super leaves the super unmapped.
+		FClassNetCache* Super = Class->GetSuperClass() ? GetClassNetCache(Class->GetSuperClass()) : NULL;
+		if( Class->GetSuperClass() && !Super )
+			return NULL;
 		Result                       = ClassFieldIndices.Set( Class, new FClassNetCache(Class) );
-		Result->Super                = NULL;
+		Result->Super                = Super;
 		Result->RepConditionCount    = 0;
 		Result->FieldsBase           = 0;
-		if( Class->GetSuperClass() )
+		if( Super )
 		{
-			Result->Super		         = GetClassNetCache(Class->GetSuperClass());
 			Result->RepProperties        = Result->Super->RepProperties;
 			Result->RepConditionCount    = Result->Super->RepConditionCount;
 			Result->FieldsBase           = Result->Super->GetMaxIndex();
