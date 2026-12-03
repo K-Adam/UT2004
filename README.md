@@ -53,6 +53,8 @@ The Windows installer is the `msi` target (`cmake --build --preset win64-release
 
 Online play needs UnrealScript packages identical to retail, so `Scripts/` holds the retail packages plus this port's two fix packages, and every build copies them to `build/Scripts/`. After changing `GUI2K4Fix` or `XAdminFix`, set `UT_RETAIL_DIR` to your UT2004 install (the compiler loads its content) and run `cmake --build --preset <build preset> --target ucc_make`. It compiles those two and puts them back into `Scripts/`.
 
+A NaN or out-of-range float converted to `int` or `byte`, or passed to `Ceil` or `Round`, gives a platform-dependent result. x86 and x64 give -2147483648 (0 as a byte), while arm64 and the web saturate and give 0 for NaN. Scripts should not rely on it.
+
 ## Run
 
 Without an installer, start `UT2004.exe` (`ut2004-bin` on Linux) in the `System` folder of a release, or in `build/<preset>/System/` of your own build.

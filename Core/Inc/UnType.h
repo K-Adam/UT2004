@@ -564,13 +564,16 @@ class CORE_API UStructProperty : public UProperty
 
 	// Variables.
 	class UStruct* Struct;
+	UBOOL bPlain;
 
 	// Constructors.
 	UStructProperty()
+	:	bPlain( 0 )
 	{}
 	UStructProperty( ECppProperty, INT InOffset, const TCHAR* InCategory, DWORD InFlags, UStruct* InStruct )
 	:	UProperty( EC_CppProperty, InOffset, InCategory, InFlags )
 	,	Struct( InStruct )
+	,	bPlain( 0 )
 	{}
 
 	// UObject interface.
@@ -587,6 +590,7 @@ class CORE_API UStructProperty : public UProperty
 	void ExportTextItem( FString& ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
 	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL, UBOOL InstanceSubobjects=1 ) const;
+	void CopyCompleteValue( void* Dest, void* Src, UObject* SuperObject=NULL, UBOOL InstanceSubobjects=1 ) const;
 	void ClearValue( BYTE* Data ) const;
 	void DestroyValue( void* Dest ) const;
 	UBOOL IsLocalized() const; // rjp

@@ -68,7 +68,7 @@
 #define VARARGS
 #define CDECL
 #define STDCALL
-#define FORCEINLINE inline
+#define FORCEINLINE inline __attribute__((always_inline))
 #define ZEROARRAY 0 /* Zero-length arrays in structs */
 #define __cdecl
 

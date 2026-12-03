@@ -2143,6 +2143,31 @@ const TCHAR* UStructProperty::LinkError( FArchive& Ar )
 		return TEXT("holds a struct that holds it");
 	return NULL;
 }
+// Copying field by field walks the struct with a call per field, three for each vector read in script.
+// Fields that are plain values copy the same as their bytes. A nested struct was linked first.
+static UBOOL IsPlainStruct( UStruct* Struct )
+{
+	if( !Struct || Struct->ConstructorLink )
+		return 0;
+	for( TFieldFlagIterator<UProperty,CLASS_IsAUProperty> It(Struct); It; ++It )
+	{
+		UClass* Class = It->GetClass();
+		if( Class==UStructProperty::StaticClass() )
+		{
+			if( !((UStructProperty*)*It)->bPlain )
+				return 0;
+		}
+		else if
+		(	!It->IsA(UObjectProperty::StaticClass())
+		&&	Class!=UByteProperty::StaticClass()
+		&&	Class!=UIntProperty::StaticClass()
+		&&	Class!=UBoolProperty::StaticClass()
+		&&	Class!=UFloatProperty::StaticClass()
+		&&	Class!=UNameProperty::StaticClass() )
+			return 0;
+	}
+	return 1;
+}
 void UStructProperty::Link( FArchive& Ar, UProperty* Prev )
 {
 	guard(UStructProperty::Link);
@@ -2152,7 +2177,18 @@ void UStructProperty::Link( FArchive& Ar, UProperty* Prev )
 	Offset         = Align( GetOuterUField()->GetPropertiesSize(), ElementSize==2 ? 2 : ElementSize>=4 ? 4 : 1 );
 	if( Struct->ConstructorLink && !(PropertyFlags & CPF_Native) )
 		PropertyFlags |= CPF_NeedCtorLink;
+	// The script compiler links properties of structs it is still building.
+	bPlain = !GIsEditor && IsPlainStruct( Struct );
 	unguardobj;
+}
+void UStructProperty::CopyCompleteValue( void* Dest, void* Src, UObject* SuperObject, UBOOL InstanceSubobjects ) const
+{
+	guardSlow(UStructProperty::CopyCompleteValue);
+	if( bPlain )
+		appMemcpy( Dest, Src, ElementSize*ArrayDim );
+	else
+		Super::CopyCompleteValue( Dest, Src, SuperObject, InstanceSubobjects );
+	unguardobjSlow;
 }
 UBOOL UStructProperty::Identical( const void* A, const void* B ) const
 {
@@ -2523,6 +2559,11 @@ const TCHAR* UStructProperty::ImportText( const TCHAR* InBuffer, BYTE* Data, INT
 void UStructProperty::CopySingleValue( void* Dest, void* Src, UObject* SuperObject, UBOOL InstanceSubobjects ) const
 {
 	guardSlow(UStructProperty::CopySingleValue);
+	if( bPlain )
+	{
+		appMemcpy( Dest, Src, ElementSize );
+		return;
+	}
 	for( TFieldFlagIterator<UProperty,CLASS_IsAUProperty> It(Struct); It; ++It )
 		It->CopyCompleteValue( (BYTE*)Dest + It->Offset, (BYTE*)Src + It->Offset, SuperObject, InstanceSubobjects );
 	//could just do memcpy + ReinstanceCompleteValue

@@ -5461,18 +5461,10 @@ void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 	unguardSlow;
 }
 
-void GStepStatement( FFrame& Stack, UObject* Context )
+void GFreeStatementArray( UStruct* Node, INT At, BYTE* Buffer )
 {
-	// Each statement's value lands on what the one before left, the load check keeps it to what an empty string
-	// covers. The statement may change the frame's state, so it is looked up where it started.
-	BYTE Buffer[MAX_STRING_CONST_SIZE];
-	appMemzero( Buffer, sizeof(FString) );
-	UStruct* Node = Stack.Node;
-	INT At = Stack.Code - Node->Script.GetTypedData();
-	Stack.Step( Context, Buffer );
-	if( ((FArray*)Buffer)->GetData() )
-		if( UField** Found = Node->ScriptFields.Find( GStatementKey(At) ) )
-			((UArrayProperty*)*Found)->DestroyValue( Buffer );
+	if( UField** Found = Node->ScriptFields.Find( GStatementKey(At) ) )
+		((UArrayProperty*)*Found)->DestroyValue( Buffer );
 }
 
 //

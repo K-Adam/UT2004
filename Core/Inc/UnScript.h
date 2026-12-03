@@ -56,8 +56,8 @@ inline UClass* GOutClass( UClass* Class, UClass* Out ) { return Class && Class->
 inline INT GContextElementKey( INT Offset ) { return -1-Offset; }
 // The ScriptFields key of the dynamic array a statement leaves, apart from its expression's own.
 inline INT GStatementKey( INT Offset ) { return 0x40000000+Offset; }
-// Runs one statement and frees a dynamic array it leaves, which retail script compiles without freeing.
-CORE_API void GStepStatement( FFrame& Stack, UObject* Context );
+// Frees the dynamic array the statement at At left, which retail script compiles without freeing.
+CORE_API void GFreeStatementArray( UStruct* Node, INT At, BYTE* Buffer );
 
 extern CORE_API Native GCasts[];
 BYTE CORE_API GRegisterCast( INT CastCode, const Native& Func );
@@ -172,6 +172,19 @@ FORCEINLINE void FFrame::Step( UObject* Context, RESULT_DECL )
 	INT B = *Code++;
 	(Context->*GNatives[B])( *this, Result );
 	unguardfSlow(( TEXT("(%s @ %s : %04X)"), Object->GetFullName(), Node->GetFullName(), Code - Node->Script.GetTypedData() ));
+}
+// Inlined so the 1 KB buffer lives in the caller's frame rather than being set up per statement.
+FORCEINLINE void GStepStatement( FFrame& Stack, UObject* Context )
+{
+	// Each statement's value lands on what the one before left, the load check keeps it to what an empty string
+	// covers. The statement may change the frame's state, so it is looked up where it started.
+	BYTE Buffer[MAX_STRING_CONST_SIZE];
+	appMemzero( Buffer, sizeof(FString) );
+	UStruct* Node = Stack.Node;
+	INT At = Stack.Code - Node->Script.GetTypedData();
+	Stack.Step( Context, Buffer );
+	if( ((FArray*)Buffer)->GetData() )
+		GFreeStatementArray( Node, At, Buffer );
 }
 inline INT FFrame::ReadInt()
 {

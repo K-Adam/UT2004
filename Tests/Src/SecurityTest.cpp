@@ -1819,3 +1819,52 @@ TEST( Security, ArrayIndicesAreCheckedInRelease )
 
 	GError = OldError;
 }
+
+// Run alone with --gtest_also_run_disabled_tests --gtest_filter=Security.DISABLED_ScriptBenchmark to time the interpreter.
+TEST( Security, DISABLED_ScriptBenchmark )
+{
+	const INT Count = 1000000;
+	FScript Callee( TEXT("SecurityBenchCallee") );
+	Callee.Int( TEXT("In"), CPF_Parm );
+	Callee.Link();
+	Callee.Return();
+
+	// while( I < Count ) { X = X * 0.5 + float(I); LifeSpan = X; Callee(I); CanSplash(); ++I; }
+	FScript S( TEXT("SecurityBench") );
+	UProperty* I = S.Int( TEXT("I"), CPF_Parm );
+	UProperty* X = S.Add( new( S.Function, TEXT("X") )UFloatProperty( EC_CppProperty, 0, TEXT(""), 0 ) );
+	S.Link();
+	INT Top = S.Code.Num();
+	S.Byte( EX_JumpIfNot );
+	INT End = S.Code.Num();
+	S.Word( 0 ).Byte( 150 ).Local( I ).Byte( EX_IntConst ).Int32( Count ).Byte( EX_EndFunctionParms );
+	S.Byte( EX_Let ).Local( X ).Byte( 174 ).Byte( 171 ).Local( X ).Byte( EX_FloatConst ).Int32( 0x3F000000 ).Byte( EX_EndFunctionParms );
+	S.Byte( EX_PrimitiveCast ).Byte( CST_IntToFloat ).Local( I ).Byte( EX_EndFunctionParms );
+	S.Byte( EX_Let ).Byte( EX_InstanceVariable ).Object( FindField<UProperty>( AActor::StaticClass(), TEXT("LifeSpan") ) ).Local( X );
+	S.Byte( EX_FinalFunction ).Object( Callee.Function ).Local( I ).Byte( EX_EndFunctionParms );
+	S.Byte( EX_VirtualFunction ).Name( FName(TEXT("CanSplash")) ).Byte( EX_EndFunctionParms );
+	S.Byte( 163 ).Local( I ).Byte( EX_EndFunctionParms );
+	S.Byte( EX_Jump ).Word( Top );
+	S.Code(End) = S.Code.Num() & 0xFF;
+	S.Code(End+1) = S.Code.Num() >> 8;
+	S.Return();
+	ASSERT_EQ( "", ScriptRule( Callee.Function ) );
+	ASSERT_EQ( "", ScriptRule( S.Function ) );
+
+	// A LifeSpan left on the LevelInfo would destroy it.
+	ALevelInfo* Info = GTestEngine->GLevel->GetLevelInfo();
+	FLOAT LifeSpan = Info->LifeSpan;
+	// The fastest run, as the engine around it makes single runs noisy.
+	DOUBLE Best = 1e9;
+	for( INT Run=0; Run<5; Run++ )
+	{
+		GInitRunaway();
+		BYTE Parms[64] = {};
+		DOUBLE Start = appSeconds();
+		S.Run( Parms );
+		Best = Min( Best, appSeconds() - Start );
+		EXPECT_EQ( Count, S.Value<INT>( Parms, I ) );
+	}
+	Info->LifeSpan = LifeSpan;
+	printf( "ScriptBenchmark ns/iteration=%.1f\n", Best * 1e9 / Count );
+}
