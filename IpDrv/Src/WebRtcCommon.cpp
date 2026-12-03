@@ -79,12 +79,16 @@ UBOOL WebRtcOfferAgain( UTcpNetDriver* Driver, UWebRtcConnection* Connection, DO
 		&& !appStrnicmp( Connection->URL.GetOption(TEXT("WebRTC="), TEXT("")), TEXT("signal:"), 7 );
 }
 
-// The per IP limit of new UDP connections, Connecting counts the address's peers that have not sent yet
+// The per IP limit of new UDP connections, Connecting counts the address's peers that have not sent yet. Connections
+// before the challenge are left out, as a forged UDP packet opens one for any address.
 UBOOL WebRtcIpLimited( UTcpNetDriver* Driver, sockaddr_in& Addr, INT Connecting )
 {
 	for( INT i=0; i<Driver->ClientConnections.Num(); i++ )
-		if( IpAddressMatches( ((UTcpipConnection*)Driver->ClientConnections(i))->RemoteAddr, Addr ) && ((UTcpipConnection*)Driver->ClientConnections(i))->OpenedTime > GCurrentTime-60.0 )
+	{
+		UTcpipConnection* Other = (UTcpipConnection*)Driver->ClientConnections(i);
+		if( Other->PassedChallenge && IpAddressMatches( Other->RemoteAddr, Addr ) && Other->OpenedTime > GCurrentTime-60.0 )
 			Connecting++;
+	}
 	return Connecting >= (Driver->MaxConnPerIPPerMinute ? Driver->MaxConnPerIPPerMinute : 5);
 }
 

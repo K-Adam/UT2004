@@ -905,20 +905,16 @@ UBOOL FMasterServerUplinkLink::SendStatLine( const TCHAR* StatLine )
 
 #define MAX_QUERY_PACKET_THRESHOLD 450
 
-// A one byte query gets a reply of hundreds, sent to whatever address the packet claims. Addresses share 256 buckets,
-// and a bucket answers this many queries a second, which a server browser refreshing its list stays far under.
 #define QUERIES_PER_BUCKET 10
 
-static UBOOL QueryAllowed( const FIpAddr& Addr )
+UBOOL QueryAllowed( FQueryBudget& Budget, const FIpAddr& Addr )
 {
-	static BYTE Counts[256];
-	static DOUBLE Reset;
-	if( GCurrentTime-Reset >= 1.0 )
+	if( GCurrentTime-Budget.Reset >= 1.0 )
 	{
-		appMemzero( Counts, sizeof(Counts) );
-		Reset = GCurrentTime;
+		appMemzero( Budget.Counts, sizeof(Budget.Counts) );
+		Budget.Reset = GCurrentTime;
 	}
-	BYTE& Count = Counts[ (Addr.Addr ^ (Addr.Addr>>8) ^ (Addr.Addr>>16) ^ (Addr.Addr>>24)) & 255 ];
+	BYTE& Count = Budget.Counts[ (Addr.Addr ^ (Addr.Addr>>8) ^ (Addr.Addr>>16) ^ (Addr.Addr>>24)) & 255 ];
 	if( Count>=QUERIES_PER_BUCKET )
 		return 0;
 	Count++;
@@ -928,7 +924,8 @@ static UBOOL QueryAllowed( const FIpAddr& Addr )
 void FServerQueryInterface::OnReceivedData( FIpAddr SrcAddr, BYTE* Data, INT Count )
 {
 	guard(FServerQueryInterface::OnReceivedData);
-	if( !QueryAllowed(SrcAddr) )
+	static FQueryBudget Budget;
+	if( !QueryAllowed(Budget, SrcAddr) )
 		return;
 
 	FArchiveUdpReader ArRecv( Data, Count );

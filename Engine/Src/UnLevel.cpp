@@ -1045,7 +1045,6 @@ void ULevel::NotifyAcceptedConnection( UNetConnection* Connection )
 	guard(ULevel::NotifyAcceptedConnection);
 	check(NetDriver!=NULL);
 	check(NetDriver->ServerConnection==NULL);
-	debugf( NAME_NetComeGo, TEXT("Open %s %s %s"), GetName(), appTimestamp(), *Connection->LowLevelGetRemoteAddress() );
 	unguard;
 }
 
@@ -1255,6 +1254,10 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 		// We are the server.
 		if( ParseCommand(&Text,TEXT("HELLO")) )
 		{
+			// A spoofed datagram can carry many, each answered with a packet to the address it claims.
+			if( Connection->ChallengeSent )
+				return;
+
 			// Versions.
 			INT RemoteMinVer=219, RemoteVer=219;
 			Parse( Text, TEXT("MINVER="), RemoteMinVer );
@@ -1346,7 +1349,7 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 		{
 			INT Rate = appAtoi(Text);
 			Connection->CurrentNetSpeed = Clamp( Rate, 1800, NetDriver->MaxClientRate );
-			debugf( TEXT("Client netspeed is %i"), Connection->CurrentNetSpeed );
+			debugf( NAME_DevNet, TEXT("Client netspeed is %i"), Connection->CurrentNetSpeed );
 		}
 		else if( ParseCommand(&Text,TEXT("HAVE")) )
 		{
@@ -1421,6 +1424,8 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 				return;
 			}
 			Connection->PassedChallenge = 1;
+			// Not on the first packet, whose source may be forged.
+			debugf( NAME_NetComeGo, TEXT("Open %s %s %s"), GetName(), appTimestamp(), *Connection->LowLevelGetRemoteAddress() );
 			WelcomePlayer( Connection );
 		}
 		else if( ParseCommand(&Text,TEXT("JOIN")) && !Connection->Actor && Connection->PassedChallenge )
@@ -1453,7 +1458,7 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 		}
 		else if ( ParseCommand(&Text,TEXT("BADBOY")) )	
 		{
-			debugf(TEXT("[POSSIBLE CHEAT] %s"),Text);
+			debugf( NAME_DevNet, TEXT("[POSSIBLE CHEAT] %s"), Text );
 		}
 
 		else if ( ParseCommand(&Text,TEXT("PETE")) )	

@@ -1180,6 +1180,8 @@ void UReplicatorEngine::NotifyReceivedText( UNetConnection* Connection, const TC
 			}
 
 			OpenConnections.Find(Connection)->loggedIn=true;
+			// The net driver drops connections that never pass the challenge.
+			Connection->PassedChallenge=1;
 			LoggedInPlayers++;
 			debugf (TEXT ("New connection opened %i/%i") ,LoggedInPlayers,MaxClients);
 		}

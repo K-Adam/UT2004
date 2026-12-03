@@ -103,6 +103,27 @@ static UBOOL IsGamespyQuery( AActor* Actor )
 	return 0;
 }
 
+// The script reads one datagram a tick, so a flood would also starve real queries. Refused ones are read and dropped
+// before it, the answered ones stay one a tick.
+#define GAMESPY_DATAGRAMS_PER_TICK 16
+#define GAMESPY_ANSWERS_PER_SECOND 50
+
+static UBOOL GamespyAnswerAllowed( const FIpAddr& Addr )
+{
+	static FQueryBudget Budget;
+	static INT Answers;
+	static DOUBLE Second;
+	if( GCurrentTime-Second >= 1.0 )
+	{
+		Answers = 0;
+		Second = GCurrentTime;
+	}
+	if( Answers>=GAMESPY_ANSWERS_PER_SECOND || !QueryAllowed( Budget, Addr ) )
+		return 0;
+	Answers++;
+	return 1;
+}
+
 //
 // Send text in a UDP packet.
 //
@@ -191,18 +212,28 @@ UBOOL AUdpLink::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 		if( ReceiveMode == RMODE_Event )
 		{
 			BYTE Buffer[MAXRECVDATASIZE];
-			sockaddr_in FromAddr;
-			SOCKLEN FromSize = sizeof(FromAddr);
-			INT Count = recvfrom( GetSocket(), (char*)Buffer, ARRAY_COUNT(Buffer)-1, MSG_NOSIGNAL, (sockaddr*)&FromAddr, &FromSize );
-			if( Count!=SOCKET_ERROR )
+			UBOOL Gamespy = LinkMode==MODE_Text && IsGamespyQuery(this);
+			INT Count = SOCKET_ERROR;
+			FIpAddr Addr;
+			for( INT Tries=0; Tries<(Gamespy ? GAMESPY_DATAGRAMS_PER_TICK : 1); Tries++ )
 			{
-				FIpAddr Addr;
+				sockaddr_in FromAddr;
+				SOCKLEN FromSize = sizeof(FromAddr);
+				Count = recvfrom( GetSocket(), (char*)Buffer, ARRAY_COUNT(Buffer)-1, MSG_NOSIGNAL, (sockaddr*)&FromAddr, &FromSize );
+				if( Count==SOCKET_ERROR )
+					break;
 				Addr.Addr = ntohl( FromAddr.sin_addr.s_addr );
 				Addr.Port = ntohs( FromAddr.sin_port );
+				if( !Gamespy || GamespyAnswerAllowed( Addr ) )
+					break;
+				Count = SOCKET_ERROR;
+			}
+			if( Count!=SOCKET_ERROR )
+			{
 				if( LinkMode == MODE_Text )
 				{
 					Buffer[Count]=0;
-					if( IsGamespyQuery(this) )
+					if( Gamespy )
 						GGamespyReplies = GAMESPY_REPLIES_PER_DATAGRAM;
 					eventReceivedText( Addr, appFromAnsi((ANSICHAR*)Buffer) );
 					GGamespyReplies = MAXINT;

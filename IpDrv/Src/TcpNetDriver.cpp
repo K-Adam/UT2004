@@ -21,6 +21,13 @@ Revision history:
 #define NETWORK_MAX_PACKET (576)
 #define WEBRTC_FALLBACK_TIME 5.0
 
+// A connection exists from the first packet of an address, which may be forged. A real client answers the challenge
+// within one round trip. The cap bounds what a flood from forged addresses can hold, evicting the oldest first.
+#define UNCHALLENGED_LIFETIME	15.0
+#define MAX_UNCHALLENGED		1024
+// A full 64 player server takes about 320 a tick, more only starves the game.
+#define MAX_DATAGRAMS_PER_TICK	4096
+
 // Variables.
 UBOOL GIpDrvInitialized;
 
@@ -226,7 +233,7 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 	BYTE Data[NETWORK_MAX_PACKET];
 	sockaddr_in FromAddr;
 	// A WebRTC only client has no UDP socket.
-	while( Socket )
+	for( INT Datagrams=0; Socket && Datagrams<MAX_DATAGRAMS_PER_TICK; Datagrams++ )
 	{
 		// Get data, if any.
 		clock(RecvCycles);
@@ -300,29 +307,36 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 		else
 		{
 			// Go through existing connection list and see how many connections for this IP we have opened in the last minute.
+			// Only those past the challenge count, the source of the others may be forged to lock its owner out.
 			if( MaxConnPerIPPerMinute == 0 )
 				MaxConnPerIPPerMinute = 5;
 			INT SameIPCount=0;
 			INT SameIPRangeCount = 0;
-			if ( LimitConnPerIPRangePerMinute && (ClientConnections.Num() > 32) )
-			{ 
-			    for( INT i=0; i<ClientConnections.Num() && !Connection; i++ )
-			    {
-				    // prevent DOS attacks on subnets
-				    // count connects from same subnet.  Don't allow more than 32 per minute, since that's how many players we support on a server
-				    if( IpAddressRangeMatches( ((UTcpipConnection*)ClientConnections(i))->RemoteAddr, FromAddr ) && ((UTcpipConnection*)ClientConnections(i))->OpenedTime > (GCurrentTime - 60.0) )
-				    {
-					    SameIPRangeCount++;
-					    if( IpAddressMatches( ((UTcpipConnection*)ClientConnections(i))->RemoteAddr, FromAddr ) )
-						    SameIPCount++;
-				    }
-			    }
-			}
-			else
+			INT Unchallenged = 0, SameIPUnchallenged = 0;
+			UTcpipConnection *Oldest = NULL, *OldestSameIP = NULL;
+			UBOOL CountRange = LimitConnPerIPRangePerMinute && (ClientConnections.Num() > 32);
+			for( INT i=0; i<ClientConnections.Num() && !Connection; i++ )
 			{
-			    for( INT i=0; i<ClientConnections.Num() && !Connection; i++ )
-				    if( IpAddressMatches( ((UTcpipConnection*)ClientConnections(i))->RemoteAddr, FromAddr ) && ((UTcpipConnection*)ClientConnections(i))->OpenedTime > (GCurrentTime - 60.0) )
-					    SameIPCount++;
+				UTcpipConnection* Other = (UTcpipConnection*)ClientConnections(i);
+				if( !Other->PassedChallenge )
+				{
+					Unchallenged++;
+					if( !Oldest || Other->OpenedTime<Oldest->OpenedTime )
+						Oldest = Other;
+					if( IpAddressMatches( Other->RemoteAddr, FromAddr ) )
+					{
+						SameIPUnchallenged++;
+						if( !OldestSameIP || Other->OpenedTime<OldestSameIP->OpenedTime )
+							OldestSameIP = Other;
+					}
+					continue;
+				}
+				UBOOL Recent = Other->OpenedTime > (GCurrentTime - 60.0);
+				// Count connects from the same subnet, no more than 32 a minute, as many players as a server supports.
+				if( CountRange && Recent && IpAddressRangeMatches( Other->RemoteAddr, FromAddr ) )
+					SameIPRangeCount++;
+				if( Recent && IpAddressMatches( Other->RemoteAddr, FromAddr ) )
+					SameIPCount++;
 			}
 
 			if( (SameIPCount < MaxConnPerIPPerMinute) && (SameIPRangeCount < 32) )
@@ -330,6 +344,12 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 				// If we didn't find a client connection, maybe create a new one.
 				if( !Connection && Notify->NotifyAcceptingConnection()==ACCEPTC_Accept )
 				{
+					// An address past its share replaces its own oldest, so one host cycling source ports cannot
+					// push out other joins and a forged address cannot lock its owner out.
+					if( SameIPUnchallenged>=2*MaxConnPerIPPerMinute )
+						delete OldestSameIP;
+					else if( Unchallenged>=MAX_UNCHALLENGED )
+						delete Oldest;
 					Connection = new UTcpipConnection( Socket, this, FromAddr, USOCK_Open, 0, FURL() );
 					Connection->URL.Host = IpString(FromAddr.sin_addr);
 					Notify->NotifyAcceptedConnection( Connection );
@@ -346,6 +366,12 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 			if( LogMaxConnPerIPPerMin )
 				debugf( TEXT("More than %d logins per minute for %s.  Ignoring."), MaxConnPerIPPerMinute, *IpString(FromAddr.sin_addr) );
 		}
+	}
+	for( INT i=0; i<ClientConnections.Num(); i++ )
+	{
+		UTcpipConnection* Other = (UTcpipConnection*)ClientConnections(i);
+		if( !Other->PassedChallenge && GCurrentTime-Other->OpenedTime > UNCHALLENGED_LIFETIME )
+			Other->State = USOCK_Closed;
 	}
 	unclock(TCPNetDriverTime);
 	WebRtcTick();

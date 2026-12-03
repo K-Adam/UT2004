@@ -93,7 +93,8 @@ void UNetConnection::Destroy()
 	guard(UNetConnection::Destroy);
 
 	// Log.
-	debugf( NAME_NetComeGo, TEXT("Close %s %s %s"), GetName(), *LowLevelGetRemoteAddress(), appTimestamp() );
+	if( PassedChallenge || Driver->ServerConnection || InternalAck )
+		debugf( NAME_NetComeGo, TEXT("Close %s %s %s"), GetName(), *LowLevelGetRemoteAddress(), appTimestamp() );
 
 	// Close the control channel.
 	if( Channels[0] )
@@ -581,14 +582,13 @@ void UNetConnection::ReceivedPacket( FBitReader& Reader )
 				// Notify the server of the new channel.
 				if( !Driver->Notify->NotifyAcceptingChannel( Channel ) )
 				{
-					// Channel refused, so close it, flush it, and delete it.
+					// Channel refused, so close it and delete it. Not flushed, so a spoofed datagram's refusals go out batched.
 					guard(NotifyAcceptingRefused);
 					FOutBunch CloseBunch( Channel, 1 );
 					check(!CloseBunch.IsError());
 					check(CloseBunch.bClose);
 					CloseBunch.bReliable = 1;
 					Channel->SendBunch( &CloseBunch, 0 );
-					FlushNet();
 					delete Channel;
 					if( Bunch.ChIndex==0 )
 					{

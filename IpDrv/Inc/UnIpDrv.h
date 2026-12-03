@@ -337,6 +337,14 @@ UBOOL WebRtcQuerySend( INT Id, const BYTE* Data, INT Count );
 INT WebRtcQueryRecv( INT Id, BYTE* Data, INT Max );
 void WebRtcQueryClose( INT Id );
 void AddMasterServers( class AMasterServerLink* Link, FArchive& Ar );
+// A query a few bytes long gets replies of hundreds, sent to whatever address it claims. Source addresses share
+// 256 buckets of a budget, each answering a few queries a second, far more than a server browser asks.
+struct FQueryBudget
+{
+	BYTE Counts[256];
+	DOUBLE Reset;
+};
+UBOOL QueryAllowed( FQueryBudget& Budget, const struct FIpAddr& Addr );
 
 /*-----------------------------------------------------------------------------
 	Public includes.
