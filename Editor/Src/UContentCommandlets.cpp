@@ -541,7 +541,7 @@ class UCheckEmitters : public UCommandlet
 						if( It->IsA(NetworkEmitterClass) && It->IsIn(Package) )
 						{
 							if( It->GetName()[0] == 'E' )
-								GWarn->Logf(NAME_Log,(TEXT("%s"),It->GetPathName()));
+								GWarn->Logf(NAME_Log,TEXT("%s"),It->GetPathName());
 						}
 					}
 				}
