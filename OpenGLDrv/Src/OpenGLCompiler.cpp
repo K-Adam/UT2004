@@ -314,7 +314,8 @@ public:
 				Emit(TEXT("\tvec4 r%i = vec4(CameraReflection(), 1.0);\n"),T);
 			else
 			{
-				Emit(TEXT("\tvec4 r%i = vec4(ProbeReflection(), 1.0);\n"),T);
+				// The probe gives a box hit position, only a cube lookup ignores its length.
+				Emit(TEXT("\tvec4 r%i = vec4(%s(), 1.0);\n"),T,CubeTarget ? TEXT("ProbeReflection") : TEXT("CameraReflection"));
 				// Same transform as D3D9Drv, which applies the transposed world to texture matrix.
 				Matrix = (S->WorldToCamera * Mod.Matrix).Transpose();
 				UseMatrix = 1;
