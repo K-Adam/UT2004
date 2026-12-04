@@ -42,6 +42,7 @@ class ENGINE_API UDownload : public UObject
 	virtual void Tick() {} 
 	virtual void DownloadError( const TCHAR* Error );
 	virtual void DownloadDone();
+	void ShowProgress( INT Received );
 
 	// The retail size, MD5 and content path of a stock package, from StockPackages.ini.
 	static UBOOL StockPackage( const FGuid& Guid, INT& Size, FString& MD5, FString& Path );

@@ -80,7 +80,11 @@ void UAssetDownload::Tick()
 		if( Transfer->Received>ExpectedSize )
 			DownloadError( LocalizeError(TEXT("NetSize"),TEXT("Engine")) );
 		else if( !Done )
+		{
+			// The web page gets the body only at the end, so progress comes from the transfer.
+			ShowProgress( (INT)Transfer->Received );
 			return;
+		}
 		long Status = Transfer->Complete ? Transfer->Status : 0;
 		if( !Transfer->Ok() && !*Error )
 		{

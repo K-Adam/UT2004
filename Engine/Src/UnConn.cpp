@@ -1004,7 +1004,7 @@ void UNetConnection::HandleClientPlayer( APlayerController *PC )
 // The transfer will eventually succeed or fail, and the
 // NotifyReceivedFile will be called with the results.
 //
-void UNetConnection::ReceiveFile( INT PackageIndex, INT Attempt )
+void UNetConnection::ReceiveFile( INT PackageIndex, INT Attempt, INT FileNumber, INT FileCount )
 {
 	guard(UNetConnection::ReceiveFile);
 	check(PackageMap->List.IsValidIndex(PackageIndex));
@@ -1019,7 +1019,10 @@ void UNetConnection::ReceiveFile( INT PackageIndex, INT Attempt )
 	if( Download )
 		delete Download;
 	check( Attempt < DownloadInfo.Num() );
-	Download = ConstructObject<UDownload>( DownloadInfo(Attempt).Class );	
+	Download = ConstructObject<UDownload>( DownloadInfo(Attempt).Class );
+	// Set before ReceiveFile, which already shows progress.
+	Download->FileNumber = FileNumber;
+	Download->FileCount = FileCount;
 	Download->ReceiveFile( this, PackageIndex, *DownloadInfo(Attempt).Params, DownloadInfo(Attempt).Compression, Attempt );
 	unguard;
 }

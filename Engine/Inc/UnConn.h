@@ -219,7 +219,7 @@ class ENGINE_API UNetConnection : public UPlayer
 	UBOOL HasActiveFileChannel( UChannel* Except );
 	void ReceivedPacket( FBitReader& Reader );
 	void ReceivedNak( INT NakPacketId );
-	void ReceiveFile( INT PackageIndex, INT Attempt );
+	void ReceiveFile( INT PackageIndex, INT Attempt, INT FileNumber=0, INT FileCount=0 );
 	void SlowAssertValid()
 	{
 #if DO_GUARD_SLOW

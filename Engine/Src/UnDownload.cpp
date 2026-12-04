@@ -122,13 +122,33 @@ void UDownload::ReceiveData( BYTE* Data, INT Count )
 		{
 			// Successful.
 			Transfered += Count;
-			TCHAR Msg1[256], Msg2[256];
-			appSprintf( Msg1, (Info->PackageFlags&PKG_ClientOptional)?LocalizeProgress(TEXT("ReceiveOptionalFile"),TEXT("Engine")):LocalizeProgress(TEXT("ReceiveFile"),TEXT("Engine")), Info->Parent->GetName() );
-			appSprintf( Msg2, FileCount ? TEXT("%i/%i, ") : TEXT(""), FileNumber, FileCount );
-			appSprintf( Msg2 + appStrlen(Msg2), LocalizeProgress(TEXT("ReceiveSize"),TEXT("Engine")), Info->DownloadSize/1024, 100.f*Transfered/Info->DownloadSize );
-			Connection->Driver->Notify->NotifyProgress( TEXT(""), Msg1, Msg2, 4.f );
+			ShowProgress( Transfered );
 		}
 	}	
+	unguard;
+}
+// Rounded down, so a file never shows its total before it is complete.
+static FString FormatSize( INT Bytes, FLOAT Scale, UBOOL Decimal )
+{
+	return Decimal ? FString::Printf( TEXT("%.1f"), appFloor(Bytes*10.f/Scale)/10.f ) : FString::Printf( TEXT("%i"), (INT)(Bytes/Scale) );
+}
+void UDownload::ShowProgress( INT Received )
+{
+	guard(UDownload::ShowProgress);
+	// Decimal units, as phones and desktops show them. Both numbers take the unit of the total so the line holds still.
+	INT Total = Info->DownloadSize;
+	// Compressed channel data can run a little over the package size.
+	Received = Min( Received, Total );
+	UBOOL Mega = Total>=1000000, Kilo = Total>=1000;
+	FLOAT Scale = Mega ? 1000000.f : Kilo ? 1000.f : 1.f;
+	UBOOL Decimal = Kilo && Total/Scale<100.f;
+	const TCHAR* Unit = LocalizeProgress( Mega ? TEXT("UnitMB") : Kilo ? TEXT("UnitKB") : TEXT("UnitB"), TEXT("Engine") );
+	INT Percent = Total>0 ? (INT)(100.0*Received/Total) : 0;
+	TCHAR Msg1[256], Msg2[256];
+	appSprintf( Msg1, (Info->PackageFlags&PKG_ClientOptional)?LocalizeProgress(TEXT("ReceiveOptionalFile"),TEXT("Engine")):LocalizeProgress(TEXT("ReceiveFile"),TEXT("Engine")), Info->Parent->GetName() );
+	appSprintf( Msg2, FileCount ? TEXT("%i/%i, ") : TEXT(""), FileNumber, FileCount );
+	appSprintf( Msg2 + appStrlen(Msg2), LocalizeProgress(TEXT("ReceiveProgress"),TEXT("Engine")), *FormatSize(Received,Scale,Decimal), *FormatSize(Total,Scale,Decimal), Unit, Percent );
+	Connection->Driver->Notify->NotifyProgress( TEXT(""), Msg1, Msg2, 4.f );
 	unguard;
 }
 void UDownload::DownloadError( const TCHAR* InError )

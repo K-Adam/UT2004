@@ -30,9 +30,7 @@ void UPendingLevel::ReceiveNextFile( UNetConnection* Connection, INT Attempt )
 	for( INT i=0; i<Connection->PackageMap->List.Num(); i++ )
 		if( Connection->PackageMap->List(i).PackageFlags & PKG_Need )
 		{
-			Connection->ReceiveFile( i, Attempt );
-			Connection->Download->FileNumber = FilesTotal - FilesNeeded + 1;
-			Connection->Download->FileCount = FilesTotal;
+			Connection->ReceiveFile( i, Attempt, FilesTotal - FilesNeeded + 1, FilesTotal );
 			return;
 		}
 		if( Connection->Download )

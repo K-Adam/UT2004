@@ -1403,11 +1403,11 @@ void UReplicatorEngine::NotifyProgress(  const TCHAR* CmdStr, const TCHAR* Str1,
 	//Only think this is called when we are downloading things
 	//cmdstr = ""
 	//str1 = Receiving 'UTSecure205' (F10 Cancels)		/  Success
-	//str2 = Size 47K, Complete 27.9%					/  Received 'UTSecure205'
+	//str2 = 47 of 120 kB (39%)						/  Received 'UTSecure205'
 	//Seconds = 0 (?)
 
 	//Don't show first line since http-download will output stuff after that one
-	if (appStrfind (Str2, TEXT ("0.0%")) || appStrfind (Str2, TEXT ("1.$"))) {
+	if (appStrfind (Str2, TEXT ("(0%)")) || appStrfind (Str2, TEXT ("1.$"))) {
 		return;
 	}
 
