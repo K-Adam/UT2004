@@ -1843,6 +1843,9 @@ const TCHAR* UFunction::SignatureError()
 		UFunction* Native = GNativeFunction( iNative );
 		if( Native && !GSameParms(this,Native) )
 			return TEXT("redeclares a native with other parameters");
+		// Calls by name and through delegates go by the flags of the function they find.
+		if( Native && GNeedsFixedCall(Native) && !GNeedsFixedCall(this) )
+			return TEXT("redeclares an iterator or a skipping native as a plain function");
 	}
 
 	// Script and C++ find a function by name and pass what the one they know takes: the same name in a

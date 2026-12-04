@@ -771,6 +771,16 @@ TEST( Security, RedeclaredNativeKeepsItsParameters )
 	Decoy.Function->iNative = Native->iNative;
 	Decoy.Link();
 	EXPECT_TRUE( Decoy.Function->SignatureError() );
+
+	// && reads the size of its second argument from the bytecode, which a call by name to this would not hold.
+	FScript Plain( TEXT("SecurityPlainAnd"), Class );
+	Plain.Function->FunctionFlags = FUNC_Native;
+	Plain.Function->iNative = 130;
+	for( INT i=0; i<3; i++ )
+		Plain.Add( new( Plain.Function, *FString::Printf( TEXT("B%i"), i ) )UBoolProperty( EC_CppProperty, 0, TEXT(""), i<2 ? CPF_Parm : CPF_Parm|CPF_OutParm|CPF_ReturnParm ) );
+	Plain.Link();
+	const TCHAR* Rule = Plain.Function->SignatureError();
+	EXPECT_STREQ( "redeclares an iterator or a skipping native as a plain function", Rule ? TCHAR_TO_ANSI(Rule) : "" );
 }
 
 TEST( Security, RefusedPackageRunsNoScript )
