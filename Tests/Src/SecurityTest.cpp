@@ -1629,6 +1629,12 @@ TEST( Security, LoadedModelIsChecked )
 {
 	UPackage* Package = UObject::CreatePackage( NULL, TEXT("SecurityModel") );
 	EXPECT_FALSE( ValidModel( Package )->CheckLoaded() );
+	// A dead coplanar the build left unreached still points into the tree, as in DM-Tombs_Of_Worms_2k4.
+	UModel* Dead = ValidModel( Package );
+	FBspNode Copy = Dead->Nodes(0);
+	INT Child = Dead->Nodes.AddItem( Copy ), Orphan = Dead->Nodes.AddItem( Copy );
+	Dead->Nodes(0).iPlane = Dead->Nodes(Orphan).iPlane = Child;
+	EXPECT_FALSE( Dead->CheckLoaded() );
 	void (*Edits[])( UModel* ) =
 	{
 		[]( UModel* M ){ M->Nodes(0).iSurf = 1; },

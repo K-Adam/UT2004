@@ -257,8 +257,8 @@ const TCHAR* UModel::CheckLoaded()
 {
 	guard(UModel::CheckLoaded);
 	#define NONE_OR_IN(i,A) ((i)==INDEX_NONE || (A).IsValidIndex(i))
-	TArray<BYTE> HasParent;
-	HasParent.AddZeroed( Nodes.Num() );
+	TArray<INT> Parents;
+	Parents.AddZeroed( Nodes.Num() );
 	for( INT i=0; i<Nodes.Num(); i++ )
 	{
 		const FBspNode& Node = Nodes(i);
@@ -274,14 +274,13 @@ const TCHAR* UModel::CheckLoaded()
 		for( INT v=0; v<Node.NumVertices; v++ )
 			if( !Points.IsValidIndex(Verts(Node.iVertPool+v).pVertex) )
 				return TEXT("has a BSP vertex on a missing point");
-		// Each node having at most one parent and the root none makes every walk from the root end.
 		const INT Children[3] = { Node.iBack, Node.iFront, Node.iPlane };
 		for( INT c=0; c<3; c++ )
 			if( Children[c]!=INDEX_NONE )
 			{
-				if( Children[c]==0 || !Nodes.IsValidIndex(Children[c]) || HasParent(Children[c]) )
+				if( Children[c]==0 || !Nodes.IsValidIndex(Children[c]) )
 					return TEXT("has a BSP that is not a tree");
-				HasParent(Children[c]) = 1;
+				Parents(Children[c])++;
 			}
 		if( Node.iCollisionBound!=INDEX_NONE )
 		{
@@ -304,19 +303,39 @@ const TCHAR* UModel::CheckLoaded()
 		if( !NONE_OR_IN(Node.iLightMap,LightMaps) )
 			return TEXT("has a BSP node with a missing light map");
 	}
-	// The walks recurse once per level, and loops over every node follow iPlane, so unreached nodes must not cycle either.
-	TArray<INT> Pending, Depth;
-	Depth.AddZeroed( Nodes.Num() );
+	// Loops over every node follow iPlane, so no node may lead back to itself. Nodes the build left unreached
+	// can still point into the tree, retail maps have such dead coplanars.
+	TArray<INT> Pending;
 	for( INT i=0; i<Nodes.Num(); i++ )
-		if( !HasParent(i) )
+		if( !Parents(i) )
 			Pending.AddItem( i );
-	INT Visited = 0;
+	INT Freed = 0;
+	while( Pending.Num() )
+	{
+		const FBspNode& Node = Nodes( Pending.Pop() );
+		const INT Children[3] = { Node.iBack, Node.iFront, Node.iPlane };
+		Freed++;
+		for( INT c=0; c<3; c++ )
+			if( Children[c]!=INDEX_NONE && --Parents(Children[c])==0 )
+				Pending.AddItem( Children[c] );
+	}
+	if( Freed<Nodes.Num() )
+		return TEXT("has a BSP that is not a tree");
+	// The walks from the root recurse once per level and must meet each node once.
+	TArray<BYTE> Seen;
+	TArray<INT> Depth;
+	Seen.AddZeroed( Nodes.Num() );
+	Depth.AddZeroed( Nodes.Num() );
+	if( Nodes.Num() )
+		Pending.AddItem( 0 );
 	while( Pending.Num() )
 	{
 		const INT iNode = Pending.Pop();
+		if( Seen(iNode) )
+			return TEXT("has a BSP that is not a tree");
+		Seen(iNode) = 1;
 		const FBspNode& Node = Nodes(iNode);
 		const INT Children[3] = { Node.iBack, Node.iFront, Node.iPlane };
-		Visited++;
 		for( INT c=0; c<3; c++ )
 			if( Children[c]!=INDEX_NONE )
 			{
@@ -326,8 +345,6 @@ const TCHAR* UModel::CheckLoaded()
 				Pending.AddItem( Children[c] );
 			}
 	}
-	if( Visited<Nodes.Num() )
-		return TEXT("has a BSP that is not a tree");
 	// Light lists are walked until a NULL entry.
 	INT LastNull = Lights.Num()-1;
 	while( LastNull>=0 && Lights(LastNull) )
