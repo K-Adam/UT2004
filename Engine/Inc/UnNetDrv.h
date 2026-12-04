@@ -55,6 +55,8 @@ class ENGINE_API UNetDriver : public USubsystem
 	FLOAT						ServerTravelPause;
 	INT							MaxClientRate;
 	INT							MaxInternetClientRate;
+	INT							MinClientRate;
+	INT							MinDownloadRate;
 	INT							NetServerMaxTickRate;
 	INT							LanServerMaxTickRate;
 	UBOOL						AllowDownloads;

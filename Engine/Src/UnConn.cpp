@@ -914,8 +914,13 @@ void UNetConnection::Tick()
 	FLOAT DeltaTime     = Driver->Time - LastTickTime;
 	LastTickTime        = Driver->Time;
 
+	// Retail menus cap netspeed at 15000, which makes play and the downloads before joining crawl on current links.
+	INT Rate = CurrentNetSpeed;
+	if( !Driver->ServerConnection )
+		Rate = Max( Rate, Min( Actor ? Driver->MinClientRate : Driver->MinDownloadRate, Driver->MaxClientRate ) );
+
 	// Update queued byte count.
-	FLOAT DeltaBytes = CurrentNetSpeed * DeltaTime;
+	FLOAT DeltaBytes = Rate * DeltaTime;
 	QueuedBytes     -= (INT) DeltaBytes;
 	FLOAT AllowedLag = 2.f * DeltaBytes;
 	if( QueuedBytes < -AllowedLag )

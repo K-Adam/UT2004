@@ -131,6 +131,8 @@ void UNetDriver::StaticConstructor()
 	new(GetClass(),TEXT("ServerTravelPause"),    RF_Public)UFloatProperty(CPP_PROPERTY(ServerTravelPause    ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("MaxClientRate"),		 RF_Public)UIntProperty  (CPP_PROPERTY(MaxClientRate        ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("MaxInternetClientRate"),RF_Public)UIntProperty  (CPP_PROPERTY(MaxInternetClientRate), TEXT("Client"), CPF_Config );
+	new(GetClass(),TEXT("MinClientRate"),        RF_Public)UIntProperty  (CPP_PROPERTY(MinClientRate        ), TEXT("Client"), CPF_Config );
+	new(GetClass(),TEXT("MinDownloadRate"),      RF_Public)UIntProperty  (CPP_PROPERTY(MinDownloadRate      ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("NetServerMaxTickRate"), RF_Public)UIntProperty  (CPP_PROPERTY(NetServerMaxTickRate ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("LanServerMaxTickRate"), RF_Public)UIntProperty  (CPP_PROPERTY(LanServerMaxTickRate ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("AllowDownloads"),       RF_Public)UBoolProperty (CPP_PROPERTY(AllowDownloads       ), TEXT("Client"), CPF_Config );
@@ -145,6 +147,8 @@ void UNetDriver::StaticConstructor()
 	// Default values.
 	MaxClientRate = 1000000;
 	MaxInternetClientRate = 1000000;
+	MinClientRate = 250000;
+	MinDownloadRate = 500000;
 
 	unguard;
 }
