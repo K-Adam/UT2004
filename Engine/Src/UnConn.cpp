@@ -991,8 +991,8 @@ void UNetConnection::HandleClientPlayer( APlayerController *PC )
 	unguard;
 
 	// Request voice channel.
-	EVoiceCodec VoiceCodec = URL.HasOption(TEXT("LAN")) ? CODEC_96WB : CODEC_48NB;
-	Logf( *FString::Printf(TEXT("OPENVOICE %i"),VoiceCodec) );
+	// A server that does not allow wideband answers with narrowband.
+	Logf( *FString::Printf(TEXT("OPENVOICE %i"),CODEC_96WB) );
 	
 	// Mark this connection as open.
 	check(State==USOCK_Pending);

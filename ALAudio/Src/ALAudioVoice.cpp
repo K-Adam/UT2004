@@ -200,10 +200,11 @@ INT FALVoiceModule::Encode()
 
 		if( VoiceChannel && VoiceInfo )
 		{
-			if( VoiceCodec == CODEC_None )
+			// Servers grant different codecs, so the encoder follows the one of the current server.
+			if( VoiceInfo->VoiceCodec != VoiceCodec )
 				SetEncoder( VoiceInfo->VoiceCodec );
 
-			if( VoiceInfo->VoiceCodec != VoiceCodec || !VoiceChannel->IsNetReady(0) )
+			if( !VoiceChannel->IsNetReady(0) )
 				VoiceChannel = NULL;
 		}
 	}
@@ -280,7 +281,7 @@ INT FALVoiceModule::Encode()
 					verify( speex_bits_write( SpeexData, (char*) VoiceInfo->PacketData, PacketSize ) == PacketSize );
 
 					// Send voice packet to server.
-					VoiceBandwidth = 600;
+					VoiceBandwidth = PacketSize * UAudioSubsystem::CodecFrequency[CODEC_TO_INDEX(VoiceCodec)] / FrameSize;
 					VoiceChannel->SendVoicePacket( VoiceInfo );
 
 					EncodedPackets++;
@@ -453,6 +454,8 @@ UBOOL FALVoiceModule::Decode( FVoiceInfo* VoiceInfo )
 	UALAudioSubsystem::alGetSourcei( Source->SourceId, AL_BUFFERS_PROCESSED	, &BuffersProcessed	);
 	UALAudioSubsystem::alGetSourcei( Source->SourceId, AL_BUFFERS_QUEUED	, &BuffersQueued	);
 	BuffersPending = BuffersQueued - BuffersProcessed;
+	// A source that never played is AL_INITIAL rather than AL_STOPPED.
+	const UBOOL Idle = SourceState == AL_STOPPED || SourceState == AL_INITIAL;
 
 	// Queue incoming packet, space permitting.
 	if( BuffersProcessed || BuffersQueued < NUM_VOICE_BUFFERS )
@@ -487,8 +490,11 @@ UBOOL FALVoiceModule::Decode( FVoiceInfo* VoiceInfo )
 		while( BuffersProcessed-- )
 		{
 			UALAudioSubsystem::alSourceUnqueueBuffers( Source->SourceId, 1, &Source->Buffer->BufferIds(BufferUnqueueIndex) );
-			++BufferUnqueueIndex %= Source->Buffer->BufferIds.Num();	
+			++BufferUnqueueIndex %= Source->Buffer->BufferIds.Num();
 		}
+		// A buffer queued on a stopped source counts as processed at once and would be unqueued unplayed.
+		if( SourceState == AL_STOPPED )
+			UALAudioSubsystem::alSourceRewind( Source->SourceId );
 		unguard;
 
 		// Queue data (note that queue index should always point to an already processed (and hence unqueued) buffer).		
@@ -500,7 +506,7 @@ UBOOL FALVoiceModule::Decode( FVoiceInfo* VoiceInfo )
 
 		// Start playing (again) now that there is something to play.
 		guard(PlaySource);
-		if( SourceState == AL_STOPPED && (BuffersPending > 3) )
+		if( Idle && (BuffersPending > 3) )
 			Source->Play();
 		unguard;
 
@@ -512,7 +518,7 @@ UBOOL FALVoiceModule::Decode( FVoiceInfo* VoiceInfo )
 	{
 		// Start playing again so buffers can become processed.
 		guard(PlayStoppedSource);
-		if( SourceState == AL_STOPPED )
+		if( Idle )
 			Source->Play();
 		unguard;
 		return 0;

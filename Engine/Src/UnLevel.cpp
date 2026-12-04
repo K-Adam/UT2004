@@ -1480,23 +1480,8 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 	
 			if( VoiceChatManager->bEnableVoiceChat && (appStrcmp(Text,TEXT("")) != 0) )
 			{
-				static UBOOL			LanPlay			= ParseParam(appCmdLine(),TEXT("LANPLAY"));
-				EVoiceCodec				VoiceCodec		= (EVoiceCodec) appAtoi(Text);
-				DWORD					AllowedCodecs	= 0;
-				const TArray<FString>&	Codecs			= LanPlay ? VoiceChatManager->VoIPLANCodecs : VoiceChatManager->VoIPInternetCodecs;
-
-				// Find codec to use.
-				for( INT i=0; i<Codecs.Num(); i++ )
-				{
-					if( appStricmp(*Codecs(i),TEXT("CODEC_48NB")) == 0 )
-						AllowedCodecs |= CODEC_48NB;
-					if( appStricmp(*Codecs(i),TEXT("CODEC_96WB")) == 0 )
-						AllowedCodecs |= CODEC_96WB;
-				}
-
-				// Use 4.8kbs narrow band as safety fallback codec.
-				if( VoiceCodec!=CODEC_96WB || !(AllowedCodecs & CODEC_96WB) )
-					VoiceCodec = CODEC_48NB;
+				// Every client decodes both codecs, so wideband is granted whenever it is asked for.
+				EVoiceCodec VoiceCodec = appAtoi(Text)==CODEC_96WB ? CODEC_96WB : CODEC_48NB;
 
 				// Create and set up voice channel.
 				if( Connection->Actor && Connection->Actor->PlayerReplicationInfo && Connection->Actor->PlayerReplicationInfo->PlayerID )

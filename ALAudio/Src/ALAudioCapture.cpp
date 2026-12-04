@@ -7,6 +7,9 @@
 =============================================================================*/
 
 #include "ALAudioPrivate.h"
+#if __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 // Direct form II transposed IIR filter, den[0] is 1. May filter in place.
 static void FilterMem( const FLOAT* X, const FLOAT* Num, const FLOAT* Den, FLOAT* Y, INT N, INT Ord, FLOAT* Mem )
@@ -28,7 +31,6 @@ static void FilterMem( const FLOAT* X, const FLOAT* Num, const FLOAT* Den, FLOAT
 FALAudioCaptureDevice::FALAudioCaptureDevice()
 {
 	ALCaptureDevice         = NULL;
-	ALCaptureBuffer         = NULL;
 
 	RecordCount			= 0;
 
@@ -47,11 +49,6 @@ FALAudioCaptureDevice::~FALAudioCaptureDevice()
 		ALCaptureDevice = NULL;
 	}
 
-	if (ALCaptureBuffer)
-	{
-		delete[] ALCaptureBuffer;
-		ALCaptureBuffer = NULL;
-	}
 }
 
 //
@@ -63,16 +60,18 @@ UBOOL FALAudioCaptureDevice::Init()
 	if( UALAudioSubsystem::SUPPORTS_ALC_EXT_capture )
 	{
 		const ALenum fmt = AL_FORMAT_MONO16;
-		const ALsizei fmtsize = 2;
 		const ALsizei freq = 16000;
 		const ALsizei seconds = 5;  // seconds of audio to buffer.
 		const ALsizei samples = freq * seconds;
 
+#if __EMSCRIPTEN__
+		// Emscripten's OpenAL drops samples to reach the asked rate without filtering first, so sibilants above 8 kHz fold
+		// back into the voice band. A capture context at that rate makes the browser resample the microphone properly.
+		EM_ASM( try { AL.sharedCaptureAudioCtx ??= new AudioContext({ sampleRate: $0 }); } catch (e) {} , freq );
+#endif
 		ALCaptureDevice = UALAudioSubsystem::alcCaptureOpenDevice(NULL, freq, fmt, samples);
 		if (ALCaptureDevice != NULL)
 		{
-			alc_capture_samples = UALAudioSubsystem::alcGetEnumValue(ALCaptureDevice, (ALubyte *) "ALC_CAPTURE_SAMPLES");
-			ALCaptureBuffer = new BYTE[samples * fmtsize];
 			debugf(TEXT("ALAudio: Using ALC_EXT_capture to record audio."));
 			return 1;
 		}
@@ -127,6 +126,25 @@ DWORD FALAudioCaptureDevice::GetSamplesPerSecond()
 }
 
 //
+//	FALAudioCaptureDevice::Drain.
+//
+void FALAudioCaptureDevice::Drain()
+{
+	// Emscripten's OpenAL drops what a partial read leaves but keeps its read position before it, which adds delay,
+	// so everything is read at once and kept here.
+	// A failed query, as on the web with a refused microphone, leaves the result unwritten.
+	ALint Available = 0;
+	UALAudioSubsystem::alcGetIntegerv(ALCaptureDevice, ALC_CAPTURE_SAMPLES, sizeof (ALint), &Available);
+	if( Available <= 0 )
+		return;
+	const INT Old = Pending.Add( Available );
+	UALAudioSubsystem::alcGetError(ALCaptureDevice);
+	UALAudioSubsystem::alcCaptureSamples(ALCaptureDevice, &Pending(Old), Available);
+	if( UALAudioSubsystem::alcGetError(ALCaptureDevice) )
+		Pending.Remove( Old, Available );
+}
+
+//
 //	FALAudioCaptureDevice::GetAvailableSamples.
 //
 DWORD FALAudioCaptureDevice::GetAvailableSamples( DWORD Offset, EAudioCaptureType Type )
@@ -135,9 +153,8 @@ DWORD FALAudioCaptureDevice::GetAvailableSamples( DWORD Offset, EAudioCaptureTyp
 
 	if( ALCaptureDevice )
 	{
-		// A failed query, as on the web with a refused microphone, leaves the result unwritten.
-		ALint samples = 0;
-		UALAudioSubsystem::alcGetIntegerv(ALCaptureDevice, alc_capture_samples, sizeof (ALint), &samples);
+		Drain();
+		const INT samples = Pending.Num();
 
 		switch( Type )
 		{
@@ -183,15 +200,10 @@ FLOAT FALAudioCaptureDevice::GetSampleData( DWORD& Offset, void* Pointer, DWORD&
 
 	if (ALCaptureDevice)
 	{
-		Offset  = 0;  // ALC_EXT_capture handles this. No ring buffer.
-		UALAudioSubsystem::alcGetError(ALCaptureDevice);
-		UALAudioSubsystem::alcCaptureSamples(ALCaptureDevice, ALCaptureBuffer, Samples);
-		if( UALAudioSubsystem::alcGetError(ALCaptureDevice) )
-		{
-			Samples = 0;
-			return 0.f;
-		}
-		CaptureData[0] = (SHORT *) ALCaptureBuffer;
+		Offset  = 0;
+		Drain();
+		Samples = Min<DWORD>( Samples, Pending.Num() );
+		CaptureData[0] = (SHORT*) Pending.GetData();
 		CaptureLength[0] = Samples;
 	}
 
@@ -271,6 +283,7 @@ FLOAT FALAudioCaptureDevice::GetSampleData( DWORD& Offset, void* Pointer, DWORD&
 	}
 
 	Samples = SamplesRead;
+	Pending.Remove( 0, CaptureLength[0] );
 
 	// Return maximum gain in range 0..1
 	return MaximumGain;

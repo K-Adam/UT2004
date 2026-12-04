@@ -43,11 +43,12 @@ public:
 	virtual DWORD GetSamplesPerSecond();
 
 protected:
+	void Drain();
+
 	// ALC_EXT_capture support...
 	UBOOL						HaveALCaptureExt;
 	ALCdevice*					ALCaptureDevice;
-	BYTE*						ALCaptureBuffer;
-	ALenum						alc_capture_samples;
+	TArray<SHORT>				Pending;
  
 	FCriticalSection			CriticalSection;
 	INT							RecordCount;

@@ -2558,6 +2558,34 @@ void UGUIStyles::TextSize(UCanvas* Canvas, BYTE MenuState, const TCHAR* Test, FL
 // =======================================================================================================================================================
 // =======================================================================================================================================================
 
+// The scoreboard lists at most 32 players of a team, so the login menu shows how many each team has. It is native because
+// anti-cheat mods kick a player with script objects of a package the server did not send. The tab rewrites the caption of
+// each team it knows before every frame.
+static void ShowTeamCounts( UGUIComponent* Tab )
+{
+	static FName TabName( TEXT("UT2K4Tab_PlayerLoginControls") );
+	UClass* Class = Tab->GetClass();
+	while( Class && Class->GetFName()!=TabName )
+		Class = Class->GetSuperClass();
+	UBoolProperty* TeamGame = Class ? FindField<UBoolProperty>( Class, TEXT("bTeamGame") ) : NULL;
+	if( !TeamGame || !(*(BITFIELD*)((BYTE*)Tab + TeamGame->Offset) & TeamGame->BitMask) )
+		return;
+	APlayerController* PC = Tab->Controller && Tab->Controller->ViewportOwner ? Tab->Controller->ViewportOwner->Actor : NULL;
+	AGameReplicationInfo* GRI = PC ? PC->GameReplicationInfo : NULL;
+	if( !GRI )
+		return;
+	static const TCHAR* Names[2][2] = { { TEXT("sb_Red"), TEXT("li_Red") }, { TEXT("sb_Blue"), TEXT("li_Blue") } };
+	for( INT Team=0; Team<2; Team++ )
+	{
+		UObjectProperty* BoxProp = FindField<UObjectProperty>( Class, Names[Team][0] );
+		UObjectProperty* ListProp = FindField<UObjectProperty>( Class, Names[Team][1] );
+		UGUISectionBackground* Box = BoxProp ? Cast<UGUISectionBackground>( *(UObject**)((BYTE*)Tab + BoxProp->Offset) ) : NULL;
+		UGUIListBase* List = ListProp ? Cast<UGUIListBase>( *(UObject**)((BYTE*)Tab + ListProp->Offset) ) : NULL;
+		if( GRI->Teams[Team] && Box && List )
+			Box->Caption += FString::Printf( TEXT(" (%i)"), List->ItemCount );
+	}
+}
+
 // PreDraw - Updates the Bounding box depending on resolution
 void UGUIComponent::PreDraw(UCanvas* Canvas)
 {
@@ -2680,6 +2708,7 @@ void UGUIComponent::PreDraw(UCanvas* Canvas)
 	if ( delegateOnPreDraw(Canvas) )
 #endif
 		UpdateBounds();
+	ShowTeamCounts( this );
 
 	unguardobj;
 }

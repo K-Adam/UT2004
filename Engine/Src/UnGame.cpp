@@ -1058,6 +1058,88 @@ void UGameEngine::ServerUpdateMD5()
 
 }
 
+// Anti-cheat mods kick a player who has script objects of a package that is neither retail nor sent by the server, so
+// these fixes of the retail client are native.
+
+// xPlayer waits for a public voice room of team 0 before it joins voice chat, and a game without teams has none, so its
+// players never join. This does what xPlayer.PostNetReceive does once the rooms are there.
+static void JoinVoiceWithoutTeams( APlayerController* PC )
+{
+	if( !PC || !PC->bVoiceChatEnabled || !PC->VoiceReplicationInfo || !PC->PlayerReplicationInfo || !PC->GameReplicationInfo || PC->GameReplicationInfo->bTeamGame )
+		return;
+	UBoolProperty* Waiting = FindField<UBoolProperty>( PC->GetClass(), TEXT("bWaitingForVRI") );
+	BITFIELD* WaitingBits = Waiting ? (BITFIELD*)((BYTE*)PC + Waiting->Offset) : NULL;
+	if( !WaitingBits || !(*WaitingBits & Waiting->BitMask) )
+		return;
+	APlayerReplicationInfo* PRI = PC->PlayerReplicationInfo;
+	AVoiceChatReplicationInfo* VRI = PC->VoiceReplicationInfo;
+	UFunction* PRINotify = PRI->FindFunction( FName(TEXT("NeedNetNotify")) );
+	UFunction* PCNotify = PC->FindFunction( FName(TEXT("NeedNetNotify")) );
+	UFunction* ChannelCount = VRI->FindFunction( FName(TEXT("GetPublicChannelCount")) );
+	UFunction* Initialize = PC->FindFunction( FName(TEXT("InitializeVoiceChat")) );
+	UFunction* Join = PC->FindFunction( FName(TEXT("Join")) );
+	if( !PRINotify || !PCNotify || !ChannelCount || !Initialize || !Join )
+		return;
+
+	// The PRI joins its rooms in PostNetReceive, which only runs when one of its properties changes.
+	if( PRI->bNetNotify )
+		PRI->eventPostNetReceive();
+	struct { UBOOL ReturnValue; } PRIParms = { 0 };
+	PRI->ProcessEvent( PRINotify, &PRIParms );
+	struct { UBOOL bSingleTeam; INT ReturnValue; } CountParms = { 0, 0 };
+	VRI->ProcessEvent( ChannelCount, &CountParms );
+	if( PRIParms.ReturnValue || CountParms.ReturnValue == 0 )
+		return;
+
+	*WaitingBits &= ~Waiting->BitMask;
+	VRI->SetOwner( PC );
+	PC->ProcessEvent( Initialize, NULL );
+	struct { UBOOL ReturnValue; } PCParms = { 0 };
+	PC->ProcessEvent( PCNotify, &PCParms );
+	PC->bNetNotify = PCParms.ReturnValue;
+	// AutoJoinVoiceChat counts only the rooms of team 0 too, so it skips the rooms AutoJoinMask asks for.
+	for( INT i=0; i<CountParms.ReturnValue && i<VRI->PublicChannelNames.Num(); i++ )
+		if( PC->AutoJoinMask & (1 << i) )
+		{
+			struct { FString ChanName, ChanPwd; } JoinParms;
+			JoinParms.ChanName = VRI->PublicChannelNames(i);
+			PC->ProcessEvent( Join, &JoinParms );
+		}
+}
+
+// A class of a package the game cannot find in its own folders came from a server.
+static UBOOL IsDownloaded( UObject* Object )
+{
+	Object = Object->GetClass();
+	while( Object->GetOuter() )
+		Object = Object->GetOuter();
+	TCHAR Filename[256];
+	return !appFindPackageFile( Object->GetName(), NULL, Filename );
+}
+
+// The console and the menus are interactions too and the player would lose them.
+static void RemoveDownloaded( UPlayer* Player, TArray<UInteraction*>& List )
+{
+	for( INT i=List.Num()-1; i>=0; i-- )
+		if( List(i) && List(i)!=Player->Console && List(i)!=Player->GUIController && IsDownloaded(List(i)) )
+			Player->InteractionMaster->eventRemoveInteraction( List(i) );
+}
+
+// Server mods leave their interactions and their map voting menu behind when the player leaves, and anti-cheat mods of the
+// next server kick for those.
+static void ForgetServer( UPlayer* Player )
+{
+	UObject* GUIController = Player->GUIController;
+	UStrProperty* Menu = GUIController ? FindField<UStrProperty>( GUIController->GetClass(), TEXT("MapVotingMenu") ) : NULL;
+	if( Menu )
+		Menu->CopySingleValue( (BYTE*)GUIController + Menu->Offset, (BYTE*)GUIController->GetClass()->GetDefaultObject() + Menu->Offset );
+	if( Player->InteractionMaster )
+	{
+		RemoveDownloaded( Player, Player->LocalInteractions );
+		RemoveDownloaded( Player, Player->InteractionMaster->GlobalInteractions );
+	}
+}
+
 //
 // Browse to a specified URL, relative to the current one.
 //
@@ -2126,6 +2208,15 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 
 	// Notify of the level change, before we dissociate Viewport actors
 	guard(NotifyLevelChange);
+	// Map changes on the same server have a pending level too, so the address tells a new server.
+	static FString LastServer;
+	if( Pending )
+	{
+		FString Server = FString::Printf( TEXT("%s:%i"), *URL.Host, URL.Port );
+		if( Server != LastServer && Client && Client->Viewports.Num() )
+			ForgetServer( Client->Viewports(0) );
+		LastServer = Server;
+	}
 	if( GLevel )
 		NotifyLevelChange();
 	unguard;
@@ -3465,6 +3556,8 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	{
 		Client->Viewports(0)->Actor->GetLevel()->Tick( LEVELTICK_All, DeltaSeconds );
 	}
+	if( Client && Client->Viewports.Num() )
+		JoinVoiceWithoutTeams( Client->Viewports(0)->Actor );
 	unclock(GameCycles);
 	unguard;
 

@@ -691,7 +691,7 @@ UBOOL UALAudioSubsystem::Update( FSceneNode* SceneNode )
 #if WITH_SPEEX
 	// An open Bluetooth headset mic switches all of its audio to mono hands-free mode, so it stays closed unless voice is being captured.
 	UBOOL WantCapture = !GIsEditor && UseVoIP && (Viewport->Actor->bVoiceTalk || EnhancedDenoiser || UseVAD);
-	if( WantCapture && !WantedCapture )
+	if( WantCapture && !WantedCapture && !CaptureDevice )
 	{
 		FALAudioCaptureDevice* Capture = new FALAudioCaptureDevice();
 		if( Capture->Init() )
@@ -711,7 +711,12 @@ UBOOL UALAudioSubsystem::Update( FSceneNode* SceneNode )
 	if( CaptureDevice )
 		VoiceModule->Encode();
 
-	if( !WantCapture && CaptureDevice )
+	if( !WantCapture && CaptureDevice
+#if __EMSCRIPTEN__
+		// A browser grants the microphone later, and a device closed before that leaves the microphone open for good.
+		&& CaptureDevice->GetAvailableSamples( 0, CAPTURE_16KHZ_SHORT )
+#endif
+		)
 	{
 		delete CaptureDevice;
 		CaptureDevice = NULL;
@@ -952,8 +957,10 @@ UBOOL UALAudioSubsystem::FindExt( const TCHAR* Name, UBOOL IsALC )
 	ALboolean Result = AL_FALSE;
 	if( IsALC )
 	{
+		// OpenAL Soft lists ALC_EXT_CAPTURE, Emscripten's OpenAL ALC_EXT_capture, and both compare case-sensitively.
 		if( alcIsExtensionPresent )
-			Result = alcIsExtensionPresent(NULL, (ALubyte *) appToAnsi(Name));
+			Result = alcIsExtensionPresent(NULL, (ALubyte *) appToAnsi(Name))
+				|| alcIsExtensionPresent(NULL, (ALubyte *) appToAnsi(*FString(Name).Caps()));
 	}
 	else
 	{

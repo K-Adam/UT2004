@@ -8,5 +8,4 @@ function InitComponent( GUIController MyController, GUIComponent MyOwner )
 	class'UT2K4GUIController'.default.MainMenuOptions[2] = "GUI2K4Fix.FixGamePageMP";
 	class'UT2K4GUIController'.default.MainMenuOptions[3] = "GUI2K4Fix.FixGamePageSP";
 	class'UT2K4GUIController'.default.MainMenuOptions[5] = "GUI2K4Fix.FixSettingsPage";
-	MyController.Master.AddInteraction( "GUI2K4Fix.FixLoginTabCount", MyController.ViewportOwner );
 }
