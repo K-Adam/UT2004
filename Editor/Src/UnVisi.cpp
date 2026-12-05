@@ -1097,7 +1097,7 @@ void FEditorVisibility::CheckVolumeVisibility
 void FEditorVisibility::FormZonesFromLeaves()
 {
 	guard(FEditorVisibility::FormZonesFromLeaves);
-	FMemMark Mark(GMem);
+	FMemScope Mark(GMem);
 
 	// Go through all portals and merge the adjoining zones.
 	for( FPortal* Portal=FirstPortal; Portal; Portal=Portal->GlobalNext )
@@ -1133,8 +1133,6 @@ void FEditorVisibility::FormZonesFromLeaves()
 
 	// Set official zone count.
 	Model->NumZones = Clamp(NumZones+1,1,64);
-
-	Mark.Pop();
 	unguard;
 }
 

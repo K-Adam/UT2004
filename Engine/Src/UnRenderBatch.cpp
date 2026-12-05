@@ -181,7 +181,7 @@ void FProjectorRenderBatch::Render(FSceneNode* SceneNode,FRenderInterface* RI)
 	ProjectorMaterial->bStaticProjector = 1;
 	ProjectorMaterial->bTwoSided = TwoSided;
 
-	RI->PushState();
+	FRenderStateScope StateScope( RI );
 
 	RI->EnableLighting(0,1,0,NULL,0);
 	RI->SetMaterial(ProjectorMaterial);
@@ -204,8 +204,6 @@ void FProjectorRenderBatch::Render(FSceneNode* SceneNode,FRenderInterface* RI)
 
 	STAT(GStats.DWORDStats(GEngineStats.STATS_Projector_Projectors) += NumPrimitives);
 	STAT(GStats.DWORDStats(GEngineStats.STATS_Projector_Triangles) += IndexBufferSize / (3 * sizeof(_WORD)));
-
-	RI->PopState();
 
 	unguard;
 }
@@ -577,7 +575,7 @@ public:
 
 			if((DynamicActor->BoundingSphere - ViewOrigin).SizeSquared() < Square(8192.0f))
 			{
-				FMemMark			MemMark(GSceneMem);
+				FMemScope			MemMark(GSceneMem);
 				FVector				LocalViewOrigin = DynamicActor->WorldToLocal.TransformFVector(ViewOrigin);
 				_WORD*				Indices = &Element.Actor->StaticMesh->IndexBuffer.Indices(Section->FirstIndex);
 				FStaticMeshVertex*	Vertices = Element.Actor->StaticMesh->VertexStream.Vertices.GetTypedData();
@@ -620,8 +618,6 @@ public:
 						*DestIndex++ = SortedTriangles[TriangleIndex].Indices[2];
 					}
 				}
-
-				MemMark.Pop();
 			}
 			else
 			{

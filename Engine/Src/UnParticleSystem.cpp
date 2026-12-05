@@ -60,7 +60,7 @@ INT AEmitter::CheckForProjectors()
 	guard(FindProjectors)
 	if( Level->XLevel->Hash && BoundingBox.IsValid )
 	{
-		FMemMark Mark(GMem);
+		FMemScope Mark(GMem);
 		FCheckResult* Hit = Level->XLevel->Hash->ActorPointCheck( GMem, Location, BoundingBox.GetExtent(), TRACE_Projectors, 0 );
 		for( ;Hit; Hit=Hit->GetNext() )
 		{
@@ -72,7 +72,6 @@ INT AEmitter::CheckForProjectors()
 			)
 				Projector->UpdateParticleMaterial( ParticleMaterial, ProjIndex++ );
 		}
-		Mark.Pop();
 	}
 	unguard;
 
@@ -406,10 +405,9 @@ void AEmitter::Render(FDynamicActor* DynActor,FLevelSceneNode* SceneNode,TList<F
 		if ( !Emitters(i) ) 
 			continue;
 		Emitters(i)->Owner = this;
-		RI->PushState();
+		FRenderStateScope StateScope( RI );
 		if ( !Emitters(i)->Disabled && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Particles))
 			RenderedParticles += Emitters(i)->RenderParticles( DynActor, SceneNode, Lights, RI );
-		RI->PopState();
 	}
 
 	// Render bounding box.

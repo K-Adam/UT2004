@@ -1938,7 +1938,7 @@ void AActor::SetCollision
 	// Touch.
 	if( NewCollideActors && !OldCollideActors )
 	{
-		FMemMark Mark(GMem);
+		FMemScope Mark(GMem);
 		FCheckResult* FirstHit = GetLevel()->Hash ? GetLevel()->Hash->ActorEncroachmentCheck( GMem, this, Location, Rotation, TRACE_AllColliding, 0 ) : NULL;	
 		for( FCheckResult* Test = FirstHit; Test; Test=Test->GetNext() )
 			if(	Test->Actor!=this &&
@@ -1948,7 +1948,6 @@ void AActor::SetCollision
 				if( !IsBlockedBy(Test->Actor) ) 
 					BeginTouch( Test->Actor );
 			}						
-		Mark.Pop();
 	}
 
 	bNetDirty = true; //for network replication

@@ -1056,7 +1056,7 @@ void AProjector::Attach( FLOAT FadeInTime )
 			guard(FindActors)
 			if(Level->XLevel->Hash)
 			{
-				FMemMark Mark(GMem);
+				FMemScope Mark(GMem);
 				FCheckResult* Hit = Level->XLevel->Hash->ActorEncroachmentCheck( GMem, 
 					this, Location, Rotation, TRACE_AcceptProjectors, 0 );
 				for( ;Hit; Hit=Hit->GetNext() )
@@ -1079,7 +1079,6 @@ void AProjector::Attach( FLOAT FadeInTime )
 						// --- sjs
 					}
 				}
-				Mark.Pop();
 			}
 			unguard;
 		}

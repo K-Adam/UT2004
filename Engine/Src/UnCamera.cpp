@@ -412,7 +412,7 @@ UBOOL UViewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	}
 	else if( ParseCommand(&Cmd,TEXT("SHOT")) )
 	{
-		FMemMark Mark(GMem);
+		FMemScope Mark(GMem);
 		FColor* Buf = new(GMem,SizeX*SizeY)FColor;
 		RenDev->ReadPixels( this, Buf );
 
@@ -458,7 +458,6 @@ UBOOL UViewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		ShotCount++;
 		GConfig->SetInt(TEXT("Screenshots"),TEXT("ShotCount"),ShotCount,TEXT("User.ini"));
 
-		Mark.Pop();
         return 1;
 	}
 	else if( ParseCommand(&Cmd,TEXT("SHOWACTORS")) )

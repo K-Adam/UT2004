@@ -876,7 +876,7 @@ void FLightMap::GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFo
 
 		for(INT BitmapIndex = 0;BitmapIndex < Bitmaps.Num();BitmapIndex++)
 		{
-			FMemMark		MemMark(GSceneMem);
+			FMemScope		MemMark(GSceneMem);
 			FLightBitmap*	LightBitmap = &Bitmaps(BitmapIndex);
 
 			if(LightBitmap->LightActor && !LightBitmap->LightActor->bDeleteMe && (!UPDATE_DYNAMIC_LIGHTMAPS || !LightBitmap->LightActor->bDynamicLight) && (!UPDATE_CHANGED_LIGHTMAPS || !LightBitmap->LightActor->bLightChanged))
@@ -917,8 +917,6 @@ void FLightMap::GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFo
 			}
 			else
 				CachedLightMap->StaticBitmapInclusion[BitmapIndex] = 0;
-			
-			MemMark.Pop();
 		}
 	}
 
@@ -933,7 +931,7 @@ void FLightMap::GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFo
 
 	for(INT LightIndex = 0;LightIndex < DynamicLights.Num();LightIndex++)
 	{
-		FMemMark		MemMark(GSceneMem);
+		FMemScope		MemMark(GSceneMem);
 		FDynamicLight*	Light = DynamicLights(LightIndex)->GetLightRenderData();
 
 		if((UPDATE_DYNAMIC_LIGHTMAPS && Light->Dynamic) || (UPDATE_CHANGED_LIGHTMAPS && Light->Changed))
@@ -997,8 +995,6 @@ void FLightMap::GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFo
 
 			CachedLightMap->IsDynamic = 1;
 		}
-
-		MemMark.Pop();
 	}
 
 	// Unlock the cached lightmap.

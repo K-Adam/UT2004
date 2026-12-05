@@ -523,7 +523,7 @@ public:
 
 		_WORD* Dest = (_WORD*)VoidDest;
 
-		FMemMark					MemMark(GSceneMem);
+		FMemScope					MemMark(GSceneMem);
 		FStaticMeshSection*			Section = &StaticMesh->Sections(SectionIndex);
 		_WORD*						Indices = &StaticMesh->IndexBuffer.Indices(Section->FirstIndex);
 		FStaticMeshVertex*			Vertices = StaticMesh->VertexStream.Vertices.GetTypedData();
@@ -563,8 +563,6 @@ public:
 				*Dest++ = SortedTriangles[TriangleIndex].Indices[2];
 			}
 		}
-
-		MemMark.Pop();
 
 		unguard;
 	}

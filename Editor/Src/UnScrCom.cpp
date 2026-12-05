@@ -1737,7 +1737,7 @@ void FScriptCompiler::PerformRetry( FRetryPoint& Retry, UBOOL Binary, UBOOL Text
 void FScriptCompiler::CodeSwitcheroo( FRetryPoint& LowRetry, FRetryPoint& HighRetry )
 {
 	guardSlow(FScriptCompiler::CodeSwitcheroo);
-	FMemMark Mark(GMem);
+	FMemScope Mark(GMem);
 	INT HighSize = TopNode->Script.Num() - HighRetry.CodeTop;
 	INT LowSize  = HighRetry.CodeTop   - LowRetry.CodeTop;
 
@@ -1745,8 +1745,6 @@ void FScriptCompiler::CodeSwitcheroo( FRetryPoint& LowRetry, FRetryPoint& HighRe
 	appMemcpy ( Temp,                                          &TopNode->Script(HighRetry.CodeTop),HighSize);
 	appMemmove( &TopNode->Script(LowRetry.CodeTop + HighSize), &TopNode->Script(LowRetry.CodeTop), LowSize );
 	appMemcpy ( &TopNode->Script(LowRetry.CodeTop           ), Temp,                             HighSize);
-
-	Mark.Pop();
 	unguardSlow;
 }
 
@@ -6977,7 +6975,7 @@ static void SaveRecursiveFields( FTransactionBase* Tr, UField* Field )
 UBOOL UEditorEngine::MakeScripts( UClass* BaseClass, FFeedbackContext* Warn, UBOOL MakeAll, UBOOL Booting, UBOOL MakeSubclasses )
 {
 	guard(UEditorEngine::MakeScripts);
-	FMemMark Mark(GMem);
+	FMemScope Mark(GMem);
 	FTransactionBase* Transaction = Trans ? Trans->CreateInternalTransaction() : NULL;
 	FScriptCompiler	Compiler( Warn );
 	Compiler.ShowDep            = ParseParam( appCmdLine(), TEXT("SHOWDEP") );
@@ -7119,7 +7117,6 @@ UBOOL UEditorEngine::MakeScripts( UClass* BaseClass, FFeedbackContext* Warn, UBO
 	unguard;
 	if( Transaction )
 		delete Transaction;
-	Mark.Pop();
 	return Success;
 	unguard;
 }

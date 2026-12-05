@@ -1389,7 +1389,7 @@ UBOOL ULevel::CheckEncroachment
 	}
 
 	// Query the mover about what he wants to do with the actors he is encroaching.
-	FMemMark Mark(GMem);
+	FMemScope Mark(GMem);
 	FCheckResult* FirstHit = Hash ? Hash->ActorEncroachmentCheck( GMem, Actor, TestLocation, TestRotation, TRACE_AllColliding, 0 ) : NULL;	
 	for( FCheckResult* Test = FirstHit; Test!=NULL; Test=Test->GetNext() )
 	{
@@ -1440,10 +1440,7 @@ UBOOL ULevel::CheckEncroachment
 				}
 			}
 			if ( bStillEncroaching && Actor->eventEncroachingOn(Test->Actor) )
-			{
-				Mark.Pop();
 				return 1;
-			}
 			else 
 				Actor->eventRanInto(Test->Actor);
 		}
@@ -1474,8 +1471,6 @@ UBOOL ULevel::CheckEncroachment
 			else if( bTouchNotify )
 				Actor->BeginTouch( Test->Actor );
 		}
-							
-	Mark.Pop();
 
 
 	// Ok the move.
@@ -1502,18 +1497,14 @@ UBOOL ULevel::SinglePointCheck
 )
 {
 	guard(ULevel::SinglePointCheck);
-	FMemMark Mark(GMem);
+	FMemScope Mark(GMem);
 	FCheckResult* Hits = MultiPointCheck( GMem, Location, Extent, ExtraNodeFlags, Level, bActors );
 	if( !Hits )
-	{
-		Mark.Pop();
 		return 1;
-	}
 	Hit = *Hits;
 	for( Hits = Hits->GetNext(); Hits!=NULL; Hits = Hits->GetNext() )
 		if( (Hits->Location-Location).SizeSquared() < (Hit.Location-Location).SizeSquared() )
 			Hit = *Hits;
-	Mark.Pop();
 	return 0;
 	unguard;
 }
@@ -1532,15 +1523,11 @@ UBOOL ULevel::EncroachingWorldGeometry
 )
 {
 	guard(ULevel::EncroachingWorldGeometry);
-	FMemMark Mark(GMem);
+	FMemScope Mark(GMem);
 	FCheckResult* Hits = MultiPointCheck( GMem, Location, Extent, ExtraNodeFlags, Level, true, true, true );
 	if ( !Hits )
-	{
-		Mark.Pop();
 		return false;
-	}
 	Hit = *Hits;
-	Mark.Pop();
 	return true;
 	unguard;
 }
@@ -2078,7 +2065,7 @@ APhysicsVolume* ALevelInfo::GetPhysicsVolume(FVector Loc, AActor* A, UBOOL bUseT
 
 	if ( GetLevel()->Hash )
 	{
-		FMemMark Mark(GMem);
+		FMemScope Mark(GMem);
 
 		for( FCheckResult* Link=GetLevel()->Hash->ActorPointCheck( GMem, Loc, FVector(0.f,0.f,0.f), TRACE_Volumes, 0, 0); Link; Link=Link->GetNext() )
 		{
@@ -2086,7 +2073,6 @@ APhysicsVolume* ALevelInfo::GetPhysicsVolume(FVector Loc, AActor* A, UBOOL bUseT
 			if ( V && (V->Priority > NewVolume->Priority) )
 				NewVolume = V;
 		}
-		Mark.Pop();
 	}
 	return NewVolume;
 	unguard;

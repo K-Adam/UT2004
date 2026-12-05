@@ -1021,7 +1021,7 @@ void UCanvas::execDrawPortal( FFrame& Stack, RESULT_DECL )
 
 	// Save state.
 
-	Viewport->RI->PushState();
+	FRenderStateScope StateScope( Viewport->RI );
 
 	FLOAT	SavedFovAngle = Viewport->Actor->FovAngle;
 
@@ -1051,7 +1051,6 @@ void UCanvas::execDrawPortal( FFrame& Stack, RESULT_DECL )
 	// Restore state.
 
 	Viewport->Actor->FovAngle = SavedFovAngle;
-	Viewport->RI->PopState();
 }
 IMPLEMENT_FUNCTION( UCanvas, 480, execDrawPortal );
 

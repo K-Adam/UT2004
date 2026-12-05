@@ -248,7 +248,7 @@ INT UEditorEngine::bspAddNode
 		// one with all the remaining vertices) and recursively add them.
 
 		// Copy first bunch of verts.
-		FMemMark Mark(GMem);
+		FMemScope Mark(GMem);
 		FPoly *EdPoly1 = new(GMem)FPoly;
 		*EdPoly1 = *EdPoly;
 		EdPoly1->NumVertices = FBspNode::MAX_NODE_VERTICES;
@@ -267,7 +267,6 @@ INT UEditorEngine::bspAddNode
 		INT iNode = bspAddNode( Model, iParent, NodePlace, NodeFlags, EdPoly1 ); // Add this poly first.
 		bspAddNode( Model, iNode,   NODE_Plane, NodeFlags, EdPoly2 ); // Then add other (may be bigger).
 
-		Mark.Pop();
 		return iNode; // Return coplanar "parent" node (not coplanar child)
 	}
 	else
@@ -636,7 +635,7 @@ void UEditorEngine::bspBuild
 	if( Model->Polys->Element.Num() )
 	{
 		// Allocate polygon pool.
-		FMemMark Mark(GMem);
+		FMemScope Mark(GMem);
 		FPoly** PolyList = new( GMem, Model->Polys->Element.Num() )FPoly*;
 
 		// Add all FPolys to active list.
@@ -667,8 +666,6 @@ void UEditorEngine::bspBuild
 			// Rebuild all bounding boxes.
 			bspBuildBounds( Model );
 		}
-
-		Mark.Pop();
 	}
 
 	Model->ClearRenderData(GRenDev);
@@ -2670,7 +2667,7 @@ void UEditorEngine::bspRefresh( UModel *Model, int NoRemapSurfs )
 {
 	guard(UEditorEngine::bspRefresh);
 
-	FMemMark Mark(GMem);
+	FMemScope Mark(GMem);
 	INT *VectorRef, *PointRef, *NodeRef, *PolyRef, i;
 	TArray<INT*>	VertexRef;
 	BYTE  B;
@@ -2790,8 +2787,6 @@ void UEditorEngine::bspRefresh( UModel *Model, int NoRemapSurfs )
 
 	// Shrink the objects.
 	Model->ShrinkModel();
-
-	Mark.Pop();
 	unguard;
 }
 

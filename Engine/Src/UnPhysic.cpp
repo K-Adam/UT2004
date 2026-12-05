@@ -2078,7 +2078,7 @@ FVector APawn::findWaterLine(FVector InWater, FVector OutofWater)
 	guard(APawn::findWaterLine);
 
 	FCheckResult Hit(1.f);
-	FMemMark Mark(GMem);
+	FMemScope Mark(GMem);
 	FCheckResult* FirstHit = GetLevel()->MultiLineCheck
 	(
 		GMem,
@@ -2096,10 +2096,7 @@ FVector APawn::findWaterLine(FVector InWater, FVector OutofWater)
 		if( !IsOwnedBy( Check->Actor ) )
 		{
 			if( Check->Actor->bWorldGeometry )
-			{
-				Mark.Pop();
 				return OutofWater;		// never hit a water volume
-			}
 			else 
 			{
 				APhysicsVolume *W = Cast<APhysicsVolume>(Check->Actor);
@@ -2112,13 +2109,11 @@ FVector APawn::findWaterLine(FVector InWater, FVector OutofWater)
 						Result += 0.1f * Dir;
 					else
 						Result -= 0.1f * Dir;
-					Mark.Pop();
 					return Result;
 				}
 			}
 		}
 	}
-	Mark.Pop();
 	return OutofWater;
 	unguard;
 }

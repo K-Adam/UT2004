@@ -1055,7 +1055,7 @@ void RenderBatchedStaticMesh(FStaticMeshBatchList& BatchList,FDynamicActor* Dyna
 	{
 		UEngine* Engine = SceneNode->Viewport->GetOuterUClient()->Engine;
 
-		RI->PushState();
+		FRenderStateScope StateScope( RI );
 		RI->SetTransform(TT_LocalToWorld,DynamicActor->LocalToWorld);
 
 		for(INT NodeIndex = 0;NodeIndex < StaticMesh->CollisionModel->Nodes.Num();NodeIndex++)
@@ -1071,8 +1071,6 @@ void RenderBatchedStaticMesh(FStaticMeshBatchList& BatchList,FDynamicActor* Dyna
 					);
 			}
 		}
-
-		RI->PopState();
 	}
 
 	unguard;

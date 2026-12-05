@@ -117,12 +117,10 @@ void UMotionBlur::PreRender(UViewport* Viewport,FRenderInterface* RI)
 
 		if(Clear)
 		{
-			RI->PushState();
+			FRenderStateScope StateScope( RI );
 
 			RI->SetRenderTarget(RenderTargets[TargetIndex]);
 			RI->Clear();
-
-			RI->PopState();
 		}
 	}
 

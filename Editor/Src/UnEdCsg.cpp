@@ -1219,7 +1219,7 @@ void UEditorEngine::mapBrushPut( ULevel* Level )
 void SendTo( ULevel* Level, INT bSendToFirst )
 {
 	guard(SendTo);
-	FMemMark Mark(GMem);
+	FMemScope Mark(GMem);
 
 	// Partition.
 	TArray<AActor*> Lists[2];
@@ -1233,8 +1233,6 @@ void SendTo( ULevel* Level, INT bSendToFirst )
 	for( INT i=0; i<2; i++ )
 		for( INT j=0; j<Lists[i].Num(); j++ )
 			Level->Actors.AddItem( Lists[i](j) );
-
-	Mark.Pop();
 	unguard;
 }
 

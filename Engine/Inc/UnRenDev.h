@@ -207,6 +207,17 @@ public:
 	// --- sjs
 };
 
+// Restores on scope exit, with the crash rule of FMemScope.
+class FRenderStateScope
+{
+public:
+	explicit FRenderStateScope( FRenderInterface* InRI ) : RI( InRI ) { RI->PushState(); }
+	~FRenderStateScope() noexcept(false) { if( !GIsCriticalError ) RI->PopState(); }
+	FRenderStateScope( const FRenderStateScope& ) = delete;
+private:
+	FRenderInterface* RI;
+};
+
 /*
 	URenderDevice
 */

@@ -137,7 +137,7 @@ private:
 		{
 			guard(FObjectRecord<<);
 			checkSlow(R.Object);
-			FMemMark Mark(GMem);
+			FMemScope Mark(GMem);
 			Ar << R.Object;
 			FReader Reader( NULL, R.Data );
 			if( !R.Array )
@@ -168,7 +168,6 @@ private:
 				}
 				unguard;
 			}
-			Mark.Pop();
 			return Ar;
 			unguard;
 		}

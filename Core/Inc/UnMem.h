@@ -194,6 +194,15 @@ private:
 	FMemStack::FTaggedMemory* SavedChunk;
 };
 
+// Pops on scope exit. Skipped while a crash unwinds, a second fault would lose the report.
+class FMemScope : public FMemMark
+{
+public:
+	explicit FMemScope( FMemStack& InMem ) : FMemMark( InMem ) {}
+	~FMemScope() noexcept(false) { if( !GIsCriticalError ) Pop(); }
+	FMemScope( const FMemScope& ) = delete;
+};
+
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/

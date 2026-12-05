@@ -844,10 +844,9 @@ static void RenderActor(FRenderState& RenderState,FDynamicActor* DynamicActor)
 		RenderBatchedStaticMesh(RenderState.StaticMeshBatchList,DynamicActor,RenderState.SceneNode,RenderState.RI);
 	else
 	{
-		RenderState.RI->PushState();
+		FRenderStateScope StateScope( RenderState.RI );
 		RenderState.RI->SetCullMode(DynamicActor->Determinant * RenderState.SceneNode->Determinant < 0.0f ? CM_CCW : CM_CW);
 		DynamicActor->Render(RenderState.SceneNode,ActorLights,ActorProjectors,RenderState.RI);
-		RenderState.RI->PopState();
 	}
 }
 
@@ -1952,7 +1951,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 					ATerrainInfo*	TerrainInfo = ZoneActor->Terrains(TerrainIndex);
 					
 						
-					RI->PushState();
+					FRenderStateScope StateScope( RI );
 
 					if( TerrainInfo->Inverted )
 						RI->SetCullMode(SceneNode->Determinant < 0.0f ? CM_CW : CM_CCW);
@@ -1966,8 +1965,6 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 						DynamicProjectors,
 						NumDynamicProjectors
 						);
-
-					RI->PopState();
 				}
 			}
 		}
@@ -2047,7 +2044,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	{
 		clockScope(GStats.DWORDStats(GEngineStats.STATS_DecoLayer_RenderCycles));
 
-		RI->PushState();
+		FRenderStateScope StateScope( RI );
 
 		for(INT ZoneIndex = 0;ZoneIndex < Model->NumZones;ZoneIndex++)
 		{
@@ -2069,8 +2066,6 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 				}
 			}
 		}
-
-		RI->PopState();
 	}
 
     // sjs ---
@@ -2081,11 +2076,9 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	// Render coronas.
 	if( !SceneNode->Parent && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Coronas) )
 	{
-		RI->PushState();
+		FRenderStateScope StateScope( RI );
 
 		GCoronaRender.RenderCoronas( SceneNode, RI );
-
-		RI->PopState();
 	}
 
 	// Render the builder brush.

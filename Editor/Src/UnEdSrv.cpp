@@ -3779,7 +3779,7 @@ UBOOL UEditorEngine::Exec_Texture( const TCHAR* Str, FOutputDevice& Ar )
 			Pkg = FindObject<UPackage>( Pkg, *CurrentViewport->Group );
 
 		// Make the list.
-		FMemMark Mark(GMem);
+		FMemScope Mark(GMem);
 		enum {MAX=16384};
 		UTexture** List = new(GMem,MAX)UTexture*;
 		INT n = 0;
@@ -3794,7 +3794,6 @@ UBOOL UEditorEngine::Exec_Texture( const TCHAR* Str, FOutputDevice& Ar )
 			// what did this used to do?
 
 		}
-		Mark.Pop();
 		return 1;
 	}
 	// Texture Culling added by Legend on 4/12/2000

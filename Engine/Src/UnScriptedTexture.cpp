@@ -346,7 +346,7 @@ void UScriptedTexture::execDrawPortal(FFrame& Stack,RESULT_DECL)
 
 	if( !Invalid )
 	{
-		RenderViewport->RI->PushState();
+		FRenderStateScope StateScope( RenderViewport->RI );
 
 		FLOAT	SavedFovAngle = RenderViewport->Actor->FovAngle;
 		RenderViewport->Actor->FovAngle = FOV;
@@ -394,8 +394,6 @@ void UScriptedTexture::execDrawPortal(FFrame& Stack,RESULT_DECL)
 		// Restore state.
 
 		RenderViewport->Actor->FovAngle = SavedFovAngle;
-
-		RenderViewport->RI->PopState();
 	}
 
 	clock(GScriptCycles);

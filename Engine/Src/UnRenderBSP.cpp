@@ -468,7 +468,7 @@ void FBspDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 		{
 			FBspSection&	Section = Model->Sections(SectionIndex);
 
-			RI->PushState();
+			FRenderStateScope StateScope( RI );
 
 			RI->SetTransform(TT_LocalToWorld,FMatrix::Identity);
 
@@ -626,8 +626,6 @@ void FBspDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 					RI->DrawPrimitive(PT_TriangleList,BaseIndex,NumTriangles,IndexBuffer.MinIndex,IndexBuffer.MaxIndex);
 				}
 			}
-
-			RI->PopState();
 		}
 
 		// Update the stats.

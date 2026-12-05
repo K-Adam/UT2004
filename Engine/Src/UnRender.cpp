@@ -1278,11 +1278,10 @@ void FLevelSceneNode::Render(FRenderInterface* RI)
 	// Render lines from elsewhere (collision debugging etc.)
 	if(GTempLineBatcher)
 	{
-		RI->PushState();
+		FRenderStateScope StateScope( RI );
 		RI->SetTransform(TT_WorldToCamera,WorldToCamera);
 		RI->SetTransform(TT_CameraToScreen,CameraToScreen);
 		GTempLineBatcher->Render(RI);
-		RI->PopState();
 	}
 
 
@@ -1409,7 +1408,7 @@ void FCameraSceneNode::Render(FRenderInterface* RI)
 {
 	guard(FCameraSceneNode::Render);
 
-	RI->PushState();
+	FRenderStateScope StateScope( RI );
 
 	if(Viewport->Actor->RendMap == REN_DepthComplexity)
 		RI->SetStencilOp(CF_Always,0,0,SO_Keep,SO_Keep,SO_Increment,DEPTH_COMPLEXITY_MASK(Viewport));
@@ -1521,8 +1520,6 @@ void FCameraSceneNode::Render(FRenderInterface* RI)
 
 	if ( Viewport->Canvas->pCanvasUtil ) 
         Viewport->Canvas->pCanvasUtil->Flush();
-
-	RI->PopState();
 
 	unguard;
 }

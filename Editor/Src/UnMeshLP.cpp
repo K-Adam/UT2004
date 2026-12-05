@@ -1577,7 +1577,7 @@ void UEditorEngine::meshSkelLODProcess( USkeletalMesh* Mesh, FLODProcessInfo* LO
 {
 	guard(UEditorEngine::meshSkelLODProcess);
 
-	FMemMark Mark(GMem); 
+	FMemScope Mark(GMem); 
 
 	//
 	// * Mesh and bones delivered in raw form in USkelImport.
@@ -2173,8 +2173,6 @@ void UEditorEngine::meshSkelLODProcess( USkeletalMesh* Mesh, FLODProcessInfo* LO
 			Mesh->LODModels(i).LODHysteresis = 0.02f; 
 		}		
 	}		
-	
-	Mark.Pop();
 	unguard; 
 }
 

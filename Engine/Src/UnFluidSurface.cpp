@@ -458,7 +458,7 @@ void AFluidSurfaceInfo::Render(FDynamicActor* Actor,
 		FFluidSurfaceVertexStream FluidSurfaceVertices(this);
 		FFluidSurfaceIndexBuffer  FluidSurfaceIndices(this);
 
-		RI->PushState();
+		FRenderStateScope StateScope( RI );
 
 		// Rotate & translate if needed.
 		RI->SetTransform(TT_LocalToWorld, LocalToWorld());
@@ -518,8 +518,6 @@ void AFluidSurfaceInfo::Render(FDynamicActor* Actor,
 			NumTris,
 			0,
 			(FluidXSize * FluidYSize) - 1);
-		
-		RI->PopState();
 	}
 
 	if(bShowBoundingBox)
