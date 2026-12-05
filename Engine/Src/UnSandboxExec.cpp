@@ -67,24 +67,34 @@ static ECommandRule RuleFor( const TCHAR* Cmd )
 	return CR_None;
 }
 
+enum EPromptKind { PK_Command, PK_Web, PK_Confirm };
+
 static struct FPrompt
 {
-	FString Command, Run;
-	TArray<FString> Accepted;
+	FString Command, Text, Run;
+	// Commands and the confirmed keys apart, so a yes to one is no yes to the other.
+	TArray<FString> Accepted, Confirmed;
 	DOUBLE Shown, Last;
-	UBOOL Yes, Muted, Web, RunWeb;
+	UBOOL Yes, Muted, Remember, RunWeb;
+	BYTE Kind;
 	INT Count;
 } GPrompt;
 
-static void Ask( UClient* Client, const TCHAR* Cmd, UBOOL Web )
+static const INT MaxPrompts = 5;
+
+// Command is what a yes accepts, Text what the player reads after the host.
+static void Ask( UClient* Client, const TCHAR* Cmd, BYTE Kind, const TCHAR* Text=NULL, UBOOL Remember=0 )
 {
 	DOUBLE Now = appSeconds();
-	if( GPrompt.Shown || GPrompt.Muted || GPrompt.Count>=5 || (GPrompt.Last && Now-GPrompt.Last<30.0) || !Client || !Client->Viewports.Num() )
+	if( GPrompt.Shown || GPrompt.Muted || GPrompt.Count>=MaxPrompts || (GPrompt.Last && Now-GPrompt.Last<30.0) || !Client || !Client->Viewports.Num() )
 		return;
 	GPrompt.Command = FString(Cmd).Left( 1000 );
+	GPrompt.Text = Text ? FString(Text).Left( 1000 )
+		: FString::Printf( Kind==PK_Web ? TEXT("wants to open: %s") : TEXT("wants to run: %s"), *GPrompt.Command.Left(120) );
 	GPrompt.Shown = GPrompt.Last = Now;
 	GPrompt.Yes = 0;
-	GPrompt.Web = Web;
+	GPrompt.Kind = Kind;
+	GPrompt.Remember = Remember;
 	GPrompt.Count++;
 	// Held keys would keep moving or firing, as when a menu opens.
 	if( Client->Viewports(0)->Input )
@@ -95,9 +105,18 @@ static void Answer( UBOOL Yes )
 {
 	if( Yes )
 	{
-		new(GPrompt.Accepted)FString( GPrompt.Command );
-		GPrompt.Run = GPrompt.Command;
-		GPrompt.RunWeb = GPrompt.Web;
+		if( GPrompt.Kind==PK_Confirm )
+		{
+			new(GPrompt.Confirmed)FString( GPrompt.Command );
+			if( GPrompt.Remember )
+				GSandboxRemember( *GPrompt.Command );
+		}
+		else
+		{
+			new(GPrompt.Accepted)FString( GPrompt.Command );
+			GPrompt.Run = GPrompt.Command;
+			GPrompt.RunWeb = GPrompt.Kind==PK_Web;
+		}
 	}
 	else
 		GPrompt.Muted = 1;
@@ -121,7 +140,7 @@ UBOOL GSandboxExec( const TCHAR* Cmd, FOutputDevice& Ar, FExec* Target, UClient*
 		case CR_Flush:
 			return Flush.Take(1.f) && Target->Exec( Cmd, Ar );
 		case CR_Ask:
-			Ask( Client, Cmd, 0 );
+			Ask( Client, Cmd, PK_Command );
 			return 0;
 		default:
 		{
@@ -149,7 +168,20 @@ void GOpenWebPage( UViewport* Viewport, const TCHAR* URL )
 	if( !GSandboxDepth || GPrompt.Accepted.FindItemIndex(URL)!=INDEX_NONE )
 		OpenWeb( Viewport, URL );
 	else
-		Ask( Viewport->GetOuterUClient(), URL, 1 );
+		Ask( Viewport->GetOuterUClient(), URL, PK_Web );
+	unguard;
+}
+
+INT GSandboxConfirm( UClient* Client, const TCHAR* Text, const TCHAR* Key, UBOOL Remember )
+{
+	guard(GSandboxConfirm);
+	if( GPrompt.Confirmed.FindItemIndex(Key)!=INDEX_NONE || (Remember && GSandboxRemembered(Key)) )
+		return 1;
+	if( GPrompt.Muted || (GPrompt.Count>=MaxPrompts && !GPrompt.Shown) || !Client || !Client->Viewports.Num() )
+		return 0;
+	if( !GPrompt.Shown )
+		Ask( Client, Key, PK_Confirm, Text, Remember );
+	return -1;
 	unguard;
 }
 
@@ -242,10 +274,14 @@ void GSandboxPromptTick( UViewport* Viewport )
 
 void GSandboxPromptReset()
 {
+	// A question still showing belongs to the server left behind.
+	GPrompt.Shown = 0;
+	GPrompt.Run = TEXT("");
 	GPrompt.Muted = 0;
 	GPrompt.Count = 0;
 	GPrompt.Last = 0;
 	GPrompt.Accepted.Empty();
+	GPrompt.Confirmed.Empty();
 }
 
 // The menus' font at about Height pixels, or Fallback where the menus' fonts are missing.
@@ -300,7 +336,7 @@ void GSandboxPromptDraw( UViewport* Viewport )
 	Canvas->Style = STY_Alpha;
 	Canvas->Z = 1.f;
 	FString Host = GSandboxOrigin.Len() ? GSandboxOrigin.Left(64) : FString(TEXT("The server"));
-	FString Text = FString::Printf( GPrompt.Web ? TEXT("%s wants to open: %s") : TEXT("%s wants to run: %s"), *Host, *GPrompt.Command.Left(120) );
+	FString Text = FString::Printf( TEXT("%s %s"), *Host, *GPrompt.Text );
 	Canvas->SetClip( L.X + L.Edge * 4, 0, L.W - L.Edge * 8, Viewport->SizeY );
 	INT XL, YL;
 	Canvas->WrappedStrLenf( Small, XL, YL, TEXT("%s"), *Text );

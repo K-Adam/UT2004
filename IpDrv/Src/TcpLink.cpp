@@ -17,6 +17,49 @@ Revision history:
 
 IMPLEMENT_CLASS(ATcpLink);
 
+// An open or listen the player is asked about. The class layout comes from the retail package.
+struct FPendingLink
+{
+	FIpAddr Addr;
+	ELinkUse Use;
+};
+static TMap<ATcpLink*,FPendingLink> GPendingLinks;
+
+void ForgetPendingLink( AActor* Link )
+{
+	GPendingLinks.Remove( (ATcpLink*)Link );
+}
+
+static UBOOL Connect( ATcpLink* Link, const FIpAddr& Addr )
+{
+	SOCKADDR_IN RemoteHost;
+	RemoteHost.sin_family      = AF_INET;
+	RemoteHost.sin_port        = htons(Addr.Port);
+	RemoteHost.sin_addr.s_addr = htonl(Addr.Addr);
+	if( connect( Link->GetSocket(), (SOCKADDR*) &RemoteHost, sizeof(RemoteHost) ) == SOCKET_ERROR )
+	{
+		int err = WSAGetLastError();
+		if ( (err != WSAEINPROGRESS) && (err != WSAEWOULDBLOCK) ) {
+			debugf(NAME_Log, TEXT("Open: An error occured while attempting to connect: %i"), err);
+			return 0;
+		}
+	}
+	Link->LinkState = STATE_Connecting;
+	return 1;
+}
+
+static UBOOL Listen( ATcpLink* Link )
+{
+	if( listen( Link->GetSocket(), Link->AcceptClass ? 10 : 1 ) == SOCKET_ERROR )
+	{
+		debugf( NAME_Log, TEXT("Listen: listen failed") );
+		return 0;
+	}
+	Link->LinkState = STATE_Listening;
+	Link->SendFIFO.Empty();
+	return 1;
+}
+
 //
 // Constructor.
 //
@@ -144,7 +187,6 @@ void ATcpLink::execListen( FFrame& Stack, RESULT_DECL )
 	guard(ATcpLink::execListen);
 	P_FINISH;
 
-	INT Error;
 	if ( GIpDrvInitialized && (GetSocket() != INVALID_SOCKET) )
 	{
 		if( LinkState != STATE_ListenClosing )
@@ -153,13 +195,16 @@ void ATcpLink::execListen( FFrame& Stack, RESULT_DECL )
 				*(DWORD*)Result = 0;
 				return;
 			}
-			Error = listen(Socket, AcceptClass ? 10 : 1);
-			if (Error == SOCKET_ERROR)
+			INT Answer = LinkAllowed( this, LINK_Listen, 0, Port );
+			if( Answer<0 )
 			{
-				Stack.Logf( TEXT("Listen: listen failed") );
-				*(DWORD*)Result = 0;
-				return;
+				FPendingLink Pending = { FIpAddr(), LINK_Listen };
+				Pending.Addr.Addr = 0;
+				Pending.Addr.Port = Port;
+				GPendingLinks.Set( this, Pending );
 			}
+			*(DWORD*)Result = Answer<0 || (Answer && Listen( this ));
+			return;
 		}
 		LinkState = STATE_Listening;
 		SendFIFO.Empty();
@@ -179,6 +224,21 @@ UBOOL ATcpLink::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 {
 	guard(ATcpLink::Tick);
 	UBOOL Result = Super::Tick( DeltaTime, TickType );
+
+	if( FPendingLink* Pending = GPendingLinks.Find( this ) )
+	{
+		INT Answer = SandboxLinkAnswer( this, Pending->Use, Pending->Addr.Addr, Pending->Addr.Port );
+		if( Answer<0 )
+			return Result;
+		FPendingLink Was = *Pending;
+		GPendingLinks.Remove( this );
+		if( !Answer || !(Was.Use==LINK_Listen ? Listen( this ) : Connect( this, Was.Addr )) )
+		{
+			LinkState = STATE_Ready;
+			eventClosed();
+			return Result;
+		}
+	}
 
 	if( GetSocket() != INVALID_SOCKET )
 	{
@@ -469,26 +529,22 @@ void ATcpLink::execOpen( FFrame& Stack, RESULT_DECL )
 	P_GET_STRUCT( FIpAddr, Addr );
 	P_FINISH;
 
-	SOCKADDR_IN RemoteHost;
-	INT Error;
-
 	if ( GIpDrvInitialized && (GetSocket() != INVALID_SOCKET) )
 	{
-		RemoteHost.sin_family      = AF_INET;
-		RemoteHost.sin_port		   = htons(Addr.Port);
-		RemoteHost.sin_addr.s_addr = htonl(Addr.Addr);
-		Error = connect( GetSocket(), (SOCKADDR*) &RemoteHost, sizeof(RemoteHost) );
-		if ( Error == SOCKET_ERROR ) {
-            int err = WSAGetLastError();
-			if ( (err != WSAEINPROGRESS) && (err != WSAEWOULDBLOCK) ) {
-				debugf(NAME_Log, TEXT("Open: An error occured while attempting to connect: %i"), WSAGetLastError());
-				*(DWORD*) Result = 0;
-				return;
-			}
-		}
-
-		LinkState = STATE_Connecting;
 		SendFIFO.Empty();
+		INT Answer = LinkAllowed( this, LINK_Connect, Addr.Addr, Addr.Port );
+		if( Answer<0 )
+		{
+			// Script sees a connection under way, the attempt starts once the player agrees.
+			FPendingLink Pending = { Addr, LINK_Connect };
+			GPendingLinks.Set( this, Pending );
+			LinkState = STATE_Connecting;
+		}
+		else if( !Answer || !Connect( this, Addr ) )
+		{
+			*(DWORD*) Result = 0;
+			return;
+		}
 	}
 
 	*(DWORD*) Result = 1;
@@ -539,6 +595,12 @@ void ATcpLink::execClose( FFrame& Stack, RESULT_DECL )
 {
 	guard(ATcpLink::execClose);
 	P_FINISH;
+	if( GPendingLinks.Remove( this ) )
+	{
+		LinkState = STATE_Ready;
+		*(DWORD*) Result = 1;
+		return;
+	}
 
 	if ( GIpDrvInitialized && (GetSocket() != INVALID_SOCKET) )
 	{

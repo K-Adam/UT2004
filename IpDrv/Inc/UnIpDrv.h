@@ -353,6 +353,18 @@ UBOOL QueryAllowed( FQueryBudget& Budget, const struct FIpAddr& Addr );
 #include "IpDrvClasses.h"
 #include "HTTPDownload.h"
 
+// Whether a link is used by the script of the server a client joined, whose targets the player allows.
+UBOOL SandboxedLink( AActor* Link );
+enum ELinkUse { LINK_Connect, LINK_Send, LINK_Listen };
+// 1 when the link may reach Addr (host order) at Port, 0 when the player refused, -1 while the player is asked.
+INT SandboxLinkAnswer( AActor* Link, ELinkUse Use, DWORD Addr, INT Port );
+// A link the garbage collector frees without its script's destruction, as at a map change.
+void ForgetPendingLink( AActor* Link );
+inline INT LinkAllowed( AActor* Link, ELinkUse Use, DWORD Addr, INT Port )
+{
+	return SandboxedLink( Link ) ? SandboxLinkAnswer( Link, Use, Addr, Port ) : 1;
+}
+
 #if __STATIC_LINK
 #define NAMES_ONLY
 #define NATIVE_DEFS_ONLY

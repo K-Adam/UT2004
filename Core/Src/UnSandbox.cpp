@@ -250,6 +250,33 @@ void GSandboxEnter( const TCHAR* Host, UBOOL Joined )
 	unguard;
 }
 
+// Beside the origins' folders, where no config file of a script can be.
+static const TCHAR* AllowedIni = TEXT("..") PATH_SEPARATOR TEXT("Sandbox") PATH_SEPARATOR TEXT("Allowed.ini");
+
+UBOOL GSandboxRemembered( const TCHAR* Key )
+{
+	guard(GSandboxRemembered);
+	FString Folder = HostFolder( *GSandboxOrigin );
+	TMultiMap<FString,FString>* Sec = Folder.Len() ? GConfig->GetSectionPrivate( *Folder, 0, 1, AllowedIni ) : NULL;
+	return Sec && Sec->FindPair( TEXT("Allow"), Key );
+	unguard;
+}
+
+void GSandboxRemember( const TCHAR* Key )
+{
+	guard(GSandboxRemember);
+	FString Folder = HostFolder( *GSandboxOrigin );
+	if( !GOriginSaves || !Folder.Len() )
+		return;
+	TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( *Folder, 1, 0, AllowedIni );
+	if( Sec && Sec->Num()<256 )
+	{
+		Sec->AddUnique( TEXT("Allow"), Key );
+		GConfig->Flush( 0, AllowedIni );
+	}
+	unguard;
+}
+
 // The name a config file has in an origin's folder, from a name as script or the engine gave it.
 static FString NoIni( const FString& Name )
 {

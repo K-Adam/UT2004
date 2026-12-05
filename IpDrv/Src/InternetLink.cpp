@@ -11,6 +11,7 @@ Revision history:
 -----------------------------------------------------------------------------*/
 
 #include "UnIpDrv.h"
+#include "UnTcpNetDriver.h"
 
 /*-----------------------------------------------------------------------------
 	Defines.
@@ -34,6 +35,42 @@ Revision history:
 -----------------------------------------------------------------------------*/
 
 IMPLEMENT_CLASS(AInternetLink);
+
+UBOOL SandboxedLink( AActor* Link )
+{
+	// A server runs any script it has, only a client asks.
+	return GSandboxDepth && Link->XLevel->NetDriver && Link->XLevel->NetDriver->ServerConnection;
+}
+
+INT SandboxLinkAnswer( AActor* Link, ELinkUse Use, DWORD Addr, INT Port )
+{
+	guard(SandboxLinkAnswer);
+	UNetDriver* Driver = Link->XLevel->NetDriver;
+	UTcpipConnection* Server = Driver ? Cast<UTcpipConnection>( Driver->ServerConnection ) : NULL;
+	if( Use!=LINK_Listen && Addr && Server && Addr==ntohl(Server->RemoteAddr.sin_addr.s_addr) )
+		return 1;
+	FString Key, Text;
+	if( Use==LINK_Listen )
+	{
+		Key = FString::Printf( TEXT("listen %i"), Port );
+		Text = FString::Printf( TEXT("wants to accept connections on port %i"), Port );
+	}
+	else if( Use==LINK_Send && (Addr & 0xFF)==0xFF )
+	{
+		Key = FString::Printf( TEXT("broadcast %i"), Port );
+		Text = FString::Printf( TEXT("wants to broadcast to every computer on your network at port %i"), Port );
+	}
+	else
+	{
+		in_addr In;
+		In.s_addr = htonl( Addr );
+		FString Target = IpString( In, Port );
+		Key = FString::Printf( TEXT("%s %s"), Use==LINK_Connect ? TEXT("tcp") : TEXT("udp"), *Target );
+		Text = FString::Printf( TEXT("wants to connect to %s"), *Target );
+	}
+	return GSandboxConfirm( Link->XLevel->Engine->Client, *Text, *Key, 1 );
+	unguard;
+}
 
 //
 // Constructor.
@@ -60,6 +97,7 @@ AInternetLink::AInternetLink()
 void AInternetLink::Destroy()
 {
 	guard(AInternetLink::Destroy);
+	ForgetPendingLink( this );
     // amb ---
     if (GetSocket() != INVALID_SOCKET)
     {

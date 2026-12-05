@@ -138,6 +138,11 @@ void AUdpLink::execSendText( FFrame& Stack, RESULT_DECL )
 		*(DWORD*)Result = 0;
 		return;
 	}
+	if( LinkAllowed( this, LINK_Send, IpAddr.Addr, IpAddr.Port )!=1 )
+	{
+		*(DWORD*)Result = 0;
+		return;
+	}
 	if( GetSocket() != INVALID_SOCKET )
 	{
 		if( LinkMode == MODE_Line )
@@ -183,6 +188,12 @@ void AUdpLink::execSendBinary( FFrame& Stack, RESULT_DECL )
 	P_GET_ARRAY_REF(BYTE,B);
 	P_FINISH;
 	Count = Clamp( Count, 0, 255 );
+	// This native gives 1 for a failed send.
+	if( LinkAllowed( this, LINK_Send, IpAddr.Addr, IpAddr.Port )!=1 )
+	{
+		*(DWORD*)Result = 1;
+		return;
+	}
 	if( GetSocket() != INVALID_SOCKET )
 	{
 		sockaddr_in Addr;

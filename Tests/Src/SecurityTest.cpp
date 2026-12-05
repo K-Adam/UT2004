@@ -2018,6 +2018,27 @@ TEST( Security, ServerScriptConsoleCommands )
 	EXPECT_EQ( 0, Command( TEXT("EXEC Default.ini") ).Len() );
 }
 
+// What the player allowed a server's script is remembered for that host only.
+TEST( Security, ServerAllowanceIsKeptPerHost )
+{
+	FString Allowed = FString(TEXT("..")) * TEXT("Sandbox") * TEXT("Allowed.ini");
+	GSandboxEnter( TEXT("sandbox-allow.test"), 1 );
+	EXPECT_EQ( 0, GSandboxConfirm( NULL, TEXT("wants to connect to 10.0.0.1:80"), TEXT("tcp 10.0.0.1:80"), 1 ) );
+	GSandboxRemember( TEXT("tcp 10.0.0.1:80") );
+	EXPECT_EQ( 1, GSandboxConfirm( NULL, TEXT("wants to connect to 10.0.0.1:80"), TEXT("tcp 10.0.0.1:80"), 1 ) );
+	GConfig->UnloadFile( *Allowed );
+	EXPECT_TRUE( GSandboxRemembered( TEXT("tcp 10.0.0.1:80") ) );
+	EXPECT_FALSE( GSandboxRemembered( TEXT("tcp 10.0.0.1:81") ) );
+	GSandboxEnter( TEXT("sandbox-redirect.test"), 0 );
+	GSandboxRemember( TEXT("tcp 10.0.0.1:80") );
+	EXPECT_FALSE( GSandboxRemembered( TEXT("tcp 10.0.0.1:80") ) );
+
+	GSandboxEnter( TEXT(""), 0 );
+	GConfig->UnloadFile( *Allowed );
+	GFileManager->Delete( *Allowed );
+	GFileManager->DeleteDirectory( *(FString(TEXT("..")) * TEXT("Sandbox")) );
+}
+
 // Run alone with --gtest_also_run_disabled_tests --gtest_filter=Security.DISABLED_ScriptBenchmark to time the interpreter.
 TEST( Security, DISABLED_ScriptBenchmark )
 {

@@ -23,6 +23,10 @@ CORE_API FString GSandboxIni( const TCHAR* Filename );
 // Stops saving an origin's file that grew too large.
 CORE_API void GSandboxIniWritten( const TCHAR* Path );
 
+// What the player allowed the current origin's script, kept per host when the player joined it.
+CORE_API UBOOL GSandboxRemembered( const TCHAR* Key );
+CORE_API void GSandboxRemember( const TCHAR* Key );
+
 // Stock data a server's script wrote: the game's settings, and strings and delegates that can become commands or calls.
 // A setting is kept per ini section, the rest per object. Settings stay tainted until the player's own code writes them,
 // the rest until the client leaves the server.
