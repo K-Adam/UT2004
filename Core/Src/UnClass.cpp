@@ -308,6 +308,7 @@ UStruct::UStruct( ENativeConstructor, INT InSize, const TCHAR* InName, const TCH
 ,	ConfigLink	    ( NULL )
 ,	ConstructorLink	( NULL )
 ,	DerivedSize		( 0 )
+,	Downloaded		( 0 )
 ,	FriendlyName	( /*Uninitialized*/ )
 {}
 UStruct::UStruct( EStaticConstructor, INT InSize, const TCHAR* InName, const TCHAR* InPackageName, DWORD InFlags )
@@ -323,6 +324,7 @@ UStruct::UStruct( EStaticConstructor, INT InSize, const TCHAR* InName, const TCH
 ,	ConfigLink	    ( NULL )
 ,	ConstructorLink	( NULL )
 ,	DerivedSize		( 0 )
+,	Downloaded		( 0 )
 ,	FriendlyName	( /*Uninitialized*/ )
 {}
 UStruct::UStruct( UStruct* InSuperStruct )
@@ -330,6 +332,7 @@ UStruct::UStruct( UStruct* InSuperStruct )
 ,	PropertiesSize( InSuperStruct ? InSuperStruct->GetPropertiesSize() : 0 )
 ,	FriendlyName( GetFName() )
 ,	RefLink( NULL )
+,	Downloaded( 0 )
 {}
 
 //
@@ -744,7 +747,10 @@ void UStruct::Serialize( FArchive& Ar )
 	// The linker checked the super the export table names, the copy in the body is not checked.
 	UField* TableSuper = SuperField;
 	if( Ar.IsLoading() )
+	{
 		GUnlinked.AddItem( this );
+		Downloaded = GDownloaded( this );
+	}
 	Super::Serialize( Ar );
 	if( Ar.LoadingPackage() && SuperField!=TableSuper )
 	{
@@ -1804,15 +1810,14 @@ void UFunction::Destroy()
 	GFunctionsFreed++;
 	Super::Destroy();
 }
-static UPackage* TopPackage( UObject* Object );
 // C++ only calls by name the functions of packages it was built with, which hold its native classes.
 static UBOOL CppMayCall( UFunction* Function )
 {
 	while( Function->GetSuperFunction() )
 		Function = Function->GetSuperFunction();
-	UPackage* Package = TopPackage( Function );
+	UPackage* Package = GTopPackage( Function );
 	for( UClass* Class=Function->GetOwnerClass(); Class; Class=Class->GetSuperClass() )
-		if( (Class->GetFlags() & RF_Native) && TopPackage(Class)==Package )
+		if( (Class->GetFlags() & RF_Native) && GTopPackage(Class)==Package )
 			return 1;
 	return 0;
 }
@@ -1864,7 +1869,7 @@ const TCHAR* UFunction::SignatureError()
 				continue;
 			// The compiler lets a private name be used again with any parameters. Calls to it still go by
 			// name, so only the package that made both can know what arrives.
-			if( (Hidden->FunctionFlags & FUNC_Private) && !Natives && TopPackage(Hidden)==TopPackage(this) )
+			if( (Hidden->FunctionFlags & FUNC_Private) && !Natives && GTopPackage(Hidden)==GTopPackage(this) )
 				continue;
 			// A script call by name is skipped at run time when the function it finds takes other parameters
 			// than the one the load check gave it, as a package built against another version of its base does.
@@ -1905,15 +1910,9 @@ CORE_API FString GRefusedScript;
 
 static UBOOL GAnyRefused = 0, GRefusalPending = 0;
 
-static UPackage* TopPackage( UObject* Object )
-{
-	while( Object->GetOuter() )
-		Object = Object->GetOuter();
-	return Cast<UPackage>( Object );
-}
 UBOOL GIsRefused( UObject* Object )
 {
-	UPackage* Package = GAnyRefused ? TopPackage( Object ) : NULL;
+	UPackage* Package = GAnyRefused ? GTopPackage( Object ) : NULL;
 	return Package && Package->Refused;
 }
 static void ReportLoadRule( const TCHAR* Verb, UObject* Culprit, const TCHAR* Rule )
@@ -1927,7 +1926,7 @@ void GRefuseScript( UObject* Culprit, const TCHAR* Rule )
 {
 	ReportLoadRule( TEXT("Refused"), Culprit, Rule );
 	GRefusedScript = Culprit->GetPathName();
-	if( UPackage* Package = TopPackage(Culprit) )
+	if( UPackage* Package = GTopPackage(Culprit) )
 		Package->Refused = 1;
 	GAnyRefused = GRefusalPending = 1;
 }

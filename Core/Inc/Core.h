@@ -593,6 +593,7 @@ extern "C" DLL_EXPORT TCHAR GPackage[];
 #include "UnClass.h"		// Class definition.
 #include "UnType.h"			// Base property type.
 #include "UnScript.h"		// Script class.
+#include "UnSandbox.h"		// Limits on script a server sent.
 #include "UFactory.h"		// Factory definition.
 #include "UExporter.h"		// Exporter definition.
 #include "UnCache.h"		// Cache based memory management.

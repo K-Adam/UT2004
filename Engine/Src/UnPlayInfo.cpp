@@ -560,6 +560,7 @@ void UPlayInfo::execSaveSettings( FFrame& Stack, RESULT_DECL )
 			for ( INT i = 0; i < Prop->ArrayDim && i < values.Num(); i++ )
 				Prop->ImportText( *values(i), Data + i * Prop->ElementSize, PPF_Localized );
 		}
+		GTaintWrite( PID.ClassFrom->GetDefaultObject(), Prop );
 
 		Classes.AddUniqueItem(PID.ClassFrom);
 	}

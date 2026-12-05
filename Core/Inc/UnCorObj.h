@@ -20,6 +20,7 @@ class CORE_API UPackage : public UObject
 	DWORD PackageFlags;
 	UBOOL bDirty;			// Used by the editor to determine if a package has been changed
 	UBOOL Refused;			// The loader had to repair its layout, none of its script runs
+	UBOOL Downloaded;		// Loaded from the download cache or the saves, so a server or its script made it
 
 	// Constructors.
 	UPackage();

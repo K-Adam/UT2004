@@ -620,22 +620,25 @@ void USDLViewport::OpenWindow( PTRINT InParentWindow, UBOOL IsTemporary, INT New
 
     if (TextToSpeechObject == -1)
     {
-        if (C->TextToSpeechFile.Len() == 0)
+        // Only the player's ini picks the file, script can change the property and keep it from the ini.
+        FString TextToSpeechFile;
+        GConfig->GetString( TEXT("SDLDrv.SDLClient"), TEXT("TextToSpeechFile"), TextToSpeechFile );
+        if (TextToSpeechFile.Len() == 0)
             debugf(TEXT("TTS: No output filename specified."));
         else
         {
             // Please note we don't create this file...
 #ifdef _WIN32
-            TextToSpeechObject = _wopen(*C->TextToSpeechFile, O_WRONLY);
+            TextToSpeechObject = _wopen(*TextToSpeechFile, O_WRONLY);
 #else
-            TextToSpeechObject = open(appUnixPath(*C->TextToSpeechFile), O_WRONLY);
+            TextToSpeechObject = open(appUnixPath(*TextToSpeechFile), O_WRONLY);
 #endif
             if (TextToSpeechObject != -1)
-                debugf(TEXT("TTS: Opened file \"%s\" for text-to-speech output."), *(C->TextToSpeechFile));
+                debugf(TEXT("TTS: Opened file \"%s\" for text-to-speech output."), *TextToSpeechFile);
             else
             {
                 int err = errno;
-                debugf(TEXT("TTS: Couldn't open TTS file \"%s\""), *(C->TextToSpeechFile));
+                debugf(TEXT("TTS: Couldn't open TTS file \"%s\""), *TextToSpeechFile);
                 debugf(TEXT("TTS: System error is \"%s\" (%d)."), appFromAnsi(strerror(err)), err);
                 if (err == ENOENT)
                 {
@@ -1327,14 +1330,17 @@ void USDLViewport::UpdateCursor( UBOOL InMenu )
 	// UGameEngine::Tick releases and restores the grab for them.
 	// The on-screen controls show in game only, opening a menu lets go of them.
 	UBOOL ShowVJ = USDLClient::VirtualPad && !InMenu;
-	if( bShowWindowsMouse != WindowsMouseShown || ShowVJ != VJShown )
+	// The sandbox prompt is answered with the mouse too, in game as well.
+	UBOOL Prompt = GSandboxPromptShowing();
+	UBOOL ShowMouse = bShowWindowsMouse || Prompt;
+	if( ShowMouse != WindowsMouseShown || ShowVJ != VJShown )
 	{
-		WindowsMouseShown = bShowWindowsMouse;
+		WindowsMouseShown = ShowMouse;
 		VJRelease();
 		VJShown = ShowVJ;
 		UpdateMouseGrabState();
 	}
-	bool WantCursor = (WindowsMouseShown && !bHideCursor) || VJShown;
+	bool WantCursor = (WindowsMouseShown && (!bHideCursor || Prompt)) || VJShown;
 	if( WantCursor != SDL_CursorVisible() )
 	{
 		if( WantCursor )
@@ -1405,6 +1411,14 @@ void USDLViewport::MouseButtonEvent( const SDL_MouseButtonEvent& Event, UBOOL In
 {
 	static const EInputKey MouseButtons[] = { IK_None, IK_LeftMouse, IK_MiddleMouse, IK_RightMouse, IK_Mouse4, IK_Mouse5, IK_Mouse6, IK_Mouse7, IK_Mouse8 };
 	USDLClient* Client = GetOuterUSDLClient();
+	// Touch and pen reach the prompt as fingers.
+	if( GSandboxPromptShowing() && Event.which != SDL_TOUCH_MOUSEID && Event.which != SDL_PEN_MOUSEID )
+	{
+		FLOAT Density = SDL_GetWindowPixelDensity( Client->Window );
+		if( Event.button == SDL_BUTTON_LEFT && Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN )
+			GSandboxPromptTap( this, Event.x * Density, Event.y * Density );
+		return;
+	}
 	// Touch and pen arrive as fingers too. VJShown follows a frame later, VirtualPad at once.
 	if( VJShown && USDLClient::VirtualPad && Event.which != SDL_TOUCH_MOUSEID && Event.which != SDL_PEN_MOUSEID )
 	{
@@ -1633,6 +1647,8 @@ void USDLViewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 			case SDL_EVENT_FINGER_MOTION:
 			case SDL_EVENT_FINGER_UP:
 			case SDL_EVENT_FINGER_CANCELED:
+				if( Event.type == SDL_EVENT_FINGER_DOWN && GSandboxPromptTap( this, Event.tfinger.x * SizeX, Event.tfinger.y * SizeY ) )
+					break;
 				if( VJShown && USDLClient::VirtualPad )
 					VJPointer( Event.tfinger.touchID, Event.tfinger.fingerID, Event.type, Event.tfinger.x * SizeX, Event.tfinger.y * SizeY );
 				// Touching the game brings back the controls a mouse or pad put away.

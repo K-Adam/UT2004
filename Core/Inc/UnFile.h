@@ -328,14 +328,6 @@ inline UBOOL appIsAlnum( TCHAR c )
 {
 	return (c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9');
 }
-// Whether a name taken from a package can only mean a file in the current folder.
-inline UBOOL appIsBareFileName( const TCHAR* Name )
-{
-	for( ; *Name; Name++ )
-		if( *Name=='/' || *Name=='\\' || *Name==':' || *Name=='.' )
-			return 0;
-	return 1;
-}
 // gam ---
 #include <ctype.h>
 inline UBOOL appIsSpace( TCHAR c )
@@ -390,6 +382,26 @@ CORE_API QWORD appStrtoq( const TCHAR* Start, TCHAR** End, INT Base );
 CORE_API TCHAR* appQtoa( QWORD Num, INT Base=10 );
 CORE_API INT appStrtoi( const TCHAR* Start, TCHAR** End, INT Base );
 CORE_API INT appStrnicmp( const TCHAR* A, const TCHAR* B, INT Count );
+// Whether a name taken from a package can only mean a file in the current folder. Windows takes device names
+// such as CON as the device in any folder.
+inline UBOOL appIsBareFileName( const TCHAR* Name )
+{
+	const TCHAR* Devices[] = { TEXT("CON"), TEXT("PRN"), TEXT("AUX"), TEXT("NUL"), TEXT("CONIN$"), TEXT("CONOUT$") };
+	for( INT i=0; i<(INT)(sizeof(Devices)/sizeof(Devices[0])); i++ )
+		if( !appStricmp(Name,Devices[i]) )
+			return 0;
+	if( (!appStrnicmp(Name,TEXT("COM"),3) || !appStrnicmp(Name,TEXT("LPT"),3)) && Name[3]>='0' && Name[3]<='9' && !Name[4] )
+		return 0;
+	for( ; *Name; Name++ )
+		if( *Name=='/' || *Name=='\\' || *Name==':' || *Name=='.' )
+			return 0;
+	return 1;
+}
+// The same for a name that may have an extension.
+inline UBOOL appIsFileNameInFolder( const TCHAR* Name )
+{
+	return !appStrchr(Name,'/') && !appStrchr(Name,'\\') && !appStrchr(Name,':') && !appStrstr(Name,TEXT(".."));
+}
 CORE_API INT appSprintf( TCHAR* Dest, const TCHAR* Fmt, ... );
 CORE_API INT appSnprintf( TCHAR* Dest, INT Count, const TCHAR* Fmt, ... );
 CORE_API void appTrimSpaces( ANSICHAR* String);

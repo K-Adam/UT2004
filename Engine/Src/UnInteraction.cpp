@@ -47,10 +47,11 @@ void UInteraction::execConsoleCommand( FFrame& Stack, RESULT_DECL )
 	if ( S.Len() > 1000 )
 		S = S.Left(1000);
 
-	if (ViewportOwner)
-		*(DWORD*)Result = Master->Exec( *S, *ViewportOwner);
+	FOutputDevice& Ar = ViewportOwner ? *(FOutputDevice*)ViewportOwner : *(FOutputDevice*)Master->Client->Viewports(0);
+	if( GSandboxedCommand(Stack.Object) )
+		*(DWORD*)Result = Master->Client && Master->Client->Viewports.Num() && GSandboxExec( *S, Ar, Master->Client->Viewports(0), Master->Client );
 	else
-		*(DWORD*)Result = Master->Exec( *S, *Master->Client->Viewports(0));
+		*(DWORD*)Result = Master->Exec( *S, Ar );
 
 	unguardexecSlow;
 }

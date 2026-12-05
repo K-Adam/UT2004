@@ -563,6 +563,9 @@ UBOOL UEngine::Key( UViewport* Viewport, EInputKey Key, TCHAR Unicode )
 	// we continue down the orignal road until I get the console recoding completed :)
 	if( !GIsRunning )
 		return false;
+	// Script, menus included, must not see the keys that answer the prompt.
+	else if( GSandboxPromptShowing() )
+		return true;
 	else if(Client->InteractionMaster)
 		return Client->InteractionMaster->MasterProcessKeyType(Key,Unicode); 
 	else
@@ -585,6 +588,10 @@ UBOOL UEngine::InputEvent( UViewport* Viewport, EInputKey iKey, EInputAction Sta
 	if( !GIsRunning )
 	{
 		return 0;
+	}
+	else if( GSandboxPromptInput( Viewport, iKey, State ) )
+	{
+		return 1;
 	}
 	else
 	{

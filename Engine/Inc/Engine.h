@@ -403,6 +403,7 @@ typedef QWORD KModelPairType;
 #include "UnGame.h"				// Unreal game engine.
 #include "UnCanvas.h"			// Canvas interface.
 #include "UnCamera.h"			// Viewport subsystem.
+#include "UnSandboxExec.h"		// Console commands of a server's script.
 #include "UnCameraEffects.h"	// Camera effects.
 #include "UnRender.h"			// High-level rendering definitions.
 #include "UnProjector.h"		// Projected textures and Decals.

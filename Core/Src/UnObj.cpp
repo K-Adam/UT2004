@@ -402,6 +402,13 @@ UBOOL UObject::ConditionalDestroy()
 	{
 		SetFlags( RF_Destroyed );
 		ClearFlags( RF_DebugDestroy );
+		if( GTaintCount )
+		{
+			GTaintForget( this );
+			// A class's defaults are no object of their own and go with it.
+			if( IsA(UClass::StaticClass()) && ((UClass*)this)->Defaults.Num() )
+				GTaintForget( (UObject*)((UClass*)this)->Defaults.GetTypedData() );
+		}
 		Destroy();
 		if( !(GetFlags()&RF_DebugDestroy) )
 			appErrorf( TEXT("%s failed to route Destroy"), GetFullName() );
@@ -885,6 +892,61 @@ static const TCHAR* ConfigFileName( const TCHAR* Name )
 	return appIsBareFileName(Name) ? Name : NULL;
 }
 
+// The file a section is in. A class from a server keeps its sections in the folder of the server the client is on,
+// read from the player's own ini until it first writes them.
+static FString SectionFile( UClass* SectionClass, const TCHAR* Section, const TCHAR* Filename, UBOOL Write )
+{
+	if( !GDownloaded(SectionClass) )
+		return Filename;
+	FString Own = GSandboxIni( Filename );
+	UBOOL Has = GConfig->GetSectionPrivate( Section, 0, 1, *Own )!=NULL;
+	if( Has )
+		return Own;
+	if( !Write )
+		return Filename;
+	// Copied out first, making the other file can move this one in memory.
+	TArray<FString> Keys, Values;
+	if( TMultiMap<FString,FString>* Real = GConfig->GetSectionPrivate( Section, 0, 1, Filename ) )
+		for( TMultiMap<FString,FString>::TIterator It(*Real); It; ++It )
+		{
+			new(Keys)FString( It.Key() );
+			new(Values)FString( It.Value() );
+		}
+	TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( Section, 1, 0, *Own );
+	for( INT i=0; i<Keys.Num(); i++ )
+		Sec->Add( *Keys(i), *Values(i) );
+	return Own;
+}
+
+// A setting of the game a server's script changed is kept in the folder of that server, the player's ini keeps their own value.
+static FString StockFile( UObject* Object, UProperty* Property, const TCHAR* Section, const TCHAR* Filename, UBOOL Write )
+{
+	UBOOL Tainted = GTainted( Object, Property );
+	if( !Tainted && !GSandboxOrigin.Len() )
+		return Filename;
+	FString Own = GSandboxIni( Filename );
+	if( Tainted && Write )
+		return Own;
+	TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( Section, 0, 1, *Own );
+	FString Indexed = FString(Property->GetName()) + TEXT("[0]");
+	if( !Sec || (!Sec->Find(Property->GetName()) && !Sec->Find(Indexed)) )
+		return Filename;
+	if( !Write )
+	{
+		GTaint( Object, Property );
+		return Own;
+	}
+	// The player set it again, so it is theirs on this server too.
+	Sec = GConfig->GetSectionPrivate( Section, 0, 0, *Own );
+	Sec->Remove( Property->GetName() );
+	for( INT i=0; i<Property->ArrayDim; i++ )
+		Sec->Remove( *FString::Printf( TEXT("%s[%i]"), Property->GetName(), i ) );
+	return Filename;
+}
+
+// Set while a save by a server's script reloads, its changes to the game's own classes stay as they are in memory.
+static UBOOL GReloadingSandboxed = 0;
+
 //
 // Load configuration.
 //warning: Must be safe on class-default metaobjects.
@@ -1132,6 +1194,11 @@ void UObject::LoadConfig( UBOOL Propagate, UClass* Class, const TCHAR* InFilenam
 			UClass*         BaseClass = globalConfig ? OwnerClass : Class;
 			if ( !PerObject )
 				appStrncpy( Section, BaseClass->GetPathName(), MaxNameSize );
+			UClass* SectionClass = PerObject ? GetClass() : BaseClass;
+			UBOOL Downloaded = GDownloaded( SectionClass );
+			if( GReloadingSandboxed && !Downloaded )
+				continue;
+			FString File = Downloaded ? SectionFile( SectionClass, Section, Filename, 0 ) : StockFile( this, *It, Section, Filename, 0 );
 			UArrayProperty* ArrayProp = Cast<UArrayProperty>( *It );
 			UMapProperty*   Map       = Cast<UMapProperty>( *It );
 
@@ -1203,7 +1270,7 @@ void UObject::LoadConfig( UBOOL Propagate, UClass* Class, const TCHAR* InFilenam
 					}
 				}
 
-				TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( Section, 0, 1, Filename );
+				TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( Section, 0, 1, *File );
 				if( Sec && !(ForceScriptDefaults && Class != MyOrigClass) )
 				{
 					TArray<FString> List;
@@ -1257,7 +1324,7 @@ void UObject::LoadConfig( UBOOL Propagate, UClass* Class, const TCHAR* InFilenam
 			}
 			else if( Map )
 			{
-				TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( Section, 0, 1, Filename );
+				TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( Section, 0, 1, *File );
 				if( Sec )
 				{
 					TArray<FString> List;
@@ -1271,7 +1338,7 @@ void UObject::LoadConfig( UBOOL Propagate, UClass* Class, const TCHAR* InFilenam
 				if (It->ArrayDim != 1)
 					Key += FString::Printf(TEXT("[%i]"), i);
 
-				if( !(ForceScriptDefaults && Class != MyOrigClass) && GConfig->GetString( Section, *Key, Value, Filename ) )
+				if( !(ForceScriptDefaults && Class != MyOrigClass) && GConfig->GetString( Section, *Key, Value, *File ) )
 					It->ImportText( *Value, Data, 0 );
 
 				else if (ForceScriptDefaults)
@@ -1466,6 +1533,7 @@ void UObject::SaveConfig( DWORD Flags, const TCHAR* InFilename )
 
 	const INT MaxNameSize = NAME_SIZE * 2;
 	TCHAR Section[MaxNameSize];
+	TArray<FString> Written;
 	if ( PerObject )
 	{
 		appStrncpy(Section, GetName(), MaxNameSize);
@@ -1497,11 +1565,19 @@ void UObject::SaveConfig( DWORD Flags, const TCHAR* InFilename )
 			const TCHAR*    Key     = It->GetName();
 			if ( !PerObject )
 				appStrncpy(Section, BaseClass->GetPathName(), MaxNameSize );
+			UClass* SectionClass = PerObject ? GetClass() : BaseClass;
+			// A server's script saves only the game's settings it changed.
+			UBOOL Stock = !GDownloaded(SectionClass);
+			if( GSandboxDepth && Stock && !GTainted(this,*It) )
+				continue;
+			FString File = Stock ? StockFile( this, *It, Section, Filename, 1 ) : SectionFile( SectionClass, Section, Filename, 1 );
+			if( File!=Filename && Written.FindItemIndex(File)==INDEX_NONE )
+				new(Written)FString( File );
 			UArrayProperty* Array   = Cast<UArrayProperty>( *It );
 			UMapProperty*   Map     = Cast<UMapProperty>( *It );
 			if( Array )
 			{
-				TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( Section, 1, 0, Filename );
+				TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( Section, 1, 0, *File );
 				check(Sec);
 				Sec->Remove( Key );
 				FArray* Ptr  = (FArray*)((BYTE*)this + It->Offset);
@@ -1516,7 +1592,7 @@ void UObject::SaveConfig( DWORD Flags, const TCHAR* InFilename )
 			}
 			else if( Map )
 			{
-				TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( Section, 1, 0, Filename );
+				TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( Section, 1, 0, *File );
 				check(Sec);
 				Sec->Remove( Key );
 			}
@@ -1528,15 +1604,20 @@ void UObject::SaveConfig( DWORD Flags, const TCHAR* InFilename )
 					Key = TempKey;
 				}
 				It->ExportText( Index, Value, (BYTE*)this, (BYTE*)this, 0 );
-				GConfig->SetString( Section, Key, *Value, Filename );
+				GConfig->SetString( Section, Key, *Value, *File );
 			}
 		}
 	}
+	for( INT i=0; i<Written.Num(); i++ )
+		GSandboxIniWritten( *Written(i) );
 	GConfig->Flush( 0 );
 
 	// Only call LoadConfig() on the current class-default metaobject 
 	// Let LoadConfig() sort out what to do -- rjp
+	UBOOL Reloading = GReloadingSandboxed;
+	GReloadingSandboxed = GSandboxDepth>0;
 	GetClass()->GetDefaultObject()->LoadConfig( Propagate, NULL, Filename, 0, Iterate );
+	GReloadingSandboxed = Reloading;
 
 	unguardobj;
 }
@@ -1588,6 +1669,11 @@ void UObject::ResetConfig( UClass* Class, const TCHAR* PropName )
 		debugf(NAME_DevSave, TEXT("Resetting configuration for property '%s' in %s from %s"), PropName, PathName, *DefaultFilename);
 	}
 	else debugf(NAME_DevSave, TEXT("Resetting %s configuration from %s"), PathName, *DefaultFilename);
+
+	UClass* SectionClass = (Prop && (Prop->PropertyFlags&CPF_GlobalConfig)) ? Prop->GetOwnerClass() : Class;
+	if( GSandboxDepth && !GDownloaded(SectionClass) )
+		return;
+	SrcFilename = SectionFile( SectionClass, PathName, *SrcFilename, 1 );
 
 	TMultiMap<FString,FString>* DefaultSec(NULL), *Sec(NULL);
 	DefaultSec = GConfig->GetSectionPrivate( PathName, 0, 1, *DefaultFilename );
@@ -1712,6 +1798,13 @@ void UObject::ClearConfig( UClass* Class, const TCHAR* PropName )
 	if( Len<5 || (Filename[Len-4]!='.' && Filename[Len-5]!='.') )
 		appStrncat( Filename, TEXT(".ini"), ARRAY_COUNT(Filename) );
 
+	UClass* SectionClass = PerObject ? GetClass() : (Prop&&(Prop->PropertyFlags&CPF_GlobalConfig)) ? Prop->GetOwnerClass() : Class;
+	UBOOL Downloaded = GDownloaded( SectionClass );
+	if( GSandboxDepth && !Downloaded )
+		return;
+	if( Downloaded )
+		appStrncpy( Filename, *SectionFile( SectionClass, Section, Filename, 1 ), ARRAY_COUNT(Filename) );
+
 	if ( PropName && *PropName )
 	{
 		debugf(NAME_DevSave, TEXT("Clearing configuration for property '%s' in %s from %s"), PropName, Section, Filename);
@@ -1760,7 +1853,13 @@ void UObject::ClearConfig( UClass* Class, const TCHAR* PropName )
 	else
 	{
 		debugf(NAME_DevSave, TEXT("Clearing configuration for %s from %s"), Section, Filename);
-		GConfig->EmptySection( Section, Filename);
+		// An empty section in the server's copy hides the player's own, which stays as it is.
+		if( Downloaded )
+		{
+			GConfig->GetSectionPrivate( Section, 1, 0, Filename )->Empty();
+			GConfig->Flush( 0, Filename );
+		}
+		else GConfig->EmptySection( Section, Filename);
 	}
 
 	SetFlags(RF_Marked|RF_InSingularFunc);
@@ -2029,6 +2128,7 @@ void UObject::GlobalSetProperty( const TCHAR* Value, UClass* Class, UProperty* P
 			if( It->IsA(Class) )
 			{
 				Property->ImportText( Value, (BYTE*)*It + Offset, PPF_Localized );
+				GTaintWrite( *It, Property );
 				It->PostEditChange();
 			}
 		}
@@ -2036,6 +2136,7 @@ void UObject::GlobalSetProperty( const TCHAR* Value, UClass* Class, UProperty* P
 
 	// Apply to defaults.
 	Property->ImportText( Value, &Class->Defaults(Offset), PPF_Localized );
+	GTaintWrite( Class->GetDefaultObject(), Property );
 	Class->GetDefaultObject()->SaveConfig();
 
 	unguard;
@@ -3520,7 +3621,12 @@ ULinkerLoad* UObject::GetPackageLinker
 
 		// Create new linker.
 		if( !Result )
+		{
+			UPackage* Package = Cast<UPackage>( InOuter );
+			if( Package && GDownloadedFile(NewFilename) )
+				Package->Downloaded = 1;
 			Result = new ULinkerLoad( InOuter, NewFilename, LoadFlags );
+		}
 
 		// Verify compatibility.
 		if( CompatibleGuid && Result->Summary.Guid!=*CompatibleGuid )
@@ -5541,6 +5647,7 @@ UPackage::UPackage()
 	BindPackage( this );
 	bDirty = 0;
 	Refused = 0;
+	Downloaded = 0;
 
 	unguard;
 }

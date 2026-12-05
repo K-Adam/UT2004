@@ -1902,6 +1902,122 @@ TEST( Security, ArrayIndicesAreCheckedInRelease )
 	GError = OldError;
 }
 
+// A package file counts as downloaded by where it lies, however the path is spelled.
+TEST( Security, CachedPackageIsDownloaded )
+{
+	FString Cached = GSys->CachePath + PATH_SEPARATOR + TEXT("Engine.uxx");
+	EXPECT_TRUE( GDownloadedFile( *Cached ) );
+	EXPECT_TRUE( GDownloadedFile( *(FString(TEXT("..")) + PATH_SEPARATOR + TEXT("System") + PATH_SEPARATOR + Cached) ) );
+	EXPECT_FALSE( GDownloadedFile( TEXT("Engine.u") ) );
+	EXPECT_FALSE( GDownloadedFile( *(Cached + PATH_SEPARATOR + TEXT("..") + PATH_SEPARATOR + TEXT("..") + PATH_SEPARATOR + TEXT("System") + PATH_SEPARATOR + TEXT("Engine.u")) ) );
+}
+
+// A class from a server saves into the folder of the server it came from, never into the player's ini.
+TEST( Security, ServerClassConfigIsKeptPerServer )
+{
+	UPackage* Package = UObject::CreatePackage( NULL, TEXT("SecuritySandboxed") );
+	Package->Downloaded = 1;
+	UClass* Class = new( Package, TEXT("Saved"), RF_Public|RF_Standalone )UClass( UObject::StaticClass() );
+	UIntProperty* Value = new( Class, TEXT("Value"), RF_Public )UIntProperty( EC_CppProperty, 0, TEXT(""), CPF_Config );
+	Class->ClassFlags |= CLASS_Config;
+	Class->ClassConfigName = NAME_User;
+	FArchive Ar;
+	Class->Link( Ar, 1 );
+	Class->Defaults.Empty();
+	Class->Defaults.Add( Class->GetPropertiesSize() );
+	Class->GetDefaultObject()->InitClassDefaultObject( Class );
+	INT& Saved = *(INT*)&Class->Defaults( Value->Offset );
+	FString Section = Class->GetPathName(), Text;
+
+	GSandboxEnter( TEXT("Sandbox-A.test"), 1 );
+	FString Own = GSandboxIni( TEXT("User") );
+	Saved = 7;
+	Class->GetDefaultObject()->SaveConfig();
+	EXPECT_FALSE( GConfig->GetString( *Section, TEXT("Value"), Text, TEXT("User") ) );
+	EXPECT_TRUE( GConfig->GetString( *Section, TEXT("Value"), Text, *Own ) && Text==TEXT("7") );
+	GSandboxEnter( TEXT("sandbox-b.test"), 1 );
+	EXPECT_EQ( 0, Saved );
+	GSandboxEnter( TEXT("sandbox-a.test"), 0 );
+	EXPECT_EQ( 7, Saved );
+
+	GSandboxEnter( TEXT(""), 0 );
+	GConfig->UnloadFile( *Own );
+	GFileManager->Delete( *Own );
+	GFileManager->DeleteDirectory( *Own.Left( Own.InStr( TEXT("User.ini") ) ) );
+	GFileManager->DeleteDirectory( *(FString(TEXT("..")) * TEXT("Sandbox")) );
+	Package->Downloaded = 0;
+}
+
+// A console command as script of the level runs it.
+static FString Command( const TCHAR* Text )
+{
+	AActor* Actor = GTestEngine->GLevel->GetLevelInfo();
+	struct { FString Command; BITFIELD bWriteToLog; FString Result; } Parms;
+	Parms.Command = Text;
+	Parms.bWriteToLog = 0;
+	Actor->ProcessEvent( Actor->FindFunctionChecked( FName(TEXT("ConsoleCommand")) ), &Parms );
+	return Parms.Result;
+}
+
+// A binding a server's script set is kept for that server: the player's ini keeps theirs, leaving restores it.
+TEST( Security, ServerBindingIsKeptPerServer )
+{
+	// A client makes the binding properties, the test engine has none.
+	if( !FindField<UStrProperty>( UInput::StaticClass(), TEXT("F5") ) )
+		UInput::StaticInitInput();
+	UObject* Input = UInput::StaticClass()->GetDefaultObject();
+	UStrProperty* F5 = FindField<UStrProperty>( UInput::StaticClass(), TEXT("F5") );
+	ASSERT_TRUE( F5 != NULL );
+	FString& Binding = *(FString*)((BYTE*)Input + F5->Offset);
+	FString Real = Binding, Text;
+
+	GSandboxEnter( TEXT("sandbox-input.test"), 1 );
+	FString Own = GSandboxIni( TEXT("User") );
+	{
+		FSandboxScope Sandbox( 1 );
+		Command( TEXT("SET Input F5 say tainted") );
+	}
+	EXPECT_STREQ( "say tainted", TCHAR_TO_ANSI(*Binding) );
+	EXPECT_TRUE( GTainted( Input, F5 ) );
+	Input->SaveConfig();
+	EXPECT_TRUE( GConfig->GetString( TEXT("Engine.Input"), TEXT("F5"), Text, TEXT("User") ) && Text==Real );
+	EXPECT_TRUE( GConfig->GetString( TEXT("Engine.Input"), TEXT("F5"), Text, *Own ) && Text==TEXT("say tainted") );
+
+	GSandboxEnter( TEXT("sandbox-other.test"), 1 );
+	EXPECT_STREQ( TCHAR_TO_ANSI(*Real), TCHAR_TO_ANSI(*Binding) );
+	EXPECT_FALSE( GTainted( Input, F5 ) );
+	GSandboxEnter( TEXT("sandbox-input.test"), 1 );
+	EXPECT_STREQ( "say tainted", TCHAR_TO_ANSI(*Binding) );
+	EXPECT_TRUE( GTainted( Input, F5 ) );
+
+	// The player's own change takes it back.
+	Command( *(FString(TEXT("SET Input F5 ")) + Real) );
+	EXPECT_FALSE( GTainted( Input, F5 ) );
+	EXPECT_FALSE( GConfig->GetString( TEXT("Engine.Input"), TEXT("F5"), Text, *Own ) );
+
+	GSandboxEnter( TEXT(""), 0 );
+	GConfig->UnloadFile( *Own );
+	GFileManager->Delete( *Own );
+	GFileManager->DeleteDirectory( *Own.Left( Own.InStr( TEXT("User.ini") ) ) );
+	GFileManager->DeleteDirectory( *(FString(TEXT("..")) * TEXT("Sandbox") * TEXT("h-sandbox-other.test")) );
+	GFileManager->DeleteDirectory( *(FString(TEXT("..")) * TEXT("Sandbox")) );
+}
+
+// What a server's script gets back from the console: queries as they are, nothing from a command it may not run.
+TEST( Security, ServerScriptConsoleCommands )
+{
+	FString Get = Command( TEXT("GET Engine.GameInfo GoalScore") );
+	FString Linkers = Command( TEXT("OBJ LINKERS") );
+	FString Hash = Command( TEXT("OBJ HASH") );
+	ASSERT_TRUE( Get.Len() && Linkers.Len() && Hash.Len() );
+	FSandboxScope Sandbox( 1 );
+	EXPECT_STREQ( TCHAR_TO_ANSI(*Get), TCHAR_TO_ANSI(*Command( TEXT("GET Engine.GameInfo GoalScore") )) );
+	EXPECT_STREQ( TCHAR_TO_ANSI(*Linkers), TCHAR_TO_ANSI(*Command( TEXT("OBJ LINKERS") )) );
+	EXPECT_EQ( 0, Command( TEXT("OBJ HASH") ).Len() );
+	EXPECT_EQ( 0, Command( TEXT("DIR *.u") ).Len() );
+	EXPECT_EQ( 0, Command( TEXT("EXEC Default.ini") ).Len() );
+}
+
 // Run alone with --gtest_also_run_disabled_tests --gtest_filter=Security.DISABLED_ScriptBenchmark to time the interpreter.
 TEST( Security, DISABLED_ScriptBenchmark )
 {

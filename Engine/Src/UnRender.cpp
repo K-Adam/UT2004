@@ -1722,6 +1722,7 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 
 	if ( Viewport->InteractionMaster )
 		Viewport->InteractionMaster->MasterProcessPostRender(Viewport->Canvas);
+	GSandboxPromptDraw( Viewport );
 
 	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_InteractionPostRender));
 

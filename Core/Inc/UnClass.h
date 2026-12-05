@@ -290,6 +290,8 @@ class CORE_API UStruct : public UField
 	// What the load check found at a code offset: the function a call by name was found as, NULL when its object's
 	// class lacks it, or the type an array element of a value is read as. Empty for script that was not checked.
 	TMap<INT,UField*>	ScriptFields;
+	// Of a downloaded package, so its script runs in the sandbox.
+	UBOOL				Downloaded;
 
 	// Constructors.
 	UStruct( ENativeConstructor, INT InSize, const TCHAR* InName, const TCHAR* InPackageName, DWORD InFlags, UStruct* InSuperStruct );

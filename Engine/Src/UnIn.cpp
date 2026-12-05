@@ -172,6 +172,20 @@ FLOAT* UInput::FindAxisName( AActor* Actor, const TCHAR* ButtonName ) const
 	unguard;
 }
 
+// A binding or alias a server's script set runs like that script.
+static UBOOL TaintedInput( UInput* Input, const TCHAR* Name )
+{
+	return GTaintCount && GTainted( Input, FindField<UProperty>( Input->GetClass(), Name ) );
+}
+
+static UBOOL TaintedBinding( UInput* Input, INT iKey )
+{
+	if( !GTaintCount )
+		return 0;
+	UEnum* Keys = FindObjectChecked<UEnum>( UInteractions::StaticClass(), TEXT("EInputKey") );
+	return Keys->Names(iKey)!=NAME_None && TaintedInput( Input, *Keys->Names(iKey)+3 );
+}
+
 //
 // Execute input commands.
 //
@@ -205,7 +219,12 @@ void UInput::ExecInputCommands( const TCHAR* Cmd, FOutputDevice& Ar )
         // --- amb
 		
 		if( Action==IST_Press || (Action==IST_Release && ParseCommand(&Str,TEXT("OnRelease"))) )
-			Viewport->Exec( Str, Ar );
+		{
+			if( GSandboxDepth )
+				GSandboxExec( Str, Ar, Viewport, Viewport->GetOuterUClient() );
+			else
+				Viewport->Exec( Str, Ar );
+		}
 		else
 			Exec( Str, Ar );
 	}
@@ -485,6 +504,7 @@ UBOOL UInput::Exec( const TCHAR* Str, FOutputDevice& Ar )
                     bUseAltDef = 0;
                     // --- amb
 					InAlias=1;
+					FSandboxScope Scope( TaintedInput( this, TEXT("Aliases") ) );
 					ExecInputCommands( *Aliases[i].Command, Ar );
 					InAlias=0;
                     bUseAltDef = bTmpUseAltDef; //amb
@@ -539,6 +559,7 @@ UBOOL UInput::Process( FOutputDevice& Ar, EInputKey iKey, EInputAction State, FL
 	{
 		// Process each line of the binding string.
 		SetInputAction( State, Delta );
+		FSandboxScope Scope( TaintedBinding( this, iKey ) );
 		ExecInputCommands( *Bindings[iKey], Ar );
 		SetInputAction( IST_None );
 		return 1;
@@ -625,6 +646,7 @@ void UInput::DirectAxis( EInputKey iKey, FLOAT Length, FLOAT Delta )
 
 		FString Command = FString::Printf(TEXT("%s Speed=%f"), *Left, Length);
 		SetInputAction( IST_Hold, Delta );
+		FSandboxScope Scope( TaintedBinding( this, iKey ) || TaintedInput( this, TEXT("Aliases") ) );
 		ExecInputCommands( *Command, *GLog );
 		SetInputAction( IST_None );
 	}

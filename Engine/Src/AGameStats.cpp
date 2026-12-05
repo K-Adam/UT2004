@@ -45,7 +45,11 @@ void AGameStats::execGetStatsIdentifier( FFrame& Stack, RESULT_DECL )
 		// local player on listen server
 		if( Cast<UViewport>(P->Player)!=NULL )
 		{
-			*(FString*)Result = FString::Printf(TEXT("%s\t%s\t%s"), *GetCDKeyHash(), *P->StatsUsername, *EncryptWithCDKeyHash( *P->StatsPassword, TEXT("STATS") ) );
+			// A server's script would send the player's stats login away.
+			if( GSandboxDepth )
+				*(FString*)Result = FString::Printf(TEXT("%s\t\t"), *GetCDKeyHash() );
+			else
+				*(FString*)Result = FString::Printf(TEXT("%s\t%s\t%s"), *GetCDKeyHash(), *P->StatsUsername, *EncryptWithCDKeyHash( *P->StatsPassword, TEXT("STATS") ) );
 			return;
 		}
 	}

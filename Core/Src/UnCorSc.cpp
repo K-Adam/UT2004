@@ -552,6 +552,10 @@ static void SkipCall( FFrame& Stack, UFunction* Function )
 // Variables //
 ///////////////
 
+// The object variable an assignment target starts from, so a write by a server's script marks the stock data it changed.
+static UObject* GRootObject = NULL;
+static UProperty* GRootProperty = NULL;
+
 void UObject::execLocalVariable( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(UObject::execLocalVariable);
@@ -562,6 +566,7 @@ void UObject::execLocalVariable( FFrame& Stack, RESULT_DECL )
 	GPropAddr = Stack.Locals + GProperty->Offset;
 	GPropObject = NULL;
 	GPropElement = 0;
+	GRootProperty = NULL;
 
     if( Result )
         GProperty->CopyCompleteValue( Result, GPropAddr );
@@ -580,6 +585,8 @@ void UObject::execInstanceVariable( FFrame& Stack, RESULT_DECL)
 	GPropAddr = (BYTE*)this + GProperty->Offset;
 	GPropObject = this;
 	GPropElement = 0;
+	GRootObject = this;
+	GRootProperty = GProperty;
 
     if( Result )
 		GProperty->CopyCompleteValue( Result, GPropAddr );
@@ -598,6 +605,8 @@ void UObject::execDefaultVariable( FFrame& Stack, RESULT_DECL )
 	GPropAddr = &GetClass()->Defaults(GProperty->Offset);
 	GPropObject = NULL;
 	GPropElement = 0;
+	GRootObject = GetClass()->GetDefaultObject();
+	GRootProperty = GProperty;
 	if( Result )
 		GProperty->CopyCompleteValue( Result, GPropAddr );
 
@@ -1165,10 +1174,13 @@ void UObject::execLet( FFrame& Stack, RESULT_DECL )
 	INT At = Stack.Code - 1 - Node->Script.GetTypedData();
 	// Get variable address. Only a length read in this target may mark the assignment as a length set.
 	GPropAddr = NULL;
+	GRootProperty = NULL;
 	GRuntimeUCFlags &= ~RUC_ArrayLengthSet;
 	Stack.Step( Stack.Object, NULL ); // Evaluate variable.
 	UBOOL Whole = !GPropElement;
 	UProperty* Target = GPropAddr ? GProperty : NULL;
+	UObject* RootObject = GRootObject;
+	UProperty* RootProperty = Target ? GRootProperty : NULL;
 	BYTE* Scratch = NULL;
 	if( !GPropAddr )
 	{
@@ -1219,6 +1231,7 @@ void UObject::execLet( FFrame& Stack, RESULT_DECL )
 			((UProperty*)*Found)->DestroyValue( Scratch );
 		appFree( Scratch );
 	}
+	GTaintWrite( RootObject, RootProperty );
 	unguardexecSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_Let, execLet );
@@ -1231,8 +1244,11 @@ void UObject::execLetBool( FFrame& Stack, RESULT_DECL )
 	GPropAddr = NULL;
 	GProperty = NULL;
 	GPropObject = NULL;
+	GRootProperty = NULL;
 	Stack.Step( Stack.Object, NULL ); // Variable.
 	BITFIELD*      BoolAddr     = (BITFIELD*)GPropAddr;
+	UObject*       RootObject   = GRootObject;
+	UProperty*     RootProperty = GRootProperty;
 	UBoolProperty* BoolProperty = (UBoolProperty*)GProperty;
 	INT Value=0;  // must be INT...execTrue/execFalse return 32 bits.
 	if ( GPropObject && GProperty && (GProperty->PropertyFlags & CPF_Net) )
@@ -1243,6 +1259,7 @@ void UObject::execLetBool( FFrame& Stack, RESULT_DECL )
 		checkSlow(BoolProperty->IsA(UBoolProperty::StaticClass()));
 		if( Value ) *BoolAddr |=  BoolProperty->BitMask;
 		else        *BoolAddr &= ~BoolProperty->BitMask;
+		GTaintWrite( RootObject, RootProperty );
 	}
 
 	unguardexecSlow;
@@ -1482,6 +1499,7 @@ void UObject::execDelegateFunction( FFrame& Stack, RESULT_DECL )
 	checkSlow(!Function || Function->NeedsFixedCall==GNeedsFixedCall(Function));
 	if( Function && Function->NeedsFixedCall )
 		Stack.Logf( NAME_Critical, TEXT("%s is called through a delegate"), Function->GetFullName() );
+	FSandboxScope Scope( GTainted(this,DelegateProperty) );
 	if( Function && GSameParms(Function,Signature) )
 		Target->CallFunction( Stack, Result, Function );
 	else
@@ -1514,8 +1532,11 @@ void UObject::execLetDelegate( FFrame& Stack, RESULT_DECL )
 	GPropAddr = NULL;
 	GProperty = NULL;
 	GPropObject = NULL;
+	GRootProperty = NULL;
 	Stack.Step( Stack.Object, NULL ); // Variable.
 	FScriptDelegate* DelegateAddr = (FScriptDelegate*)GPropAddr;
+	UObject* RootObject = GRootObject;
+	UProperty* RootProperty = GRootProperty;
 	// A value skipped through None leaves it as it is.
 	FScriptDelegate Delegate;
 	Delegate.Object = NULL;
@@ -1525,6 +1546,7 @@ void UObject::execLetDelegate( FFrame& Stack, RESULT_DECL )
 	{
 		DelegateAddr->FunctionName = Delegate.FunctionName;
 		DelegateAddr->Object	   = Delegate.Object;
+		GTaintWrite( RootObject, RootProperty );
 	}
 	unguardexec;
 }
@@ -4561,6 +4583,13 @@ IMPLEMENT_FUNCTION( UObject, 119, execNotEqual_ObjectObject );
 // Log and error functions //
 /////////////////////////////
 
+// Characters a server's script may add to the log, the rest is dropped.
+static UBOOL SandboxMayLog( const FString& S )
+{
+	static FBudget Budget( 4000.f, 1000.f );
+	return !GSandboxDepth || Budget.Take( S.Len() );
+}
+
 void UObject::execLog( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(UObject::execLog);
@@ -4568,6 +4597,8 @@ void UObject::execLog( FFrame& Stack, RESULT_DECL )
 	P_GET_STR(S);
 	P_GET_NAME_OPTX(N,NAME_ScriptLog);
 	P_FINISH;
+	if( !SandboxMayLog(S) )
+		return;
 
 	INT len = 960 - appStrlen(*N);  // Account for colon, space, and \n
 	for (; S.Len() >= len; S = S.Mid(len) )
@@ -4584,6 +4615,8 @@ void UObject::execWarn( FFrame& Stack, RESULT_DECL )
 
 	P_GET_STR(S);
 	P_FINISH;
+	if( !SandboxMayLog(S) )
+		return;
 
     Stack.Logf( NAME_Warning, TEXT("%s"), *S ); // gam
 
@@ -4819,6 +4852,7 @@ void UObject::execSetPropertyText( FFrame& Stack, RESULT_DECL )
 	&&	Property->IsTextWritable() )
     {
 		Property->ImportText( *PropValue, (BYTE*)this + Property->Offset, PPF_Localized );
+		GTaintWrite( this, Property );
         *(DWORD*)Result = 1; //amb: return success
     }
     else
@@ -4889,7 +4923,29 @@ void UObject::execGetPerObjectNames( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	TArray<FString>* Sections = (TArray<FString>*)Result;
+	// A path would load any file as an ini, as config names that script picks are only bare names.
+	if( !appIsBareFileName(*Filename) )
+		return;
 	GConfig->GetSectionNames(*Sections, Filename != TEXT("") ? *Filename : NULL);
+	// A server's script sees its own saved objects too, and not those it cleared.
+	if( GSandboxDepth )
+	{
+		FString Own = GSandboxIni( *Filename );
+		TArray<FString> OwnSections;
+		GConfig->GetSectionNames( OwnSections, *Own );
+		for( INT i=0; i<OwnSections.Num(); i++ )
+		{
+			TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( *OwnSections(i), 0, 1, *Own );
+			INT Index = Sections->FindItemIndex( OwnSections(i) );
+			if( Sec && !TMultiMap<FString,FString>::TIterator(*Sec) )
+			{
+				if( Index!=INDEX_NONE )
+					Sections->Remove( Index );
+			}
+			else if( Index==INDEX_NONE )
+				new(*Sections)FString( OwnSections(i) );
+		}
+	}
 
 	//find and remove any sections that reference a package (and thus aren't data for a perobjectconfig object)
 	INT pos = INDEX_NONE;
@@ -5361,6 +5417,7 @@ void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 	if( Function->iNative )
 	{
 		// Call native final function.
+		FSandboxScope Sandbox( Function->Downloaded );
 		(this->*Function->Func)( Stack, Result );
 	}
 	else if( Function->FunctionFlags & FUNC_Native )
@@ -5370,6 +5427,7 @@ void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 		if( !ProcessRemoteFunction( Function, Buffer, &Stack ) )
 		{
 			// Call regular native function.
+			FSandboxScope Sandbox( Function->Downloaded );
 			(this->*Function->Func)( Stack, Result );
 		}
 		else
@@ -5400,7 +5458,10 @@ void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 
 		// Execute the code.
             if( !SkipIt )
+			{
+				FSandboxScope Sandbox( Function->Downloaded );
                 (this->*Function->Func)( NewStack, Result );
+			}
         }
         else // Parameters and/or locals
         {
@@ -5442,7 +5503,10 @@ void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 
 		// Execute the code.
 		if( !SkipIt )
+		{
+			FSandboxScope Sandbox( Function->Downloaded );
 			(this->*Function->Func)( NewStack, Result );
+		}
 
 		// Copy back outparms.
 		while( --Out >= Outs )
@@ -5540,7 +5604,10 @@ void UObject::ProcessEvent( UFunction* Function, void* Parms, void* UnusedResult
 	appMemzero( NewStack.Locals+Function->ParmsSize, Function->PropertiesSize-Function->ParmsSize );
 
 	// Call native function or UObject::ProcessInternal.
-	(this->*Function->Func)( NewStack, NewStack.Locals+Function->ReturnValueOffset );
+	{
+		FSandboxScope Sandbox( Function->Downloaded );
+		(this->*Function->Func)( NewStack, NewStack.Locals+Function->ReturnValueOffset );
+	}
 
 	// Copy everything back.
 	appMemcpy( Parms, NewStack.Locals, Function->ParmsSize );
@@ -5568,12 +5635,15 @@ void UObject::ProcessDelegate( FName DelegateName, FScriptDelegate* Delegate, vo
 	}
 	// C++ fills Parms as the delegate property declares, which a function found by name need not match.
 	INT Offset = (BYTE*)Delegate - (BYTE*)this;
-	UFunction* Signature = NULL;
-	for( UProperty* Ref=GetClass()->RefLink; Ref && !Signature; Ref=Ref->NextRef )
+	UDelegateProperty* Declared = NULL;
+	for( UProperty* Ref=GetClass()->RefLink; Ref && !Declared; Ref=Ref->NextRef )
 		if( Ref->Offset==Offset && Ref->IsA(UDelegateProperty::StaticClass()) )
-			Signature = ((UDelegateProperty*)Ref)->Function;
+			Declared = (UDelegateProperty*)Ref;
+	UFunction* Signature = Declared ? Declared->Function : NULL;
 	UObject* Target = Delegate->Object ? Delegate->Object : this;
 	UFunction* Function = Target->FindFunction( Delegate->Object ? Delegate->FunctionName : DelegateName );
+	// A delegate a server's script pointed somewhere runs like that script.
+	FSandboxScope Scope( GTainted(this,Declared) );
 	if( Function && Signature && GSameParms(Function,Signature) )
 		Target->ProcessEvent( Function, Parms, UnusedResult );
 	else

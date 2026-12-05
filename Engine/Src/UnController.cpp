@@ -487,27 +487,14 @@ void APlayerController::execConsoleCommand( FFrame& Stack, RESULT_DECL )
 
 	FString& StringResult = *(FString*)Result = TEXT("");
 	FStringOutputDevice StrOut;
-
-	if( Player )
-	{
-		if ( bWriteToLog )
-			Player->Exec( *Command, *GLog );
-		else
-		{
-			Player->Exec( *Command, StrOut );
-			StringResult = *StrOut;
-		}
-	}
+	FExec* Target = Player ? (FExec*)Player : (FExec*)GetLevel()->Engine;
+	FOutputDevice& Ar = bWriteToLog ? *(FOutputDevice*)GLog : StrOut;
+	if( GSandboxedCommand(Stack.Object) )
+		GSandboxExec( *Command, Ar, Target, GetLevel()->Engine->Client );
 	else
-	{
-		if ( bWriteToLog )
-			GetLevel()->Engine->Exec( *Command, *GLog );
-		else
-		{
-			GetLevel()->Engine->Exec( *Command, StrOut );
-			StringResult = *StrOut;
-		}
-	}
+		Target->Exec( *Command, Ar );
+	if( !bWriteToLog )
+		StringResult = *StrOut;
 
 	unguardexec;
 }

@@ -39,11 +39,7 @@ void UInteractionMaster::execTravel(FFrame& Stack, RESULT_DECL )
 	if ( (!Client) || (!Client->Viewports.Num()) )
 		return;
 
-	// Setup the Travel for the next tick
-
-	Client->Viewports(0)->TravelURL	   = NewURL;
-	Client->Viewports(0)->TravelType   = TRAVEL_Absolute;
-	Client->Viewports(0)->bTravelItems = false;
+	Client->Engine->SetClientTravel( Client->Viewports(0), *NewURL, 0, TRAVEL_Absolute );
 
 	unguardexecSlow
 }

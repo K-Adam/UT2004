@@ -419,17 +419,7 @@ void UGUIController::execLaunchURL( FFrame& Stack, RESULT_DECL )
 		return;
 	}
 
-	guard(ExternalURL);
-
-	// The browser opens beside the game. On Android it takes the screen, and the toggle would be saved to the ini.
-#if !__ANDROID__
-	if ( Master->Client->Viewports(0)->IsFullscreen() )
-		Master->Client->Viewports(0)->Exec(TEXT("togglefullscreen"));
-#endif
-
-	appLaunchURL( *TargetURL, TEXT("") );
-
-	unguard;
+	GOpenWebPage( Master->Client->Viewports(0), *TargetURL );
 
 	unguardexec;
 }
@@ -1149,7 +1139,7 @@ void UGUIController::execGetDEMHeader(FFrame& Stack, RESULT_DECL )
 	P_GET_STR_REF(ReqPackages);
 	P_FINISH;
 
-	if ( DemoFilename == TEXT("") )
+	if ( DemoFilename == TEXT("") || !appIsFileNameInFolder(*DemoFilename) )
 	{
 		*MapName = TEXT("No demo name specified for GetDemoHeader() !");
 		*(UBOOL*)Result = 0;
@@ -1277,6 +1267,8 @@ void UGUIController::execSaveOwnageList(FFrame& Stack, RESULT_DECL )
 
 	P_GET_TARRAY(OwnageMaps, FeOwnageMap);
 	P_FINISH
+	if( GSandboxDepth )
+		return;
 
 	class FArchive* FileAr;
 	FString Filename = TEXT("..\\system\\ownagemaps.dat");
@@ -1307,6 +1299,8 @@ void UGUIController::execGetProfileList(FFrame& Stack, RESULT_DECL )
 	appSprintf( Wildcard, TEXT("*.uvx") );  // defined in xDataObject.cpp
 
 	ProfileNames->Empty();
+	if( !appIsFileNameInFolder(*Prefix) )
+		return;
 
 	for( INT DoCD=0; DoCD<1+(GCdPath[0]!=0); DoCD++ )
 	{
@@ -1336,8 +1330,9 @@ void UGUIController::execSetRenderDevice( FFrame& Stack, RESULT_DECL )
 	P_GET_STR(NewRenderClass);
 	P_FINISH;
 
-	// The retail menu still lists renderers this build does not ship.
-	*(UBOOL*)Result = UObject::StaticLoadClass( URenderDevice::StaticClass(), NULL, *NewRenderClass, NULL, LOAD_NoWarn|LOAD_Quiet, NULL )!=NULL;
+	// The retail menu still lists renderers this build does not ship. A server's script would leave the next start
+	// without a renderer.
+	*(UBOOL*)Result = !GSandboxDepth && UObject::StaticLoadClass( URenderDevice::StaticClass(), NULL, *NewRenderClass, NULL, LOAD_NoWarn|LOAD_Quiet, NULL )!=NULL;
 	if( *(UBOOL*)Result )
 		GConfig->SetString( TEXT("Engine.Engine"), TEXT("RenderDevice"), *NewRenderClass );
 

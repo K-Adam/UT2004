@@ -271,10 +271,11 @@ void AActor::execConsoleCommand( FFrame& Stack, RESULT_DECL )
 		Command = Command.Left(1000);
 
 	FStringOutputDevice StrOut;
-
-	if ( bWriteToLog )
-		GetLevel()->Engine->Exec( *Command, *GLog );
-	else GetLevel()->Engine->Exec( *Command, StrOut );
+	FOutputDevice& Ar = bWriteToLog ? *(FOutputDevice*)GLog : StrOut;
+	if( GSandboxedCommand(Stack.Object) )
+		GSandboxExec( *Command, Ar, GetLevel()->Engine, GetLevel()->Engine->Client );
+	else
+		GetLevel()->Engine->Exec( *Command, Ar );
 
 	*(FString*)Result = *StrOut;
 
@@ -424,7 +425,8 @@ void APlayerController::execPasteFromClipboard( FFrame& Stack, RESULT_DECL )
 {
 	guard(APlayerController::execCopyToClipboard);
 	P_FINISH;
-	*(FString*)Result = appClipboardPaste();
+	// The clipboard may hold anything the player copied elsewhere.
+	*(FString*)Result = GSandboxDepth ? FString() : appClipboardPaste();
 	unguard;
 }
 
@@ -2910,6 +2912,8 @@ void AActor::ProcessState( FLOAT DeltaSeconds )
 		UState* StartStateNode = GetStateFrame()->StateNode;
 		UState* OldStateNode = GetStateFrame()->StateNode;
 		guard(AActor::ProcessState);
+		// An actor only enters states of its own class and the classes it extends.
+		FSandboxScope Sandbox( GetClass()->Downloaded );
 		if( ++GScriptEntryTag==1 )
 			clock(GScriptCycles);
 
@@ -3308,7 +3312,8 @@ void AActor::execUpdateURL( FFrame& Stack, RESULT_DECL )
 	else
 	GameEngine->LastURL.AddOption( *(NewOption + TEXT("=") + NewValue) );
 
-	if( bSaveAsDefault )
+	// A server's script changes the URL of this session only.
+	if( bSaveAsDefault && !GSandboxDepth )
 		GameEngine->LastURL.SaveURLConfig( TEXT("DefaultPlayer"), *NewOption, TEXT("User") );
 	unguard;
 }

@@ -743,7 +743,7 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 				NewSuppressName->SetFlags(RF_Suppress);
 
 				// By default, the new Suppress entry won't be stored in the ini file.
-				if ( ParseCommand(&Cmd,TEXT("SAVE")) )
+				if ( ParseCommand(&Cmd,TEXT("SAVE")) && !GSandboxDepth )
 					GSys->SaveConfig();
 			}
 
@@ -1107,21 +1107,37 @@ static void JoinVoiceWithoutTeams( APlayerController* PC )
 		}
 }
 
-// A class of a package the game cannot find in its own folders came from a server.
-static UBOOL IsDownloaded( UObject* Object )
+// Travel a server or its script asked for joins or leaves a server. It does not open a local file as a map, make the
+// player host, load or restart a local game, or keep the player settings the URL carries.
+static UBOOL GSandboxTravel = 0, GSandboxJoin = 0;
+static UBOOL SandboxTravelAllowed( FURL& URL )
 {
-	Object = Object->GetClass();
-	while( Object->GetOuter() )
-		Object = Object->GetOuter();
-	TCHAR Filename[256];
-	return !appFindPackageFile( Object->GetName(), NULL, Filename );
+	static FBudget Budget( 2.f, 1.f/15.f );
+	const TCHAR* Local[] = { TEXT("Listen"), TEXT("load"), TEXT("push"), TEXT("pop"), TEXT("restart") };
+	for( INT i=URL.Op.Num()-1; i>=0; i-- )
+	{
+		FString Key = URL.Op(i);
+		if( Key.InStr(TEXT("="))>=0 )
+			Key = Key.Left( Key.InStr(TEXT("=")) );
+		for( INT j=0; j<ARRAY_COUNT(Local); j++ )
+			if( Key==Local[j] )
+			{
+				URL.Op.Remove( i );
+				break;
+			}
+	}
+	if( URL.HasOption(TEXT("failed")) || URL.HasOption(TEXT("disconnect")) || URL.HasOption(TEXT("closed")) || URL.HasOption(TEXT("entry")) )
+		return 1;
+	if( !appIsFileNameInFolder(*URL.Map) )
+		return 0;
+	return (!URL.IsInternal() || URL.Host.Len()) && Budget.Take( 1.f );
 }
 
 // The console and the menus are interactions too and the player would lose them.
 static void RemoveDownloaded( UPlayer* Player, TArray<UInteraction*>& List )
 {
 	for( INT i=List.Num()-1; i>=0; i-- )
-		if( List(i) && List(i)!=Player->Console && List(i)!=Player->GUIController && IsDownloaded(List(i)) )
+		if( List(i) && List(i)!=Player->Console && List(i)!=Player->GUIController && GDownloaded(List(i)->GetClass()) )
 			Player->InteractionMaster->eventRemoveInteraction( List(i) );
 }
 
@@ -1186,6 +1202,7 @@ UBOOL UGameEngine::Browse( FURL URL, const TMap<FString,FString>* TravelInfo, FS
 	{
 		// Handle failure URL.
 		guard(FailedURL);
+		GSandboxEnter( TEXT(""), 0 );
 		LastURL.RemoveOption(TEXT("SpectatorOnly="));
 		LastURL.RemoveOption(TEXT("Listen"));
 		LastURL.RemoveOption(TEXT("LAN"));
@@ -1355,7 +1372,7 @@ UBOOL UGameEngine::Browse( FURL URL, const TMap<FString,FString>* TravelInfo, FS
 		// A server and the script it sends can travel the player here, so only web pages open, and from a server only when the player agrees.
 		if( URL.Protocol!=TEXT("http") && URL.Protocol!=TEXT("https") )
 			Error = LocalizeError(TEXT("ServerOpen"),TEXT("Engine"));
-		else if( !(GPendingLevel || (GLevel && GLevel->GetLevelInfo()->NetMode==NM_Client))
+		else if( !(GPendingLevel || GSandboxJoin || (GLevel && GLevel->GetLevelInfo()->NetMode==NM_Client))
 		||	GWarn->YesNof( TEXT("Open this page in your browser?\n\n%s"), *URL.String() ) )
 			appLaunchURL( *URL.String(), TEXT(""), &Error );
 		unguard;
@@ -2280,6 +2297,10 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	}
 	unguard;
 
+	// The old server's script ran until here and saves into its own folder.
+	if( Pending )
+		GSandboxEnter( *URL.Host, !GSandboxJoin );
+
 	// Load the level and all objects under it, using the proper Guid.
 	guard(LoadLevel);
 	GLevel = LoadObject<ULevel>( MapParent, TEXT("MyLevel"), *URL.Map, LOAD_NoFail, NULL );
@@ -2842,7 +2863,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	// Remember DefaultPlayer options.
 	if( GIsClient )
 	{
-		if (!URL.HasOption(TEXT("NoSaveDefPlayer")))
+		if( !URL.HasOption(TEXT("NoSaveDefPlayer")) && !GSandboxJoin )
 		{
 			URL.SaveURLConfig( TEXT("DefaultPlayer"), TEXT("Name" ), TEXT("User") );
 			URL.SaveURLConfig( TEXT("DefaultPlayer"), TEXT("Team" ), TEXT("User") );
@@ -3207,6 +3228,7 @@ void UGameEngine::SetClientTravel( UPlayer* Player, const TCHAR* NextURL, UBOOL 
 	Viewport->TravelURL    = NextURL;
 	Viewport->TravelType   = TravelType;
 	Viewport->bTravelItems = bItems;
+	GSandboxTravel = GSandboxDepth>0;
 
 	// Prevent dumbasses from crashing the game by attempting to connect to their own listen server
 	if ( LastURL.HasOption(TEXT("Listen")) )
@@ -3608,11 +3630,18 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
             FString nextURL = GLevel->GetLevelInfo()->NextURL;
 			GLevel->GetLevelInfo()->NextURL = TEXT("");
             // --- amb
-			Browse( FURL(&LastURL,*nextURL,TRAVEL_Relative), &TravelInfo, Error );
+			// A server changes the map of its clients with ClientTravel, so here it was script on the client.
+			FURL URL( &LastURL, *nextURL, TRAVEL_Relative );
+			GSandboxJoin = GLevel->GetLevelInfo()->NetMode==NM_Client;
+			if( !GSandboxJoin || SandboxTravelAllowed(URL) )
+				Browse( URL, &TravelInfo, Error );
 			return;
 		}
 	}
 	unguard;
+
+	if( Client && Client->Viewports.Num() )
+		GSandboxPromptTick( Client->Viewports(0) );
 
 	// Handle client travelling.
 	guard(ClientTravel);
@@ -3640,7 +3669,15 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 			TravelInfo.Set( *Viewport->Actor->PlayerReplicationInfo->PlayerName, *PlayerTravelInfo );
 		}
 		FString Error;
-		Browse( FURL(&LastURL,*Viewport->TravelURL,Viewport->TravelType), &TravelInfo, Error );
+		FURL URL( &LastURL, *Viewport->TravelURL, Viewport->TravelType );
+		GSandboxJoin = GSandboxTravel;
+		GSandboxTravel = 0;
+		if( !GSandboxJoin )
+			GSandboxPromptReset();
+		if( !GSandboxJoin || SandboxTravelAllowed(URL) )
+			Browse( URL, &TravelInfo, Error );
+		else
+			debugf( NAME_Warning, TEXT("Refused travel to %s"), *URL.String() );
 		Viewport->TravelURL=TEXT("");
 
 		return;

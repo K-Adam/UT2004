@@ -15,6 +15,13 @@
 
 IMPLEMENT_CLASS(AFileLog);
 
+// Bytes a server's script may write to user logs in a session, a new file counting as a small write.
+static UBOOL SandboxMayWrite( INT Bytes )
+{
+	static FBudget Budget( 4.f*1024*1024, 0.f );
+	return !GSandboxDepth || Budget.Take( Bytes );
+}
+
 void AFileLog::execOpenLog( FFrame& Stack, RESULT_DECL )
 {
 	guard(AFileLog::execOpenLog);
@@ -26,6 +33,8 @@ void AFileLog::execOpenLog( FFrame& Stack, RESULT_DECL )
 
 	// close current file before opening
 	if( LogAr )	FinishLog();
+	if( !SandboxMayWrite(1024) )
+		return;
 
 	// Strip all pathing characters from the name
 
@@ -87,7 +96,9 @@ void AFileLog::execLogf( FFrame& Stack, RESULT_DECL )
 		return;
 
 	FString LogString = Data + TEXT("\r\n");
-	
+	if( !SandboxMayWrite(LogString.Len()) )
+		return;
+
 	TArray<ANSICHAR> AnsiStr( LogString.Len() );
 	for( INT i=0; i<LogString.Len(); i++ )
 		AnsiStr(i) = ToAnsi((*LogString)[i] );

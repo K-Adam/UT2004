@@ -37,7 +37,8 @@ static UPackage* CheckPackageLoaded(const FString& packageName, UBOOL bCreateIfN
         pkg = (UPackage*) UObject::LoadPackage(pkg, *packageName, LOAD_NoWarn | LOAD_Quiet);
     }
 
-    if (!pkg && bCreateIfNotFound)
+    // The package of a server's script would be saved as a file the game loads packages from.
+    if (!pkg && bCreateIfNotFound && !GSandboxDepth)
     {
 		// Create package.
 		pkg = UObject::CreatePackage(NULL, *packageName);
@@ -133,7 +134,8 @@ void AGameInfo::execDeleteDataObject( FFrame& Stack, RESULT_DECL )
     checkSlow( objName.Len() );
     checkSlow( packageName.Len() );
 
-	UPackage* pkg = CheckPackageLoaded(packageName, 0, SaveGameManifest);
+	// Any loaded object of the class can be named, a class among them.
+	UPackage* pkg = GSandboxDepth ? NULL : CheckPackageLoaded(packageName, 0, SaveGameManifest);
 
     if (!pkg)
     {
@@ -242,7 +244,7 @@ void AGameInfo::execSavePackage( FFrame& Stack, RESULT_DECL )
 
     checkSlow( packageName.Len() );
 
-    UPackage* pkg = CheckPackageLoaded(packageName, 0, SaveGameManifest);
+    UPackage* pkg = GSandboxDepth ? NULL : CheckPackageLoaded(packageName, 0, SaveGameManifest);
 
 	if (!pkg) {
         return;
@@ -287,7 +289,7 @@ void AGameInfo::execDeletePackage( FFrame& Stack, RESULT_DECL )
     checkSlow( packageName.Len() );
 
     *(DWORD*) Result = 0;
-	if( !appIsBareFileName(*packageName) )
+	if( !appIsBareFileName(*packageName) || GSandboxDepth )
 		return;
 
 	UBOOL success = true;

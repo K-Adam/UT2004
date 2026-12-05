@@ -4,7 +4,7 @@ The game talks to master servers, game servers and other players, and a dedicate
 
 ## What a server can do to a player
 
-Joining a server runs that server's UnrealScript on the player's machine, as the retail game does. On Windows, Linux and Android that script runs with the game's own rights. It can change the game's settings and write logs, saves, screenshots and demos in the game's folders. It is not meant to reach other files, load native code or start programs, and anything that lets it is a bug to report. A web page it wants to open is shown to the player first, who can say no. The web build is confined by the browser's sandbox.
+Joining a server runs that server's UnrealScript on the player's machine, as the retail game does. Script that came from a server runs in a sandbox per server host: its settings are kept apart from the player's own, risky console commands ask the player first, and it cannot reach files. Anything that lets it get out is a bug to report. The web build is also confined by the browser's sandbox.
 
 A package whose classes, structures and functions do not fit together the way the compiler makes them, or whose script would put a value where the compiler puts one of another type, is repaired as it loads and refused: none of its script runs and the game leaves the level with a message. The log names the reason in a line that starts with `Refused`. The rules were run over 1,427 retail, downloaded and mod packages without a refusal, and the script checks over 747 retail, downloaded and mod packages that hold script, so one on a server that works in the retail game is a bug to report.
 

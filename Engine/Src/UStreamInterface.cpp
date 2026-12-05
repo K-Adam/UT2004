@@ -142,11 +142,17 @@ void UStreamInteraction::execIsPaused( FFrame& Stack, RESULT_DECL )
 // =======================================================================================================================================================
 // =======================================================================================================================================================
 
+// The music player reads and lists any file and folder, which a server's script must not.
 void UStreamInterface::execGetBaseDirectory( FFrame& Stack, RESULT_DECL )
 {
 	guard(UStreamInterface::execGetBaseDirectory);
 
 	P_FINISH;
+	if( GSandboxDepth )
+	{
+		*(FString*)Result = TEXT("");
+		return;
+	}
 
 	FString OldBaseDir = GFileManager->GetDefaultDirectory();
 	if ( GFileManager->SetDefaultDirectory(TEXT("..\\Music")) )
@@ -164,6 +170,11 @@ void UStreamInterface::execCreateDirectory( FFrame& Stack, RESULT_DECL )
 
 	P_GET_STR(DirectoryName);
 	P_FINISH;
+	if( GSandboxDepth )
+	{
+		*(FString*)Result = TEXT("");
+		return;
+	}
 
 	FString& StringResult = *(FString*)Result = TEXT("");
 	if ( !GFileManager || DirectoryName == TEXT("") )
@@ -181,6 +192,11 @@ void UStreamInterface::execRemoveDirectory( FFrame& Stack, RESULT_DECL )
 
 	P_GET_STR(DirectoryName);
 	P_FINISH;
+	if( GSandboxDepth )
+	{
+		*(UBOOL*)Result = 0;
+		return;
+	}
 
 	*(UBOOL*)Result = GFileManager && GFileManager->DeleteDirectory(*DirectoryName);
 	unguardexec;
@@ -192,6 +208,11 @@ void UStreamInterface::execValidDirectory( FFrame& Stack, RESULT_DECL )
 
 	P_GET_STR_OPTX(DirectoryName,CurrentDirectory);
 	P_FINISH;
+	if( GSandboxDepth )
+	{
+		*(UBOOL*)Result = 0;
+		return;
+	}
 
 	if ( !GFileManager )
 	{
@@ -212,6 +233,11 @@ void UStreamInterface::execGetDriveLetters( FFrame& Stack, RESULT_DECL )
 
 	P_GET_TARRAY_REF(Letters,FString);
 	P_FINISH;
+	if( GSandboxDepth )
+	{
+		*(UBOOL*)Result = 0;
+		return;
+	}
 
 	FString Drives;
 
@@ -230,6 +256,11 @@ void UStreamInterface::execGetDirectoryContents( FFrame& Stack, RESULT_DECL )
 	P_GET_STR_OPTX(DirectoryName,TEXT("."));
 	P_GET_BYTE_OPTX(FileType,1);
 	P_FINISH;
+	if( GSandboxDepth )
+	{
+		*(UBOOL*)Result = 0;
+		return;
+	}
 
 	UBOOL& BoolResult = *(UBOOL*)Result;
 	TArray<FString>& ArrayResult = *Files;
@@ -286,6 +317,11 @@ void UStreamInterface::execValidFile( FFrame& Stack, RESULT_DECL )
 
 	P_GET_STR(FileName);
 	P_FINISH;
+	if( GSandboxDepth )
+	{
+		*(UBOOL*)Result = 0;
+		return;
+	}
 
 	*(UBOOL*)Result = GFileManager && GFileManager->FileSize(*FileName) > 0;
 
@@ -299,6 +335,11 @@ void UStreamInterface::execCreateStream( FFrame& Stack, RESULT_DECL )
 	P_GET_STR(FileName);
 	P_GET_UBOOL_OPTX(bStrict,0);
 	P_FINISH;
+	if( GSandboxDepth )
+	{
+		*(UObject**)Result = NULL;
+		return;
+	}
 
 	*(UObject**)Result = CreateStream(FileName,bStrict);
 
@@ -358,6 +399,11 @@ void UStreamInterface::execLoadPlaylist( FFrame& Stack, RESULT_DECL )
 	P_GET_TARRAY_REF(Lines,FString);
 	P_GET_UBOOL_OPTX(bStrict,0);
 	P_FINISH;
+	if( GSandboxDepth )
+	{
+		*(UBOOL*)Result = 0;
+		return;
+	}
 
 	TArray<FString>& Playlist = *Lines;
 

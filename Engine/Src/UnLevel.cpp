@@ -714,6 +714,8 @@ UBOOL ULevel::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 			INT i = Temp.Caps().InStr(TEXT(".demo4"));
 			if( i != -1)
 				Temp = Temp.Left(i) + Temp.Mid(i+6);
+			if( !appIsFileNameInFolder(*Temp) )
+				return 1;
 
 			Temp = FString::Printf(TEXT("..\\Demos\\%s"),*Temp);
 

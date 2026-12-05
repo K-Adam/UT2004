@@ -340,17 +340,24 @@ UBOOL UViewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 			if ( Actor->Level->NetMode != NM_Standalone )
 				Actor->NextSpeedChange = Actor->Level->TimeSeconds + 15;
 
+			// A server's script sets the speed of its own connection only.
 			if ( !Driver || !Driver->ServerConnection )
 			{
-				GetDefault<UPlayer>()->ConfiguredInternetSpeed = Rate;
-				GetDefault<UPlayer>()->SaveConfig();
+				if( !GSandboxDepth )
+				{
+					GetDefault<UPlayer>()->ConfiguredInternetSpeed = Rate;
+					GetDefault<UPlayer>()->SaveConfig();
+				}
 				return 1;
 			}
 
-			if ( Driver->ServerConnection->URL.HasOption(TEXT("LAN")) )
-				GetDefault<UPlayer>()->ConfiguredLanSpeed = Rate;
-			else GetDefault<UPlayer>()->ConfiguredInternetSpeed = Rate;
-			GetDefault<UPlayer>()->SaveConfig();
+			if( !GSandboxDepth )
+			{
+				if ( Driver->ServerConnection->URL.HasOption(TEXT("LAN")) )
+					GetDefault<UPlayer>()->ConfiguredLanSpeed = Rate;
+				else GetDefault<UPlayer>()->ConfiguredInternetSpeed = Rate;
+				GetDefault<UPlayer>()->SaveConfig();
+			}
 
 			CurrentNetSpeed = Driver->ServerConnection->CurrentNetSpeed = Clamp( Rate, 1800, Driver->MaxClientRate );
 			Driver->ServerConnection->Logf(TEXT("NETSPEED %i"), Rate);

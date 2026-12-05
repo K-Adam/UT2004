@@ -1057,7 +1057,11 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 				// The bClientDemoNetFunc flag gets cleared in ProcessDemoRecFunction
 				Actor->bClientDemoNetFunc = 1;
 				if( Connection->Driver->ServerConnection )
+				{
+					// The server chose the call and its arguments.
+					FSandboxScope Sandbox( 1 );
 					Actor->ProcessEvent( Function, Parms );
+				}
 				else
 					ProcessClientCall( Connection, Actor, Function, Parms );
 			}

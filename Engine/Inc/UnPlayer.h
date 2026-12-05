@@ -46,6 +46,13 @@ class ENGINE_API UPlayer : public UObject, public FOutputDevice, public FExec
 	// FExec interface.
 	UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar );
 
+	// The exec functions of the player's script objects, in the order Exec tries them, without the engine's commands.
+	UBOOL ScriptExec( const TCHAR* Cmd, FOutputDevice& Ar );
+private:
+	UBOOL ActorExec( const TCHAR* Cmd, FOutputDevice& Ar );
+	UBOOL InteractionExec( const TCHAR* Cmd, FOutputDevice& Ar );
+public:
+
 	// UPlayer interface.
 	virtual void ReadInput( FLOAT DeltaSeconds )=0;
 };

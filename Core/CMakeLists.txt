@@ -1,6 +1,6 @@
 set(CORE_SRC Core.cpp FFileManagerStd.cpp UExporter.cpp UFactory.cpp UnAnsi.cpp UnArc.cpp UnBits.cpp UnCache.cpp
     UnClass.cpp UnCoreNative.cpp UnCoreNet.cpp UnCorSc.cpp UnLinker.cpp UnMath.cpp UnVerify.cpp
-    UnMem.cpp UnMisc.cpp UnName.cpp UnObj.cpp UnProp.cpp)
+    UnMem.cpp UnMisc.cpp UnName.cpp UnObj.cpp UnProp.cpp UnSandbox.cpp)
 if(WIN32)
   ut_module(Core SHARED
     SOURCES ${CORE_SRC} UnVcWin32.cpp

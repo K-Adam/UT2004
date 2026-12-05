@@ -14,7 +14,7 @@ set(ENGINE_SRC
   UnPawn.cpp UnPenLev.cpp UnPhysic.cpp UnPlayer.cpp UnPlayInfo.cpp UnPrim.cpp UnProjector.cpp
   UnReach.cpp UnRebuildTools.cpp UnRemoteCallGuard.cpp UnRender.cpp UnRenderBatch.cpp UnRenderBSP.cpp
   UnRenderEditorActor.cpp UnRenderLight.cpp UnRenderPool.cpp UnRenderResource.cpp
-  UnRenderStaticMesh.cpp UnRenderUtil.cpp UnRenderVisibility.cpp UnRoute.cpp UnSceneManager.cpp
+  UnRenderStaticMesh.cpp UnRenderUtil.cpp UnRenderVisibility.cpp UnRoute.cpp UnSandboxExec.cpp UnSceneManager.cpp
   UnScript.cpp UnScriptedTexture.cpp UnSecurity.cpp UnShadowProjector.cpp UnSkeletalMesh.cpp
   UnSkeletalMeshCollision.cpp UnSkeletalTools.cpp UnSparkEmitter.cpp UnSpriteEmitter.cpp
   UnStatGraph.cpp UnStaticMesh.cpp UnStaticMeshBuild.cpp UnStaticMeshCollision.cpp UnStats.cpp

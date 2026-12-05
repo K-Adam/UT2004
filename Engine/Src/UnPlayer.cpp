@@ -45,6 +45,24 @@ UBOOL UPlayer::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	{
 		return 1;
 	}
+	if( ActorExec(Cmd,Ar) || Actor->GetLevel()->Engine->Exec(Cmd,Ar) )
+		return 1;
+	return InteractionExec( Cmd, Ar );
+	unguard;
+}
+
+UBOOL UPlayer::ScriptExec( const TCHAR* Cmd, FOutputDevice& Ar )
+{
+	guard(UPlayer::ScriptExec);
+	if( Console && Console->ScriptConsoleExec(Cmd,Ar,Actor ? Actor->Pawn : NULL) )
+		return 1;
+	return Actor && (ActorExec(Cmd,Ar) || InteractionExec(Cmd,Ar));
+	unguard;
+}
+
+UBOOL UPlayer::ActorExec( const TCHAR* Cmd, FOutputDevice& Ar )
+{
+	guard(UPlayer::ActorExec);
 	if( Actor->Level && Actor->Level->Game && Actor->Level->Game->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
 	{
 		return 1;
@@ -78,15 +96,16 @@ UBOOL UPlayer::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		if( Actor->Pawn->SelectedItem && Actor->Pawn->SelectedItem->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
 				return 1;
 	}
-	if( Actor->GetLevel()->Engine->Exec(Cmd,Ar) )
-	{
-		return 1;
-	}
+	return 0;
+	unguard;
+}
 
+UBOOL UPlayer::InteractionExec( const TCHAR* Cmd, FOutputDevice& Ar )
+{
+	guard(UPlayer::InteractionExec);
 	for ( INT i = 0; i < LocalInteractions.Num(); i++ )
 		if ( LocalInteractions(i) && LocalInteractions(i)->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
 			return 1;
-	
 	return 0;
 	unguard;
 }
