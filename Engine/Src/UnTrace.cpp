@@ -306,7 +306,7 @@ UBOOL UModel::PointCheck
 {
 	guard(UModel::PointCheck);
 
-	INT	StartCycles = appCycles();
+	clock(GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles));
 
 	// Perform the check.
 	Hit.Normal    = FVector(0,0,0);
@@ -345,7 +345,7 @@ UBOOL UModel::PointCheck
 		}
 	}
 
-	GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles) += (appCycles() - StartCycles);
+	unclock(GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles));
 
 	return Outside;
 	unguard;
@@ -648,7 +648,7 @@ UBOOL UModel::LineCheck
 {
 	guard(UModel::LineCheck);
 
-	INT	StartCycles = appCycles();
+	clock(GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles));
 
 	// Perform the trace.
 	if( Nodes.Num() )
@@ -698,7 +698,7 @@ UBOOL UModel::LineCheck
 				}
 			}
 
-			GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles) += (appCycles() - StartCycles);
+			unclock(GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles));
 			return Outside;	
 		}
 		else
@@ -714,19 +714,19 @@ UBOOL UModel::LineCheck
 				Hit.Time      = Clamp( Hit.Time - Clamp(0.1f,0.1f/Trace.Dist, 4.f/Trace.Dist),0.f, 1.f );
 				Hit.Location  = Start + (End-Start) * Hit.Time;
 
-				GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles) += (appCycles() - StartCycles);
+				unclock(GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles));
 				return Hit.Time==1.f;
 			}
 			else 
 			{
-				GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles) += (appCycles() - StartCycles);
+				unclock(GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles));
 				return 1;
 			}
 		}
 	}
 	else 
 	{
-		GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles) += (appCycles() - StartCycles);
+		unclock(GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles));
 		return RootOutside;
 	}
 	unguard;

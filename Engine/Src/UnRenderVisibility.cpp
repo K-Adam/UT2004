@@ -1446,8 +1446,8 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	ULevel*	Level = SceneNode->Level;
 	UModel*	Model = SceneNode->Model;
 
-	INT	SetupStartTime = appCycles(),
-		InitialByteCount = (INT) GSceneMem.GetByteCount();
+	clock(GStats.DWORDStats(GEngineStats.STATS_Visibility_SetupCycles));
+	INT	InitialByteCount = (INT) GSceneMem.GetByteCount();
 
 	// Setup the render state.
 
@@ -1689,11 +1689,11 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	if( !GIsEditor && !SceneNode->Parent && ViewZoneInfo->bClearToFogColor && ViewZoneInfo->bDistanceFog )
 		RI->Clear( 1, ViewZoneInfo->DistanceFogColor, 0, 0, 0 );
 
-	GStats.DWORDStats( GEngineStats.STATS_Visibility_SetupCycles ) += (appCycles() - SetupStartTime);
+	unclock(GStats.DWORDStats(GEngineStats.STATS_Visibility_SetupCycles));
 
 	// Traverse the BSP tree.
 
-	INT	TraverseStartTime	= appCycles();
+	clock(GStats.DWORDStats(GEngineStats.STATS_Visibility_TraverseCycles));
 
 	// Push the root BSP node.
 
@@ -1925,7 +1925,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 		}
 	}
 
-	GStats.DWORDStats( GEngineStats.STATS_Visibility_TraverseCycles ) += (appCycles() - TraverseStartTime);
+	unclock(GStats.DWORDStats(GEngineStats.STATS_Visibility_TraverseCycles));
 
 
 	// Child scene nodes go first, the level then draws over them with fresh depth.
@@ -1940,7 +1940,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	// Render terrain.
 	if(SceneNode->Viewport->Actor->ShowFlags & SHOW_Terrain)
 	{
-		INT	TerrainStartTime = appCycles();
+		clock(GStats.DWORDStats(GEngineStats.STATS_Terrain_RenderCycles));
 
 		for(INT ZoneIndex = 0;ZoneIndex < Model->NumZones;ZoneIndex++)
 		{
@@ -1973,7 +1973,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 			}
 		}
 
-		GStats.DWORDStats( GEngineStats.STATS_Terrain_RenderCycles ) += (appCycles() - TerrainStartTime);
+		unclock(GStats.DWORDStats(GEngineStats.STATS_Terrain_RenderCycles));
 	}
 
 	// Render solid BSP sufaces.
@@ -2047,7 +2047,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	// Render terrain decorations.
 	if( SceneNode->Viewport->Actor->ShowFlags & SHOW_Terrain )
 	{
-		INT	TerrainDecoStartTime = appCycles();
+		clock(GStats.DWORDStats(GEngineStats.STATS_DecoLayer_RenderCycles));
 
 		RI->PushState();
 
@@ -2073,7 +2073,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 		}
 
 		RI->PopState();
-		GStats.DWORDStats( GEngineStats.STATS_DecoLayer_RenderCycles ) += (appCycles() - TerrainDecoStartTime);
+		unclock(GStats.DWORDStats(GEngineStats.STATS_DecoLayer_RenderCycles));
 	}
 
     // sjs ---

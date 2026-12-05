@@ -351,7 +351,7 @@ UBOOL AxWeatherEffect::Tick( FLOAT deltaTime, ELevelTick TickType )
 	if ( bHidden || (Level->NetMode == NM_DedicatedServer) )
 		return Super::Tick( deltaTime, TickType );
 
-	INT SetupStartTime = appCycles();
+	clock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
 
 	Box.IsValid	= 1;
 	Box.Min		= Location;
@@ -426,7 +426,7 @@ UBOOL AxWeatherEffect::Tick( FLOAT deltaTime, ELevelTick TickType )
 		p++;
 	}
 
-	GStats.DWORDStats( GEngineStats.STATS_Particle_SpriteSetupCycles ) += appCycles() - SetupStartTime;
+	unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
 
 	unguard;
 
@@ -439,7 +439,8 @@ void AxWeatherEffect::Render( FLevelSceneNode* SceneNode, FRenderInterface* RI )
 	if ( SceneNode->Viewport->IsOrtho() )
 		return;
 
-	INT	RenderStartTime = appCycles();
+	DWORD RenderCycles = 0;
+	clock(RenderCycles);
 
 	UpdateViewer( SceneNode );
 	LastRenderTime = GetLevel()->TimeSeconds;
@@ -494,7 +495,8 @@ void AxWeatherEffect::Render( FLevelSceneNode* SceneNode, FRenderInterface* RI )
 	}
 
 	GStats.DWORDStats( GEngineStats.STATS_Particle_Particles	) += NumVisible;
-	GStats.DWORDStats( GEngineStats.STATS_Particle_RenderCycles ) += (appCycles() - RenderStartTime);
+	unclock(RenderCycles);
+	GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles) += RenderCycles;
 }
 
 IMPLEMENT_CLASS(AxWeatherEffect);

@@ -90,7 +90,9 @@ add_library(ut_common INTERFACE)
 target_compile_features(ut_common INTERFACE cxx_std_17)
 target_compile_definitions(ut_common INTERFACE
   UNICODE _UNICODE __STATIC_LINK=$<BOOL:${UT_STATIC_LINK}>
-  DO_GUARD=1 DO_CHECK=1 DO_STAT=1 DO_CLOCK=1
+  DO_GUARD=1 DO_CHECK=1 DO_STAT=1
+  # A clock read is a JS call on the web.
+  DO_CLOCK=$<IF:$<BOOL:${EMSCRIPTEN}>,0,1>
   DO_GUARD_SLOW=0 DO_STAT_SLOW=0 DO_CLOCK_SLOW=0
   $<IF:$<CONFIG:Debug>,UT_DEBUG=1$<SEMICOLON>DO_CHECK_SLOW=1,DO_CHECK_SLOW=0>)
 target_link_libraries(ut_common INTERFACE karma_api)

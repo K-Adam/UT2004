@@ -159,7 +159,7 @@ void DrawSortedSection(FLevelSceneNode* SceneNode,FDynamicActor* Owner,UStaticMe
 
 		// Sort the triangles back to front.
 
-		INT	SortStartTime = appCycles();
+		clock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedSortCycles));
         
 		FSortedIndexBuffer	IndexBuffer(StaticMesh,SectionIndex,Owner->WorldToLocal.TransformFVector(SceneNode->ViewOrigin),Section->MinVertexIndex);
 
@@ -167,7 +167,7 @@ void DrawSortedSection(FLevelSceneNode* SceneNode,FDynamicActor* Owner,UStaticMe
 
 		GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedSortedSections)++;
 		GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedSortedTriangles) += Section->NumTriangles;
-		GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedSortCycles) += (appCycles() - SortStartTime);
+		unclock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedSortCycles));
 		GStats.DWORDStats(GEngineStats.STATS_StaticMesh_Triangles) += Section->NumTriangles;
 
 		// Render the section.
@@ -551,7 +551,7 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 							AActor* ProjectorBase = Owner->Actor->GetProjectorBase();
 							if(ProjectorBase->Projectors.Num() && !SceneNode->Viewport->IsWire() && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Projectors))
 							{
-								INT	ProjectorStartCycles = appCycles();
+								clock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 
 								RI->PushState();
 
@@ -586,14 +586,14 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 
 								RI->PopState();
 
-								GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles) += appCycles() - ProjectorStartCycles;
+								unclock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 							}
 
 							// Render the dynamic projectors hitting the static mesh.
 
 							if(!SceneNode->Viewport->IsWire() && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Projectors))
 							{
-								INT	ProjectorStartCycles = appCycles();
+								clock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 
 								RI->PushState();
 
@@ -628,7 +628,7 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 
 								RI->PopState();
 
-								GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles) += appCycles() - ProjectorStartCycles;
+								unclock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 							}
 						}
 					}
@@ -701,7 +701,7 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 			AActor* ProjectorBase = Owner->Actor->GetProjectorBase();
 			if(ProjectorBase->Projectors.Num() && !SceneNode->Viewport->IsWire() && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Projectors))
 			{
-				INT	ProjectorStartCycles = appCycles();
+				clock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 
 				RI->SetIndexBuffer(&StaticMesh->IndexBuffer,0);
 
@@ -735,13 +735,13 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 					}
 				}
 
-				GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles) += appCycles() - ProjectorStartCycles;
+				unclock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 			}
 
 			// Render the dynamic projectors hitting the static mesh.
 			if(!SceneNode->Viewport->IsWire() && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Projectors))
 			{
-				INT	ProjectorStartCycles = appCycles();
+				clock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 
 				RI->SetIndexBuffer(&StaticMesh->IndexBuffer,0);
 
@@ -775,7 +775,7 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 					}
 				}
 
-				GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles) += appCycles() - ProjectorStartCycles;
+				unclock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 			}
 		}
 	}

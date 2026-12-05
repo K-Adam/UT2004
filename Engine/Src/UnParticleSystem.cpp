@@ -395,8 +395,8 @@ void AEmitter::Render(FDynamicActor* DynActor,FLevelSceneNode* SceneNode,TList<F
 	if( bDeleteMe )
 		return;
 
-	INT	RenderStartTime = appCycles(),
-		RenderedParticles = 0;
+	clock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
+	INT	RenderedParticles = 0;
 
 	// Check for projectors if needed.
 	if( UseParticleProjectors )
@@ -423,7 +423,7 @@ void AEmitter::Render(FDynamicActor* DynActor,FLevelSceneNode* SceneNode,TList<F
 	}
 
 	GStats.DWORDStats( GEngineStats.STATS_Particle_Particles ) += RenderedParticles;
-	GStats.DWORDStats( GEngineStats.STATS_Particle_RenderCycles ) += (appCycles() - RenderStartTime);
+	unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
 
 	unguard;
 }

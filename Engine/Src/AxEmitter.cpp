@@ -972,13 +972,13 @@ UBOOL AxEmitter::Tick( FLOAT deltaTime, ELevelTick TickType )
         else
             mDir = Rotation.Vector();
 
-        INT SetupStartTime = appCycles();
+        clock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
 		if ( mpIterator )
 		{
 			((ParticleIterator*)mpIterator)->Update(this);
             UpdateXEmitterCollision(this);
 		}
-        GStats.DWORDStats( GEngineStats.STATS_Particle_SpriteSetupCycles ) += appCycles() - SetupStartTime;
+        unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
 		mNumUpdates++;
 	}
 
@@ -1032,7 +1032,7 @@ void AxEmitter::Render( FLevelSceneNode* Frame, FRenderInterface* RI )
 #if UNSEEN_SUSPEND
     if( mRegen == 0 && mpIterator && mTime > 0.0f )
     {
-        INT SetupStartTime = appCycles();
+        clock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
         mT = mTime;
         if ( mPosRelative )
             mDir = FVector(1,0,0);        
@@ -1043,7 +1043,7 @@ void AxEmitter::Render( FLevelSceneNode* Frame, FRenderInterface* RI )
 		    ((ParticleIterator*)mpIterator)->Update(this); // !! may cause pEmitter to become bDeleteMe
             UpdateXEmitterCollision(this);
 	    }
-        GStats.DWORDStats( GEngineStats.STATS_Particle_SpriteSetupCycles ) += appCycles() - SetupStartTime;
+        unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
 	    mNumUpdates++;
         mTime = 0.0f;
     }
@@ -1061,7 +1061,7 @@ void AxEmitter::Render( FLevelSceneNode* Frame, FRenderInterface* RI )
         return;
     }
 
-	INT	RenderStartTime = appCycles();
+	clock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
 
 	DECLARE_STATIC_UOBJECT( UFinalBlend, FinalBlend, {} );
 
@@ -1117,7 +1117,7 @@ void AxEmitter::Render( FLevelSceneNode* Frame, FRenderInterface* RI )
     RI->SetTransform(TT_WorldToCamera, Frame->WorldToCamera);
 
     GStats.DWORDStats( GEngineStats.STATS_Particle_Particles ) += mNumActivePcl;
-    GStats.DWORDStats( GEngineStats.STATS_Particle_RenderCycles ) += (appCycles() - RenderStartTime);
+    unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
 
     
     unguard;

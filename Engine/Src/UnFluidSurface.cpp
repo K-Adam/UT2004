@@ -450,7 +450,7 @@ void AFluidSurfaceInfo::Render(FDynamicActor* Actor,
 			return;
 	}
 
-	INT	StartTime = appCycles();
+	clock(GStats.DWORDStats(GEngineStats.STATS_Fluid_RenderCycles));
 
 	if( FluidXSize > 0 && FluidYSize > 0 && Verts0.Num() > 0)
 	{
@@ -528,7 +528,7 @@ void AFluidSurfaceInfo::Render(FDynamicActor* Actor,
 		nevel.DrawBox(FluidBoundingBox.TransformBy(LocalToWorld()), FColor(255,255,255));
 	}
 
-	GStats.DWORDStats( GEngineStats.STATS_Fluid_RenderCycles ) += (appCycles() - StartTime);
+	unclock(GStats.DWORDStats(GEngineStats.STATS_Fluid_RenderCycles));
 
 	unguard;
 }
@@ -766,7 +766,7 @@ void AFluidSurfaceInfo::UpdateSimulation( FLOAT DeltaTime )
 	}
 
 	// Update water surface simulation
-	INT	StartUpdateTime = appCycles();
+	clock(GStats.DWORDStats(GEngineStats.STATS_Fluid_SimulateCycles));
 
 	INT x, y;
 	FLOAT curve;
@@ -832,7 +832,7 @@ void AFluidSurfaceInfo::UpdateSimulation( FLOAT DeltaTime )
 			}
 		}
 
-		GStats.DWORDStats( GEngineStats.STATS_Fluid_SimulateCycles ) += (appCycles() - StartUpdateTime);
+		unclock(GStats.DWORDStats(GEngineStats.STATS_Fluid_SimulateCycles));
 	}
 	// RECT GRID
 	else
@@ -863,7 +863,7 @@ void AFluidSurfaceInfo::UpdateSimulation( FLOAT DeltaTime )
 		
 		
 		
-		GStats.DWORDStats( GEngineStats.STATS_Fluid_SimulateCycles ) += (appCycles() - StartUpdateTime);
+		unclock(GStats.DWORDStats(GEngineStats.STATS_Fluid_SimulateCycles));
 	}
 
 	unguard;
@@ -961,7 +961,7 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 {
 	guard(AFluidSurfaceInfo::FillVertexBuffer);
 
-	INT StartVertGenTime = appCycles();
+	clock(GStats.DWORDStats(GEngineStats.STATS_Fluid_VertexGenCycles));
 
 	FFluidSurfaceVertex* VArray = (FFluidSurfaceVertex*)Dest;
 	FFluidSurfaceVertex* Vertex = VArray;
@@ -1320,7 +1320,7 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 		}				
 	}
 
-	GStats.DWORDStats( GEngineStats.STATS_Fluid_VertexGenCycles ) += (appCycles() - StartVertGenTime);
+	unclock(GStats.DWORDStats(GEngineStats.STATS_Fluid_VertexGenCycles));
 
 	unguard;
 }

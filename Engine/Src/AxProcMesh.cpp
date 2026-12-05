@@ -581,7 +581,7 @@ UBOOL AxProcMesh::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
     if ( !pProcData || Level->TimeSeconds - LastRenderTime > 1 )
         return Super::Tick( DeltaTime, TickType );
 
-    INT SetupStartTime = appCycles();
+    clock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
 
     MeshData* pData = (MeshData*)pProcData;
 
@@ -701,7 +701,7 @@ UBOOL AxProcMesh::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
     }
 
     GStats.DWORDStats( GEngineStats.STATS_Particle_Particles ) += Vertices.Num();
-    GStats.DWORDStats( GEngineStats.STATS_Particle_SpriteSetupCycles ) += appCycles() - SetupStartTime;
+    unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
     
 
 	return Super::Tick( DeltaTime, TickType );
@@ -817,7 +817,7 @@ void AxProcMesh::Render(FLevelSceneNode* SceneNode,TList<class FDynamicLight*>* 
 	if ( Texture == NULL || Vertices.Num()==0 )
 		return;
 
-    INT RenderStartTime = appCycles();
+    clock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
 
 	RI->SetTransform(TT_LocalToWorld,LocalToWorld());
 
@@ -922,7 +922,7 @@ void AxProcMesh::Render(FLevelSceneNode* SceneNode,TList<class FDynamicLight*>* 
     for(INT LightIndex = 0;LightIndex < NumHardwareLights;LightIndex++)
         RI->SetLight(LightIndex,NULL);
 
-    GStats.DWORDStats( GEngineStats.STATS_Particle_RenderCycles ) += (appCycles() - RenderStartTime);
+    unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
 
 	unguard;
 }

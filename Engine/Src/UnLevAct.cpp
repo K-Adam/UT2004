@@ -1567,7 +1567,7 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, const FVector& Location, 
 		GTempLineBatcher->AddBox(FBox(Location-Extent, Location+Extent), FColor(0, 128, 255));
 	}
 
-	INT		StartCycles = appCycles();
+	clock(GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles));
 
 	// Check with level.
 	if( Level )
@@ -1581,7 +1581,7 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, const FVector& Location, 
 			Result->Actor     = Level;
 			if ( bSingleResult )
 			{
-				GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles) += (appCycles() - StartCycles);
+				unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles));
 				return Result;
 		}
 	}
@@ -1608,7 +1608,7 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, const FVector& Location, 
 						Result->Actor	  = Z->Terrains(t);
 						if( bSingleResult )
 						{
-							GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles) += (appCycles() - StartCycles);
+							unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles));
 							return Result;
 					}
 				}
@@ -1624,7 +1624,7 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, const FVector& Location, 
 							bOnlyWorldGeometry ? TRACE_World : TRACE_AllColliding,
 							ExtraNodeFlags, bSingleResult );
 
-	GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles) += (appCycles() - StartCycles);
+	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles));
 	return Result;
 	unguard;
 }
@@ -1723,7 +1723,7 @@ FCheckResult* ULevel::MultiLineCheck
 		GTempLineBatcher->AddBox(FBox(End-Extent, End+Extent), FColor(0, 255, 255));
 	}
 
-	INT		StartCycles = appCycles();
+	clock(GStats.DWORDStats(GEngineStats.STATS_Game_MLCheckCycles));
 	FLOAT	Dilation	= 1.f;
 
 	// Check for collision with the level, and cull by the end point for speed.
@@ -1804,7 +1804,7 @@ SortList:
 		}
 	}
 
-	GStats.DWORDStats(GEngineStats.STATS_Game_MLCheckCycles) += (appCycles() - StartCycles);
+	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MLCheckCycles));
 
 	return Result;
 	unguard;

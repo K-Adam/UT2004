@@ -739,7 +739,8 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 {
 	guard(ASceneManager::Tick);
 
-	INT TickStartTime = appCycles();
+	DWORD TickCycles = 0;
+	clock(TickCycles);
 
 	if( !Super::Tick(DeltaTime, TickType) && !bIsRunning )
 		return false;
@@ -816,7 +817,8 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 			Viewer->Velocity = (Viewer->Location - PreviousLoc)/DeltaTime;
 	}
 
-	GStats.DWORDStats( GEngineStats.STATS_Matinee_TickCycles ) += (appCycles() - TickStartTime);
+	unclock(TickCycles);
+	GStats.DWORDStats(GEngineStats.STATS_Matinee_TickCycles) += TickCycles;
 
 	return true;
 	unguard;

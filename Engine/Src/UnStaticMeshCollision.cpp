@@ -122,6 +122,7 @@ UBOOL UStaticMesh::LineCheck(FCheckResult& Result,AActor* Owner,const FVector& E
 					Result.Time = Clamp(Result.Time - Clamp(0.1f,0.1f / (End - NewStart).Size(),4.0f / (End - NewStart).Size()),0.0f,1.0f);
 					Result.Location = NewStart + (End - NewStart) * Result.Time;
 				}
+				unclock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_CollisionCycles));
 				return !Hit;
 			}
 		}
@@ -148,7 +149,7 @@ UBOOL UStaticMesh::PointCheck(FCheckResult& Result,AActor* Owner,const FVector& 
 {
 	guard(UStaticMesh::PointCheck);
 
-	INT		StartCycles = appCycles();
+	clock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_CollisionCycles));
 	UBOOL	Hit = 0;
 
 	if(Owner->bUseCylinderCollision)
@@ -180,7 +181,7 @@ UBOOL UStaticMesh::PointCheck(FCheckResult& Result,AActor* Owner,const FVector& 
 		}
 	}
 
-	GStats.DWORDStats(GEngineStats.STATS_StaticMesh_CollisionCycles) += (appCycles() - StartCycles);
+	unclock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_CollisionCycles));
 
 	return !Hit;
 
