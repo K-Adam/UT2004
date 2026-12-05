@@ -92,6 +92,14 @@ UBOOL FBudget::Take( FLOAT Cost )
 
 CORE_API INT GTaintCount = 0;
 static TMultiMap<UObject*,UProperty*> GTaints;
+// Settings the player's own code wrote while a server's script had changed some, it may have copied what that script set.
+static TArray<UObject*> GReloadOnLeave;
+
+// Objects either list holds are forgotten as they are destroyed while this is above zero.
+static void Recount()
+{
+	GTaintCount = GTaints.Num() + GReloadOnLeave.Num();
+}
 
 static UBOOL Commandlike( UProperty* Property )
 {
@@ -123,7 +131,7 @@ void GTaint( UObject* Object, UProperty* Property )
 	if( UObject* Key = TaintKey( Object, Property ) )
 	{
 		GTaints.AddUnique( Key, Property );
-		GTaintCount = GTaints.Num();
+		Recount();
 	}
 }
 
@@ -150,8 +158,12 @@ void GTaintWriteSlow( UObject* Object, UProperty* Property )
 	if( GSandboxDepth && !Empty )
 		GTaints.AddUnique( Key, Property );
 	else if( !GSandboxDepth && (Empty || (Property->PropertyFlags & CPF_Config)) )
+	{
 		GTaints.RemovePair( Key, Property );
-	GTaintCount = GTaints.Num();
+		if( Property->PropertyFlags & CPF_Config )
+			GReloadOnLeave.AddUniqueItem( Key );
+	}
+	Recount();
 	unguard;
 }
 
@@ -165,11 +177,9 @@ UBOOL GTainted( UObject* Object, UProperty* Property )
 
 void GTaintForget( UObject* Object )
 {
-	if( GTaints.Find( Object ) )
-	{
-		GTaints.Remove( Object );
-		GTaintCount = GTaints.Num();
-	}
+	GReloadOnLeave.RemoveItem( Object );
+	GTaints.Remove( Object );
+	Recount();
 }
 
 static const INT MaxOriginIni = 256*1024;
@@ -210,15 +220,19 @@ void GSandboxEnter( const TCHAR* Host, UBOOL Joined )
 		return;
 	// The game's settings a server's script changed go back to the player's own. Text and delegates it set stay marked
 	// as long as they hold what it put there.
-	TArray<UObject*> Reload;
-	TMultiMap<UObject*,UProperty*> Kept;
+	TArray<UObject*> Reload = GReloadOnLeave;
+	GReloadOnLeave.Empty();
+	TMultiMap<UObject*,UProperty*> Kept, Restore;
 	for( TMultiMap<UObject*,UProperty*>::TIterator It(GTaints); It; ++It )
 		if( It.Value()->PropertyFlags & CPF_Config )
+		{
 			Reload.AddUniqueItem( It.Key() );
+			Restore.Add( It.Key(), It.Value() );
+		}
 		else
 			Kept.Add( It.Key(), It.Value() );
 	GTaints = Kept;
-	GTaintCount = GTaints.Num();
+	Recount();
 	// What an origin that saves nothing wrote lives only as long as the session there.
 	for( INT i=0; i<GOriginFiles.Num() && !GOriginSaves; i++ )
 		GConfig->UnloadFile( *GOriginFiles(i) );
@@ -247,6 +261,23 @@ void GSandboxEnter( const TCHAR* Host, UBOOL Joined )
 			Class->GetDefaultObject()->LoadConfig( 0, NULL, NULL, 0, 1, 1 );
 		else
 			Reload(i)->LoadConfig();
+	// A key the player's ini lacks gets the package's default back, not what the server's script left. Each object
+	// loads on its own, a load that iterates would give subclasses the defaults of their globalconfig keys.
+	for( TMultiMap<UObject*,UProperty*>::TIterator It(Restore); It; ++It )
+	{
+		UClass* Class = Cast<UClass>( It.Key() );
+		if( !Class )
+		{
+			It.Key()->LoadConfig( 0, NULL, NULL, 1, 0, 0, It.Value() );
+			continue;
+		}
+		for( TObjectIterator<UClass> Sub; Sub; ++Sub )
+			if( Sub->IsChildOf(Class) )
+				Sub->GetDefaultObject()->LoadConfig( 0, NULL, NULL, 1, 0, 0, It.Value() );
+		for( TObjectIterator<UObject> Obj; Obj; ++Obj )
+			if( Obj->IsA(Class) )
+				Obj->LoadConfig( 0, NULL, NULL, 1, 0, 0, It.Value() );
+	}
 	unguard;
 }
 

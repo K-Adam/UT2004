@@ -556,6 +556,11 @@ static void SkipCall( FFrame& Stack, UFunction* Function )
 static UObject* GRootObject = NULL;
 static UProperty* GRootProperty = NULL;
 
+void GTaintRefSlow()
+{
+	GTaintWrite( GRootObject, GRootProperty );
+}
+
 void UObject::execLocalVariable( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(UObject::execLocalVariable);
@@ -5361,6 +5366,8 @@ struct FOutParmRec
 	BYTE*      PropAddr;
 	// The caller's variable, whose class an object coming back has to fit.
 	UProperty* Variable;
+	UObject*   RootObject;
+	UProperty* RootProperty;
 };
 
 /**
@@ -5474,6 +5481,7 @@ void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 		{
 			GPropAddr = NULL;
 			GPropObject = NULL;
+			GRootProperty = NULL;
 
 			BYTE* Param = NewStack.Locals + Property->Offset;
 			Stack.Step( Stack.Object, Param );
@@ -5484,6 +5492,8 @@ void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 				Out->PropAddr = GPropAddr;
 				Out->Property = Property;
 				Out->Variable = GProperty;
+				Out->RootObject = GRootObject;
+				Out->RootProperty = GRootProperty;
 				Out++;
 				if ( GPropObject && GProperty && (GProperty->PropertyFlags & CPF_Net) )
 					GPropObject->NetDirty(GProperty);
@@ -5508,11 +5518,13 @@ void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 			(this->*Function->Func)( NewStack, Result );
 		}
 
-		// Copy back outparms.
+		// Copy back outparms. What a server's function hands back is its write.
+		FSandboxScope Sandbox( Function->Downloaded );
 		while( --Out >= Outs )
 		{
 			Out->Property->CopyCompleteValue( Out->PropAddr, NewStack.Locals + Out->Property->Offset );
 			DropForeignObjects( Out->Variable, Out->PropAddr, Out->Property->ArrayDim );
+			GTaintWrite( Out->RootObject, Out->RootProperty );
 		}
 
 		// Destruct properties on the stack.

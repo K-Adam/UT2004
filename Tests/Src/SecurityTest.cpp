@@ -2018,6 +2018,46 @@ TEST( Security, ServerScriptConsoleCommands )
 	EXPECT_EQ( 0, Command( TEXT("EXEC Default.ini") ).Len() );
 }
 
+// A setting a server's function hands back through an out parameter is undone on leaving, also when the player's ini
+// has no key for it.
+TEST( Security, ServerOutParameterIsUndoneOnLeave )
+{
+	UPackage* Package = UObject::CreatePackage( NULL, TEXT("SecurityStockConfig") );
+	UClass* Class = new( Package, TEXT("Kept"), RF_Public|RF_Standalone )UClass( UObject::StaticClass() );
+	UIntProperty* Value = new( Class, TEXT("Value"), RF_Public )UIntProperty( EC_CppProperty, 0, TEXT(""), CPF_Config );
+	Class->ClassFlags |= CLASS_Config;
+	Class->ClassConfigName = NAME_User;
+	FArchive Ar;
+	Class->Link( Ar, 1 );
+	Class->Defaults.Empty();
+	Class->Defaults.Add( Class->GetPropertiesSize() );
+	Class->GetDefaultObject()->InitClassDefaultObject( Class );
+	Class->DefaultPropText = TEXT("Value=3");
+	INT& Kept = *(INT*)&Class->Defaults( Value->Offset );
+	Kept = 3;
+
+	FScript Callee( TEXT("SecurityServerOut"), Class );
+	UProperty* Out = Callee.Int( TEXT("Out"), CPF_Parm|CPF_OutParm );
+	Callee.Link();
+	Callee.Function->Downloaded = 1;
+	Callee.Byte( EX_Let ).Local( Out ).Byte( EX_IntConst ).Int32( 9 );
+	Callee.Return();
+	FScript S( TEXT("SecurityStockCaller"), Class );
+	S.Link();
+	S.Byte( EX_FinalFunction ).Object( Callee.Function ).Byte( EX_InstanceVariable ).Object( Value ).Byte( EX_EndFunctionParms );
+	S.Return();
+
+	GSandboxEnter( TEXT("sandbox-out.test"), 1 );
+	BYTE Parms[16] = {};
+	S.Run( Parms, Class->GetDefaultObject() );
+	EXPECT_EQ( 9, Kept );
+	EXPECT_TRUE( GTainted( Class->GetDefaultObject(), Value ) );
+	GSandboxEnter( TEXT("sandbox-other.test"), 1 );
+	EXPECT_EQ( 3, Kept );
+	EXPECT_FALSE( GTainted( Class->GetDefaultObject(), Value ) );
+	GSandboxEnter( TEXT(""), 0 );
+}
+
 // What the player allowed a server's script is remembered for that host only.
 TEST( Security, ServerAllowanceIsKeptPerHost )
 {

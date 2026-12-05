@@ -42,6 +42,14 @@ inline void GTaintWrite( UObject* Object, UProperty* Property )
 		GTaintWriteSlow( Object, Property );
 }
 
+// A native the server's script called may write the variable it passed by reference.
+CORE_API void GTaintRefSlow();
+inline void GTaintRef()
+{
+	if( GSandboxDepth && GPropAddr )
+		GTaintRefSlow();
+}
+
 CORE_API UPackage* GTopPackage( UObject* Object );
 
 // Whether a package file lies in the download cache or among the packages script saved.

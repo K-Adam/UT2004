@@ -1298,7 +1298,7 @@ void UObject::LoadConfig( UBOOL Propagate, UClass* Class, const TCHAR* InFilenam
 								ArrayProp->Inner->ImportText( *It.Value(), (BYTE*)Array->GetData() + It.Key() * Size, 0 );
 
 						}
-						return;								
+						continue;
 					}
 
 					for( INT i=List.Num()-1,c=0; i>=0; i--,c++ )
