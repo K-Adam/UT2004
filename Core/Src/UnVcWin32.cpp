@@ -494,6 +494,14 @@ BOOL WINAPI CtrlCHandler( DWORD dwCtrlType )
 	}
 	return 1;
 }
+static LONG WINAPI GuardUnhandled( EXCEPTION_POINTERS* )
+{
+	appGuardHistory();
+	if( GLog )
+		GLog->Flush();
+	return EXCEPTION_CONTINUE_SEARCH;
+}
+
 #ifndef UT_DEBUG
 #pragma optimize( "g", off ) // Fix CPU brand string mangling in release mode
 #endif
@@ -512,6 +520,12 @@ void appPlatformInit()
 
 	// Ctrl+C handling.
 	SetConsoleCtrlHandler( CtrlCHandler, 1 );
+
+	// Crashes on threads that have no handler of their own.
+	SetUnhandledExceptionFilter( GuardUnhandled );
+	// Leaves the handlers enough stack to report a stack overflow.
+	ULONG StackGuarantee = 256*1024;
+	SetThreadStackGuarantee( &StackGuarantee );
 
 	// Randomize.
     if( GUseFixedTimeStep )

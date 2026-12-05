@@ -324,9 +324,48 @@ public:
 #define NO_DEFAULT_CONSTRUCTOR(cls) \
 	protected: cls() {} public:
 
-// Guard macros.
-#define unguardobjSlow		unguardfSlow(( TEXT("(%s)"), GetFullName() ))
-#define unguardobj			unguardf(( TEXT("(%s)"), GetFullName() ))
+// Guards that describe their frame in the error history.
+CORE_API FString appGuardObjectText( const void* Object );
+CORE_API FString appGuardExecText( const void* Frame );
+class FGuardObj : public FGuard
+{
+public:
+	FGuardObj( const TCHAR* InName, const UObject* Object )
+	: FGuard( InName, &appGuardObjectText, Object )
+	{}
+};
+// The history shows the script position at the failure.
+class FGuardExec : public FGuard
+{
+public:
+	FGuardExec( const TCHAR* InName, const FFrame& Stack )
+	: FGuard( InName, &appGuardExecText, &Stack )
+	{}
+};
+template<class F> class TGuard : public FGuard
+{
+public:
+	TGuard( const TCHAR* InName, const F& InText )
+	: FGuard( InName, &Describe, &Text )
+	, Text( InText )
+	{}
+private:
+	F Text;
+	static FString Describe( const void* Context )
+	{
+		return (*(const F*)Context)();
+	}
+};
+
+#if UT_GUARDS && DO_GUARD_SLOW
+	#define guardobjSlow(func)		{ FGuardObj Guard( TEXT(#func), this );
+	#define guardexecSlow(func)		{ FGuardExec Guard( TEXT(#func), Stack );
+	#define guardfSlow(func,msg)	{ TGuard Guard( TEXT(#func), [&]{ return FString::Printf msg; } );
+#else
+	#define guardobjSlow(func)		{
+	#define guardexecSlow(func)		{
+	#define guardfSlow(func,msg)	{
+#endif
 
 // Verify the a class definition and C++ definition match up.
 #define VERIFY_CLASS_OFFSET(Pre,ClassName,Member) \

@@ -1441,7 +1441,7 @@ extern TLIPSincTalkerList GLIPSincTalkerList;
 
 void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 {
-	guard(RenderLevel);
+	TGuard Guard(TEXT("RenderLevel"), [&]{ return FString::Printf( TEXT("%s"),SceneNode->Level->GetPathName() ); });
 
 	ULevel*	Level = SceneNode->Level;
 	UModel*	Model = SceneNode->Model;
@@ -2108,7 +2108,5 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 		RootRenderState = NULL;
 
 	MemMark.Pop();
-
-	unguardf((TEXT("%s"),SceneNode->Level->GetPathName()));
 }
 

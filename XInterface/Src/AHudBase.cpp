@@ -23,14 +23,13 @@ static FLOAT WidgetScreenX( UCanvas* Canvas, FLOAT PosX, FLOAT HudCanvasScale )
 
 void AHudBase::execDrawSpriteWidget( FFrame& Stack, RESULT_DECL )
 {
-	guard(AHudBase::execDrawSpriteWidget);
+	FGuardExec Guard(TEXT("AHudBase::execDrawSpriteWidget"), Stack);
 
     P_GET_OBJECT(UCanvas,Canvas);
     P_GET_STRUCT_REF(FSpriteWidget,W)
 	P_FINISH;
 
 	DrawSpriteWidget(Canvas, W);
-	unguardexec;
 }
 
 void AHudBase::DrawSpriteWidget( UCanvas* Canvas, FSpriteWidget* Widget )
@@ -147,7 +146,7 @@ void AHudBase::DrawSpriteWidget( UCanvas* Canvas, FSpriteWidget* Widget )
 //native simulated function DrawNumericWidget (Canvas C, out NumericWidget W, out DigitSet D);
 void AHudBase::execDrawNumericWidget( FFrame& Stack, RESULT_DECL )
 {
-	guard(AHudBase::execDrawNumericWidget);
+	FGuardExec Guard(TEXT("AHudBase::execDrawNumericWidget"), Stack);
 
     P_GET_OBJECT(UCanvas,Canvas);
     P_GET_STRUCT_REF(FNumericWidget,W)
@@ -155,7 +154,6 @@ void AHudBase::execDrawNumericWidget( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	DrawNumericWidget( Canvas, W, D );
-	unguardexec;
 }
 
 void AHudBase::DrawNumericWidget( UCanvas* Canvas, FNumericWidget* Widget, FDigitSet* D )

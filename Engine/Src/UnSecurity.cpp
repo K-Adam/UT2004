@@ -38,7 +38,7 @@ static FString LoadedPackageFile( const TCHAR* Path )
 //
 void ASecurity::execNativePerform( FFrame& Stack, RESULT_DECL )
 {
-	guard(ASecurity::execNativePerform::_Init);
+	FGuardExec Guard(TEXT("ASecurity::execNativePerform::_Init"), Stack);
 
 	P_GET_INT(SecType)		// Type of security to perform
 	P_GET_STR(Param1);	// Parameter #1
@@ -215,13 +215,11 @@ void ASecurity::execNativePerform( FFrame& Stack, RESULT_DECL )
 				break;
 			}
 	}
-
-	unguardexec;
 }
 
 void ASecurity::execLocalPerform( FFrame& Stack, RESULT_DECL )
 {
-	guard(ASecurity::execLocalPerform::_Init);
+	FGuardExec Guard(TEXT("ASecurity::execLocalPerform::_Init"), Stack);
 
 	P_GET_INT(SecType)		// Type of security to perform
 	P_GET_STR(Param1);	// Parameter #1
@@ -445,8 +443,6 @@ void ASecurity::execLocalPerform( FFrame& Stack, RESULT_DECL )
 				break;
 			}
 	}
-
-	unguardexec;
 }
 // AntiTCC servers call it on their mutator, and it reads nothing an Actor lacks.
 static BYTE GLocalPerformOnActors = GRegisterNative( INDEX_NONE, (Native)&ASecurity::execLocalPerform, &AActor::StaticClass );

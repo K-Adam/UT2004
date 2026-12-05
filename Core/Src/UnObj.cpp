@@ -130,12 +130,11 @@ UObject::UObject( EStaticConstructor, const TCHAR* InName, const TCHAR* InPackag
 }
 UObject& UObject::operator=( const UObject& Src )
 {
-	guard(UObject::operator=);
+	FGuardObj Guard(TEXT("UObject::operator="), this);
 	check(&Src);
 	if( Src.GetClass()!=GetClass() )
 		appErrorf( TEXT("Attempt to assign %s from %s"), GetFullName(), Src.GetFullName() );
 	return *this;
-	unguardobj;
 }
 
 /*-----------------------------------------------------------------------------
@@ -157,7 +156,7 @@ void UObject::StaticConstructor()
 //
 void UObject::Rename( const TCHAR* InName, UObject* NewOuter )
 {
-	guard(UObject::Rename);
+	FGuardObj Guard(TEXT("UObject::Rename"), this);
 
 	FName NewName = InName ? FName(InName) : MakeUniqueObjectName( NewOuter ? NewOuter : GetOuter(), GetClass() );
 	UnhashObject( Outer ? Outer->GetIndex() : 0 );
@@ -166,8 +165,6 @@ void UObject::Rename( const TCHAR* InName, UObject* NewOuter )
 	if( NewOuter )
 		Outer = NewOuter;
 	HashObject();
-
-	unguardobj;
 }
 
 //
@@ -184,7 +181,7 @@ void UObject::ShutdownAfterError()
 //
 UBOOL UObject::IsValid()
 {
-	guard(UObject::IsValid);
+	FGuardObj Guard(TEXT("UObject::IsValid"), this);
 	if( !this )
 	{
 		debugf( NAME_Warning, TEXT("NULL object") );
@@ -210,7 +207,6 @@ UBOOL UObject::IsValid()
 		return 0;
 	}
 	else return 1;
-	unguardobj;
 }
 
 //
@@ -220,7 +216,7 @@ UBOOL UObject::IsValid()
 //
 void UObject::PostLoad()
 {
-	guard(UObject::PostLoad);
+	FGuardObj Guard(TEXT("UObject::PostLoad"), this);
 
 	// Note that it has propagated.
 	SetFlags( RF_DebugPostLoad );
@@ -279,8 +275,6 @@ void UObject::PostLoad()
 			}
 		}
 	}
-
-	unguardobj;
 }
 
 //
@@ -288,9 +282,8 @@ void UObject::PostLoad()
 //
 void UObject::PostEditChange()
 {
-	guard(UObject::PostEditChange);
+	FGuardObj Guard(TEXT("UObject::PostEditChange"), this);
 	Modify();
-	unguardobj;
 }
 
 //
@@ -300,7 +293,7 @@ void UObject::PostEditChange()
 //
 void UObject::Destroy()
 {
-	guard(UObject::Destroy);
+	FGuardObj Guard(TEXT("UObject::Destroy"), this);
 	SetFlags( RF_DebugDestroy );
 
 	// Destroy properties.
@@ -315,8 +308,6 @@ void UObject::Destroy()
 
 	// Remember outer name index.
 	_LinkerIndex = Outer ? Outer->GetIndex() : 0;
-
-	unguardobj;
 }
 
 //
@@ -324,7 +315,7 @@ void UObject::Destroy()
 //
 void UObject::SetLinker( ULinkerLoad* InLinker, INT InLinkerIndex )
 {
-	guard(UObject::SetLinker);
+	FGuardObj Guard(TEXT("UObject::SetLinker"), this);
 
 	// Detach from existing linker.
 	if( _Linker )
@@ -337,8 +328,6 @@ void UObject::SetLinker( ULinkerLoad* InLinker, INT InLinkerIndex )
 	// Set new linker.
 	_Linker      = InLinker;
 	_LinkerIndex = InLinkerIndex;
-
-	unguardobj;
 }
 
 //
@@ -365,7 +354,7 @@ const TCHAR* UObject::GetPathName( UObject* StopOuter, TCHAR* Str ) const
 	else appSprintf( Result, TEXT("None") );
 
 	return Result;
-	unguard; // Not unguardobj, because it causes crash recusion.
+	unguard; // Not FGuardObj, because it causes crash recursion.
 }
 
 //
@@ -389,7 +378,7 @@ const TCHAR* UObject::GetFullName( TCHAR* Str ) const
 	}
 
 	return Result;
-	unguard; // Not unguardobj, because it causes crash recusion.
+	unguard; // Not FGuardObj, because it causes crash recursion.
 }
 
 //
@@ -397,7 +386,7 @@ const TCHAR* UObject::GetFullName( TCHAR* Str ) const
 //
 UBOOL UObject::ConditionalDestroy()
 {
-	guard(UObject::ConditionalDestroy);
+	FGuardObj Guard(TEXT("UObject::ConditionalDestroy"), this);
 	if( Index!=INDEX_NONE && !(GetFlags() & RF_Destroyed) )
 	{
 		SetFlags( RF_Destroyed );
@@ -415,7 +404,6 @@ UBOOL UObject::ConditionalDestroy()
 		return 1;
 	}
 	else return 0;
-	unguardobj;
 }
 
 //
@@ -423,7 +411,7 @@ UBOOL UObject::ConditionalDestroy()
 //
 void UObject::ConditionalRegister()
 {
-	guard(UObject::ConditionalRegister);
+	FGuardObj Guard(TEXT("UObject::ConditionalRegister"), this);
 	if( GetIndex()==INDEX_NONE )
 	{
 		// Verify this object is on the list to register.
@@ -436,7 +424,6 @@ void UObject::ConditionalRegister()
 		// Register it.
 		Register();
 	}
-	unguardobj;
 }
 
 //
@@ -444,7 +431,7 @@ void UObject::ConditionalRegister()
 //
 void UObject::ConditionalPostLoad()
 {
-	guard(UObject::ConditionalPostLoad);
+	FGuardObj Guard(TEXT("UObject::ConditionalPostLoad"), this);
 	if( GetFlags() & RF_NeedPostLoad )
 	{
 		ClearFlags( RF_NeedPostLoad | RF_DebugPostLoad );
@@ -452,7 +439,6 @@ void UObject::ConditionalPostLoad()
 		if( !(GetFlags() & RF_DebugPostLoad) )
  			appErrorf( TEXT("%s failed to route PostLoad"), GetFullName() );
 	}
-	unguardobj;
 }
 
 //
@@ -542,13 +528,11 @@ protected:
 //
 void UObject::Modify()
 {
-	guard(UObject::Modify);
+	FGuardObj Guard(TEXT("UObject::Modify"), this);
 
 	// Perform transaction tracking.
 	if( GUndo && (GetFlags() & RF_Transactional) )
 		GUndo->SaveObject( this );
-
-	unguardobj;
 }
 
 //
@@ -556,7 +540,7 @@ void UObject::Modify()
 //
 void UObject::Serialize( FArchive& Ar )
 {
-	guard(UObject::Serialize);
+	FGuardObj Guard(TEXT("UObject::Serialize"), this);
 	SetFlags( RF_DebugSerialize );
 
 	// Make sure this object's class's data is loaded.
@@ -645,7 +629,6 @@ void UObject::Serialize( FArchive& Ar )
 	// Memory counting.
 	SIZE_T Size = GetClass()->GetPropertiesSize();
 	Ar.CountBytes( Size, Size );
-	unguardobj;
 }
 
 //
@@ -664,7 +647,7 @@ void UObject::ExportProperties
 	const TCHAR* ThisName = TEXT("(none)");
 	TCHAR DelegateName[NAME_SIZE];
 
-	guard(UObject::ExportProperties);
+	{ TGuard Guard(TEXT("UObject::ExportProperties"), [&]{ return FString::Printf( TEXT("(%s)"), ThisName ); });
 	check(ObjectClass!=NULL);
 	UBOOL ExportObject = 0;
 	UClass *ArrPropClass = UArrayProperty::StaticClass(), 
@@ -746,7 +729,7 @@ void UObject::ExportProperties
 			}
 		}
 	}
-	unguardf(( TEXT("(%s)"), ThisName ));
+	}
 }
 
 //
@@ -754,15 +737,13 @@ void UObject::ExportProperties
 //
 void UObject::InitExecution()
 {
-	guard(UObject::InitExecution);
+	FGuardObj Guard(TEXT("UObject::InitExecution"), this);
 	check(GetClass()!=NULL);
 
 	if( StateFrame )
 		delete StateFrame;
 	StateFrame = new(TEXT("ObjectStateFrame"))FStateFrame( this );
 	SetFlags( RF_HasStack );
-
-	unguardobj;
 }
 
 //
@@ -770,7 +751,7 @@ void UObject::InitExecution()
 //
 UBOOL UObject::ScriptConsoleExec( const TCHAR* Str, FOutputDevice& Ar, UObject* Executor )
 {
-	guard(UObject::ScriptConsoleExec);
+	FGuardObj Guard(TEXT("UObject::ScriptConsoleExec"), this);
 
 	// No script execution?
 	if( !GIsScriptable )
@@ -830,7 +811,6 @@ UBOOL UObject::ScriptConsoleExec( const TCHAR* Str, FOutputDevice& Ar, UObject* 
 
 	// Success.
 	return 1;
-	unguardobj;
 }
 
 //
@@ -839,7 +819,7 @@ UBOOL UObject::ScriptConsoleExec( const TCHAR* Str, FOutputDevice& Ar, UObject* 
 //
 UField* UObject::FindObjectField( FName InName, UBOOL Global )
 {
-	guardSlow(UObject::StaticFindField);
+	guardfSlow(UObject::StaticFindField,(( TEXT("%s (node %s)"), GetFullName(), *InName )));
 	INT iHash = InName.GetIndex() & (UField::HASH_COUNT-1);
 
 	// Search current state scope.
@@ -855,30 +835,30 @@ UField* UObject::FindObjectField( FName InName, UBOOL Global )
 
 	// Not found.
 	return NULL;
-	unguardfSlow(( TEXT("%s (node %s)"), GetFullName(), *InName ));
+	unguardSlow;
 }
 UFunction* UObject::FindFunction( FName InName, UBOOL Global )
 {
-	guardSlow(UObject::FindFunction);
+	guardfSlow(UObject::FindFunction,(( TEXT("%s (function %s)"), GetFullName(), *InName )));
     return FlagCast<UFunction,CLASS_IsAUFunction>( FindObjectField( InName, Global ) );
-	unguardfSlow(( TEXT("%s (function %s)"), GetFullName(), *InName ));
+	unguardSlow;
 }
 UFunction* UObject::FindFunctionChecked( FName InName, UBOOL Global )
 {
-	guardSlow(UObject::FindFunctionChecked);
+	guardfSlow(UObject::FindFunctionChecked,(( TEXT("%s (function %s)"), GetFullName(), *InName )));
 	if( !GIsScriptable )
 		return NULL;
     UFunction* Result = FlagCast<UFunction,CLASS_IsAUFunction>( FindObjectField( InName, Global ) );
 	if( !Result )
 		appErrorf( TEXT("Failed to find function %s in %s"), *InName, GetFullName() );
 	return Result;
-	unguardfSlow(( TEXT("%s (function %s)"), GetFullName(), *InName ));
+	unguardSlow;
 }
 UState* UObject::FindState( FName InName )
 {
-	guardSlow(UObject::FindState);
+	guardfSlow(UObject::FindState,(( TEXT("%s (state %s)"), GetFullName(), *InName )));
     return FlagCast<UState,CLASS_IsAUState>( FindObjectField( InName, 1 ) );
-	unguardfSlow(( TEXT("%s (state %s)"), GetFullName(), *InName ));
+	unguardSlow;
 }
 IMPLEMENT_CLASS(UObject);
 
@@ -957,7 +937,7 @@ static UBOOL GReloadingSandboxed = 0;
 // Notify - call LoadConfig() on all object instances for this class-default metaobject 
 void UObject::LoadConfig( UBOOL Propagate, UClass* Class, const TCHAR* InFilename, UBOOL ForceScriptDefaults, UBOOL Iterate, UBOOL Notify, UProperty* Prop )
 {
-	guard(UObject::LoadConfig);
+	FGuardObj Guard(TEXT("UObject::LoadConfig"), this);
 
 	// rjp --
 	// OrigClass is the actual class that LoadConfig() was called on 
@@ -1384,7 +1364,6 @@ void UObject::LoadConfig( UBOOL Propagate, UClass* Class, const TCHAR* InFilenam
 				break;
 		}
 	}
-	unguardobj;
 }
 
 // gam ---
@@ -1477,7 +1456,7 @@ static void LoadLocalizedStruct( UStruct* Struct, const TCHAR *IntName, const TC
 
 void UObject::LoadLocalized()
 {
-	guard(UObject::LoadLocalized);
+	FGuardObj Guard(TEXT("UObject::LoadLocalized"), this);
 
 	UClass* Class = GetClass();
 	checkSlow( Class );
@@ -1500,8 +1479,6 @@ void UObject::LoadLocalized()
 
 	    LoadLocalizedStruct( Class, IntName, SectionName, NULL, (BYTE*)this );
 	}
-
-	unguardobj;
 }
 
 // --- gam
@@ -1513,7 +1490,7 @@ void UObject::LoadLocalized()
 //
 void UObject::SaveConfig( DWORD Flags, const TCHAR* InFilename )
 {
-	guard(UObject::SaveConfig);
+	FGuardObj Guard(TEXT("UObject::SaveConfig"), this);
 	UBOOL PerObject = ((GetClass()->ClassFlags & CLASS_PerObjectConfig) && GetIndex()!=INDEX_NONE);
 	UBOOL Iterate = 0;		// Iterate only if we had any globalconfig properties -- rjp
 	UBOOL Propagate = 0;	// Propagate only if iterating, and at least one property wasn't from this class -- rjp
@@ -1618,8 +1595,6 @@ void UObject::SaveConfig( DWORD Flags, const TCHAR* InFilename )
 	GReloadingSandboxed = GSandboxDepth>0;
 	GetClass()->GetDefaultObject()->LoadConfig( Propagate, NULL, Filename, 0, Iterate );
 	GReloadingSandboxed = Reloading;
-
-	unguardobj;
 }
 
 //
@@ -1891,11 +1866,10 @@ void UObject::ClearConfig( UClass* Class, const TCHAR* PropName )
 //
 DWORD STDCALL UObject::QueryInterface( const FGuid &RefIID, void **InterfacePtr )
 {
-	guard(UObject::QueryInterface);
+	FGuardObj Guard(TEXT("UObject::QueryInterface"), this);
 	// This is not implemented and might not ever be.
 	*InterfacePtr = NULL;
 	return 0;
-	unguardobj;
 }
 
 //
@@ -1903,10 +1877,9 @@ DWORD STDCALL UObject::QueryInterface( const FGuid &RefIID, void **InterfacePtr 
 //
 DWORD STDCALL UObject::AddRef()
 {
-	guard(UObject::AddRef);
+	FGuardObj Guard(TEXT("UObject::AddRef"), this);
 	// This is not implemented and might not ever be.
 	return 0;
-	unguardobj;
 }
 
 //
@@ -1914,10 +1887,9 @@ DWORD STDCALL UObject::AddRef()
 //
 DWORD STDCALL UObject::Release()
 {
-	guard(UObject::Release);
+	FGuardObj Guard(TEXT("UObject::Release"), this);
 	// This is not implemented and might not ever be.
 	return 0;
-	unguardobj;
 }
 
 /*-----------------------------------------------------------------------------
@@ -2083,10 +2055,10 @@ void UObject::InitProperties( BYTE* Data, INT DataCount, UClass* DefaultsClass, 
 void UObject::ExitProperties( BYTE* Data, UClass* Class )
 {
 	UProperty* P=NULL;
-	guard(UObject::ExitProperties);
+	{ TGuard Guard(TEXT("UObject::ExitProperties"), [&]{ return FString::Printf( TEXT("(%s)"), P->GetFullName() ); });
 	for( P=Class->ConstructorLink; P; P=P->ConstructorLinkNext )
 		P->DestroyValue( Data + P->Offset );
-	unguardf(( TEXT("(%s)"), P->GetFullName() ));
+	}
 }
 
 //
@@ -2770,7 +2742,7 @@ private:
 // rjp --
 void UObject::execGetReferencers( FFrame& Stack, RESULT_DECL )
 {
-	guard(UObject::execGetReferencers);
+	FGuardExec Guard(TEXT("UObject::execGetReferencers"), Stack);
 
 	P_GET_OBJECT(UObject, Object);
 	P_GET_TARRAY_REF(Refs, UObject*);
@@ -2780,7 +2752,6 @@ void UObject::execGetReferencers( FFrame& Stack, RESULT_DECL )
 	GetReferencers(Object, *Refs);
 	if( RefsProperty )
 		DropForeignObjects( RefsProperty, (BYTE*)Refs, 1 );
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execGetReferencers );
 
@@ -3777,7 +3748,7 @@ UBOOL UObject::ResolveName( UObject*& InPackage, const TCHAR*& InName, UBOOL Cre
 //
 UObject* UObject::StaticLoadObject( UClass* ObjectClass, UObject* InOuter, const TCHAR* InName, const TCHAR* Filename, DWORD LoadFlags, UPackageMap* Sandbox )
 {
-	guard(UObject::StaticLoadObject);
+	TGuard Guard(TEXT("UObject::StaticLoadObject"), [&]{ return FString::Printf( TEXT("(%s %s.%s %s)"), ObjectClass->GetPathName(), InOuter ? InOuter->GetPathName() : TEXT("None"), InName, Filename ? Filename : TEXT("NULL") ); });
 	check(ObjectClass);
 	check(InName);
 
@@ -3813,7 +3784,6 @@ UObject* UObject::StaticLoadObject( UClass* ObjectClass, UObject* InOuter, const
 			SafeLoadError( LoadFlags, Error, LocalizeError(TEXT("FailedLoadObject"),TEXT("Core")), ObjectClass->GetName(), InOuter ? InOuter->GetPathName() : TEXT("None"), InName, Error );
 	}
 	return Result;
-	unguardf(( TEXT("(%s %s.%s %s)"), ObjectClass->GetPathName(), InOuter ? InOuter->GetPathName() : TEXT("None"), InName, Filename ? Filename : TEXT("NULL") ));
 }
 
 //
@@ -4730,7 +4700,7 @@ UObject* UObject::StaticAllocateObject
 	UObject*		SuperObject
 )
 {
-	guard(UObject::StaticAllocateObject);
+	TGuard Guard(TEXT("UObject::StaticAllocateObject"), [&]{ return FString::Printf( TEXT("(%s %s)"), InClass ? InClass->GetName() : TEXT("NULL"), *InName ); });
 	check(Error);
 	check(!InClass || InClass->ClassWithin);
 	check(!InClass || InClass->ClassConstructor);
@@ -4858,7 +4828,6 @@ UObject* UObject::StaticAllocateObject
 
 	// Success.
 	return Obj;
-	unguardf(( TEXT("(%s %s)"), InClass ? InClass->GetName() : TEXT("NULL"), *InName ));
 }
 
 //
@@ -4963,7 +4932,7 @@ private:
 		else if( Obj && (Obj->GetFlags() & RF_Unreachable) )
 		{
 			// Only serialize the first time object is claimed.
-			guard(TestReach);
+			TGuard Guard(TEXT("TestReach"), [&]{ return FString::Printf( TEXT("(%s)"), Obj->GetFullName() ); });
 			Obj->ClearFlags( RF_Unreachable | RF_DebugSerialize );
 
 			if( Obj->GetFlags() & RF_TagGarbage )
@@ -4990,7 +4959,6 @@ private:
 				// For debugging.
 				debugfSlow( NAME_Log, TEXT("%s is referenced by %s"), Obj->GetFullName(), Context ? Context->GetFullName() : NULL );
 			}
-			unguardf(( TEXT("(%s)"), Obj->GetFullName() ));
 		}
 
 		// Contents of pointer might have been modified.
@@ -5181,7 +5149,7 @@ void UObject::PurgeGarbage()
 	guard(DispatchDestroys);
 	for( INT i=0; i<GObjObjects.Num(); i++ )
 	{
-		guard(DispatchDestroy);
+		TGuard Guard(TEXT("DispatchDestroy"), [&]{ return FString::Printf( TEXT("(%i: %s %s)"), i, GObjObjects(i)->GetFullName(), GObjObjects(i)->GetClass() && GObjObjects(i)->GetClass()->IsValid() ? GObjObjects(i)->GetClass()->GetFullName() : TEXT("Invalid Class") ); });
 		CountBefore += (GObjObjects(i)!=NULL);
 		if
 		(	GObjObjects(i)
@@ -5200,7 +5168,6 @@ void UObject::PurgeGarbage()
 			GObjObjects(i)->ConditionalDestroy();
 			CountPurged++;
 		}
-		unguardf(( TEXT("(%i: %s %s)"), i, GObjObjects(i)->GetFullName(), GObjObjects(i)->GetClass() && GObjObjects(i)->GetClass()->IsValid() ? GObjObjects(i)->GetClass()->GetFullName() : TEXT("Invalid Class")));
 	}
 
 	unguard;
@@ -5213,10 +5180,10 @@ void UObject::PurgeGarbage()
 	#define PURGED_KEY(Ptr) ((QWORD)(size_t)(Ptr)>>4)
 	TMap<QWORD,INT> Purged;
 #endif
-	guard(DeleteGarbage);
+	{ TGuard Guard(TEXT("DeleteGarbage"), [&]{ return FString::Printf( TEXT("(%s)"), *DeleteName ); });
 	for( INT i=0; i<GObjObjects.Num(); i++ )
 	{
-		guard(DeleteObject);
+		TGuard Guard(TEXT("DeleteObject"), [&]{ return FString::Printf( TEXT("(%i)"), i ); });
 		if
 		(	GObjObjects(i)
 		&&	(GObjObjects(i)->GetFlags() & RF_Unreachable) 
@@ -5228,9 +5195,8 @@ void UObject::PurgeGarbage()
 #endif
 			delete GObjObjects(i);
 		}
-		unguardf(( TEXT("(%i)"), i ));
 	}
-	unguardf(( TEXT("(%s)"), *DeleteName ));
+	}
 
 #if SERIAL_POINTER_INDEX
 	// Bytecode names objects by their slot in GSerializedPointers. The bytecode that survives a purge only refers to
@@ -5499,16 +5465,14 @@ UTextBuffer::UTextBuffer( const TCHAR* InText )
 {}
 void UTextBuffer::Serialize( const TCHAR* Data, EName Event )
 {
-	guard(UTextBuffer::Serialize);
+	FGuardObj Guard(TEXT("UTextBuffer::Serialize"), this);
 	Text += (TCHAR*)Data;
-	unguardobj;
 }
 void UTextBuffer::Serialize( FArchive& Ar )
 {
-	guard(UTextBuffer::Serialize);
+	FGuardObj Guard(TEXT("UTextBuffer::Serialize"), this);
 	Super::Serialize(Ar);
 	Ar << Pos << Top << Text;
-	unguardobj;
 }
 IMPLEMENT_CLASS(UTextBuffer);
 
@@ -5521,10 +5485,9 @@ UEnum::UEnum( UEnum* InSuperEnum )
 {}
 void UEnum::Serialize( FArchive& Ar )
 {
-	guard(UEnum::Serialize);
+	FGuardObj Guard(TEXT("UEnum::Serialize"), this);
 	Super::Serialize(Ar);
 	Ar << Names;
-	unguardobj;
 }
 IMPLEMENT_CLASS(UEnum);
 
@@ -5617,7 +5580,7 @@ INT UCommandlet::Main( const TCHAR* Parms )
 }
 void UCommandlet::execMain( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UCommandlet::execMain);
+	guardexecSlow(UCommandlet::execMain);
 
 	P_GET_STR(Parms);
 	P_FINISH;
@@ -5631,7 +5594,7 @@ void UCommandlet::execMain( FFrame& Stack, RESULT_DECL )
 	}
 	*(INT*)Result = Main( *Parms );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UCommandlet, INDEX_NONE, execMain );
 IMPLEMENT_CLASS(UCommandlet);

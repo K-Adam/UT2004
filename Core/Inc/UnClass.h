@@ -330,12 +330,12 @@ class CORE_API UStruct : public UField
 	}
 	UBOOL IsChildOf( const UStruct* SomeBase ) const
 	{
-		guardSlow(UStruct::IsChildOf);
+		guardobjSlow(UStruct::IsChildOf);
 		for( const UStruct* Struct=this; Struct; Struct=Struct->GetSuperStruct() )
 			if( Struct==SomeBase ) 
 				return 1;
 		return 0;
-		unguardobjSlow;
+		unguardSlow;
 	}
 	virtual TCHAR* GetNameCPP() const
 	{
@@ -584,24 +584,24 @@ class CORE_API UClass : public UState
 	}
 	UObject* GetDefaultObject()
 	{
-		guardSlow(UClass::GetDefaultObject);
+		guardobjSlow(UClass::GetDefaultObject);
 		check(Defaults.Num()==GetPropertiesSize());
 		return (UObject*)Defaults.GetTypedData();
-		unguardobjSlow;
+		unguardSlow;
 	}
 	const UObject* GetDefaultObject() const
 	{
-		guardSlow(UClass::GetDefaultObjectConst);
+		guardobjSlow(UClass::GetDefaultObjectConst);
 		check(Defaults.Num()==GetPropertiesSize());
 		return (UObject*)Defaults.GetTypedData();
-		unguardobjSlow;
+		unguardSlow;
 	}
 	class AActor* GetDefaultActor()
 	{
-		guardSlow(UClass::GetDefaultActor);
+		guardobjSlow(UClass::GetDefaultActor);
 		check(Defaults.Num());
 		return (AActor*)Defaults.GetTypedData();
-		unguardobjSlow;
+		unguardSlow;
 	}
 
 private:

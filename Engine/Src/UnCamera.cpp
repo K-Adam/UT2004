@@ -138,7 +138,7 @@ UViewport::UViewport() : RenderTarget(this)
 //
 void UViewport::Destroy()
 {
-	guard(UViewport::Destroy);
+	FGuardObj Guard(TEXT("UViewport::Destroy"), this);
 
 	// Temporary for editor!!
 	if( GetOuterUClient()->Engine->Audio && GetOuterUClient()->Engine->Audio->GetViewport()==this )
@@ -184,7 +184,6 @@ void UViewport::Destroy()
 	GetOuterUClient()->Viewports.RemoveItem( this );
 
 	Super::Destroy();
-	unguardobj;
 }
 
 /*---------------------------------------------------------------------------------------

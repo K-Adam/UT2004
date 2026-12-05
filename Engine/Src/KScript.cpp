@@ -244,7 +244,7 @@ void AKTire::preContactUpdate()
 // // //
 void AActor::execKGetRBQuaternion( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execKGetRBQuaternion);
+	guardexecSlow(AActor::execKGetRBQuaternion);
 	P_FINISH;
 
 	FQuat Res(0, 0, 0, 1);
@@ -272,7 +272,7 @@ void AActor::execKGetRBQuaternion( FFrame& Stack, RESULT_DECL )
 
 	*(FQuat*)Result = Res;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execKGetRigidBodyState( FFrame& Stack, RESULT_DECL )

@@ -47,7 +47,7 @@ IMPLEMENT_CLASS(UStateButton);
 // =======================================================================================================================================================
 UBOOL UGUIPage::MouseHover()
 {
-	guard(UGUIPage::MouseHover);
+	FGuardObj Guard(TEXT("UGUIPage::MouseHover"), this);
 
 	if (bAnimating)
 		return true;	// Ignore when animating in or out
@@ -56,12 +56,11 @@ UBOOL UGUIPage::MouseHover()
 		return true;
 
 	return false;
-	unguardobj;
 }
 
 UGUIComponent* UGUIPage::UnderCursor( FLOAT MouseX, FLOAT MouseY )
 {
-	guard(UGUIPage::UnderCursor);
+	FGuardObj Guard(TEXT("UGUIPage::UnderCursor"), this);
 
 	if ( bAnimating )
 		return NULL;
@@ -74,12 +73,11 @@ UGUIComponent* UGUIPage::UnderCursor( FLOAT MouseX, FLOAT MouseY )
 		Under = this;
 
 	return Under;
-	unguardobj;
 }
 
 void UGUIPage::Draw(UCanvas* Canvas)
 {
-	guard(GUIPage::Draw);
+	FGuardObj Guard(TEXT("GUIPage::Draw"), this);
 
 	if (!bVisible ||INVALIDRENDER )
 		return;
@@ -111,13 +109,11 @@ void UGUIPage::Draw(UCanvas* Canvas)
 		delegateOnRendered(Canvas);
 
 	RestoreCanvasState(Canvas);		// Restore the Canvas state
-
-	unguardobj;
 }
 
 UBOOL UGUIPage::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
 {
-	guard(UGUIPage::NativeKeyEvent);
+	FGuardObj Guard(TEXT("UGUIPage::NativeKeyEvent"), this);
 
 	if (bAnimating) return false;	// Ignore when animating in or out
 
@@ -171,13 +167,11 @@ UBOOL UGUIPage::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
 		C->eventCloseMenu(true);
 
 	return true;
-
-	unguardobj;
 }
 
 void UGUIPage::UpdateTimers(float DeltaTime)
 {
-	guard(UGUIPage::UpdateTimers);
+	FGuardObj Guard(TEXT("UGUIPage::UpdateTimers"), this);
 
 	if ( INVALIDMENU )
 		return;
@@ -224,12 +218,11 @@ void UGUIPage::UpdateTimers(float DeltaTime)
 			TimerCnt--;		// Make sure we dont trigger timers created in this timer cycle
 		}
 	}
-	unguardobj;
 }
 
 UBOOL UGUIPage::MousePressed(UBOOL IsRepeat)
 {
-	guard(UGUIPage::MousePressed);
+	FGuardObj Guard(TEXT("UGUIPage::MousePressed"), this);
 
 	if (bAnimating || INVALIDMENU ) return false;	// Ignore when animating in or out
 
@@ -247,13 +240,11 @@ UBOOL UGUIPage::MousePressed(UBOOL IsRepeat)
 
 	return bCaptureInput;
 
-	unguardobj;
-
 }
 
 UBOOL UGUIPage::MouseReleased()
 {
-	guard(UGUIPage::MouseReleased);
+	FGuardObj Guard(TEXT("UGUIPage::MouseReleased"), this);
 
 	if (bAnimating || INVALIDMENU ) return false;	// Ignore when animating in or out
 
@@ -264,8 +255,6 @@ UBOOL UGUIPage::MouseReleased()
 		return true;
 
 	return bCaptureInput || PerformHitTest(C->MouseX,C->MouseY);
-
-	unguardobj;
 }
 
 
@@ -277,17 +266,15 @@ UBOOL UGUIPage::MouseReleased()
 
 UBOOL UGUIPanel::PerformHitTest(INT MouseX, INT MouseY)
 {
-	guard(GUIPanel::PerformHitTest);
+	FGuardObj Guard(TEXT("GUIPanel::PerformHitTest"), this);
 	
 	return Super::PerformHitTest(MouseX, MouseY);
-
-	unguardobj;
 }
 
 
 void UGUIPanel::Draw(UCanvas* Canvas)
 {
-	guard(UGUPanel::Draw);
+	FGuardObj Guard(TEXT("UGUPanel::Draw"), this);
 
 	if (!bVisible || INVALIDRENDER )
 		return;
@@ -308,8 +295,6 @@ void UGUIPanel::Draw(UCanvas* Canvas)
 	if ( DELEGATE_IS_SET(OnPostDraw) )
 		delegateOnPostDraw(Canvas);
 
-	unguardobj;
-
 }
 
 // =======================================================================================================================================================
@@ -320,7 +305,7 @@ void UGUIPanel::Draw(UCanvas* Canvas)
 
 void UGUITabControl::PreDraw(UCanvas* Canvas)
 {
-	guard(GUITabControl::PreDraw);
+	FGuardObj Guard(TEXT("GUITabControl::PreDraw"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -507,14 +492,12 @@ void UGUITabControl::PreDraw(UCanvas* Canvas)
 			}
 		}
 	}
-
-	unguardobj;
 }
 
 
 void UGUITabControl::Draw(UCanvas* Canvas)
 {
-	guard(GUITabControl::Draw);
+	FGuardObj Guard(TEXT("GUITabControl::Draw"), this);
 
 	if (!bVisible || INVALIDRENDER )
 		return;
@@ -629,14 +612,12 @@ void UGUITabControl::Draw(UCanvas* Canvas)
 
 		ActiveTab->RestoreCanvasState(Canvas);	
 	}
-
-	unguardobj;
 }
 				 
 UGUIComponent* UGUITabControl::UnderCursor(FLOAT MouseX, FLOAT MouseY)
 {
 
-	guard(UGUITabControl::UnderCursor);
+	FGuardObj Guard(TEXT("UGUITabControl::UnderCursor"), this);
 	UGUIComponent* tComp(NULL);
 
 	if ( ActiveTab )
@@ -657,13 +638,11 @@ UGUIComponent* UGUITabControl::UnderCursor(FLOAT MouseX, FLOAT MouseY)
 	}
 
 	return NULL;
-
-	unguardobj;
 }
 
 UBOOL UGUITabControl::SpecialHit( UBOOL bForce )
 {
-	guard(UGUITabControl::SpecialHit);
+	FGuardObj Guard(TEXT("UGUITabControl::SpecialHit"), this);
 
 	if (UGUIComponent::SpecialHit(bForce))
 		return true;
@@ -672,12 +651,11 @@ UBOOL UGUITabControl::SpecialHit( UBOOL bForce )
 		return ActiveTab->MyPanel->SpecialHit(bForce);
 
 	return false;
-	unguardobj;
 }
 
 UBOOL UGUITabControl::MousePressed(UBOOL IsRepeat)
 {
-	guard(UGUITabControl::MousePressed);
+	FGuardObj Guard(TEXT("UGUITabControl::MousePressed"), this);
 
 	if (ActiveTab && ActiveTab->MyPanel !=NULL)
 	{
@@ -696,13 +674,11 @@ UBOOL UGUITabControl::MousePressed(UBOOL IsRepeat)
 
 	return false;
 
-	unguardobj;
-
 }
 
 UBOOL UGUITabControl::MouseReleased()
 {
-	guard(UGUITabControl::MouseReleased);
+	FGuardObj Guard(TEXT("UGUITabControl::MouseReleased"), this);
 
 	if (ActiveTab && ActiveTab->MyPanel !=NULL)
 	{
@@ -720,13 +696,11 @@ UBOOL UGUITabControl::MouseReleased()
 		return true;
 
 	return false;
-
-	unguardobj;
 }
 
 UBOOL UGUITabControl::IsFocusedOn( const UGUIComponent* Comp ) const
 {
-	guard(UGUITabControl::IsFocusedOn);
+	FGuardObj Guard(TEXT("UGUITabControl::IsFocusedOn"), this);
 
 	const UGUITabButton* TabComp = ConstCast<UGUITabButton>(Comp);
 	if ( TabComp )
@@ -738,7 +712,6 @@ UBOOL UGUITabControl::IsFocusedOn( const UGUIComponent* Comp ) const
 			return true;
 	}
 	return Super::IsFocusedOn(Comp);
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -749,31 +722,28 @@ UBOOL UGUITabControl::IsFocusedOn( const UGUIComponent* Comp ) const
 
 UBOOL UGUITabButton::MousePressed(UBOOL IsRepeat)	
 {
-	guard(GUITabButton::MousePressed);
+	FGuardObj Guard(TEXT("GUITabButton::MousePressed"), this);
 
 	// Attempt to SetFocus to this control
 	if ( !Super::MousePressed(IsRepeat) )
 		return false;
 
 	return true;
-
-	unguardobj;
 }		
 
 UBOOL UGUITabButton::MouseReleased()
 {
-	guard(GUITabButton::MouseReleased);
+	FGuardObj Guard(TEXT("GUITabButton::MouseReleased"), this);
 
 	if ( !Super::MouseReleased() )
 		return false;
 
 	return true;
-	unguardobj;
 }
 
 void UGUITabButton::Draw(UCanvas* Canvas)
 {
-	guard(UGUITabButton::Draw);
+	FGuardObj Guard(TEXT("UGUITabButton::Draw"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -793,13 +763,11 @@ void UGUITabButton::Draw(UCanvas* Canvas)
 	// OnRender is called by GUIComponent::Draw.
 
 	MenuState = CurrentState;
-
-	unguardobj;
 }
 
 UGUIComponent* UGUITabButton::UnderCursor(FLOAT MouseX, FLOAT MouseY)
 {
-	guard(UGUITabButton::UnderCursor);
+	FGuardObj Guard(TEXT("UGUITabButton::UnderCursor"), this);
 
 	if ( Super::UnderCursor(MouseX,MouseY) )
 		return this;
@@ -812,7 +780,6 @@ UGUIComponent* UGUITabButton::UnderCursor(FLOAT MouseX, FLOAT MouseY)
 	}
 
 	return NULL;
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -823,7 +790,7 @@ UGUIComponent* UGUITabButton::UnderCursor(FLOAT MouseX, FLOAT MouseY)
 
 void UGUILabel::Draw(UCanvas* Canvas)
 {
-	guard(GUILabel::Draw);
+	FGuardObj Guard(TEXT("GUILabel::Draw"), this);
 
 	if (!bVisible || INVALIDRENDER )
 		return;
@@ -1067,8 +1034,6 @@ void UGUILabel::Draw(UCanvas* Canvas)
 			}
 		}
 	}
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -1078,7 +1043,7 @@ void UGUILabel::Draw(UCanvas* Canvas)
 // =======================================================================================================================================================
 void UGUIBorder::Draw( UCanvas* Canvas )
 {
-	guard(UGUIBorder::Draw);
+	FGuardObj Guard(TEXT("UGUIBorder::Draw"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -1102,8 +1067,6 @@ void UGUIBorder::Draw( UCanvas* Canvas )
 	}
 
 	Style->DrawText(Canvas, MenuState, Left, Top, Width, Height, Justification, *Caption, FontScale );
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -1114,7 +1077,7 @@ void UGUIBorder::Draw( UCanvas* Canvas )
 
 void UGUITitleBar::PreDraw(UCanvas* Canvas)
 {
-	guard(GUITitleBar::PreDraw);
+	FGuardObj Guard(TEXT("GUITitleBar::PreDraw"), this);
 
 	// Calculate the Height
 
@@ -1175,7 +1138,6 @@ void UGUITitleBar::PreDraw(UCanvas* Canvas)
 	}
 
 	PreDrawControls(Canvas);
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -1186,7 +1148,7 @@ void UGUITitleBar::PreDraw(UCanvas* Canvas)
 
 void UGUIMenuOption::PreDraw(UCanvas* Canvas)
 {
-	guard(GUIMenuOption::PreDraw);
+	FGuardObj Guard(TEXT("GUIMenuOption::PreDraw"), this);
 
 	if ( (MyLabel==NULL) || (MyComponent==NULL) || INVALIDRENDER )
 		return;
@@ -1306,12 +1268,11 @@ void UGUIMenuOption::PreDraw(UCanvas* Canvas)
 	}
 
 	PreDrawControls(Canvas);
-	unguardobj;
 }
 
 UBOOL UGUIMenuOption::MousePressed( UBOOL IsRepeat )
 {
-	guard(UGUIMenuOption::MousePressed);
+	FGuardObj Guard(TEXT("UGUIMenuOption::MousePressed"), this);
 
 	if ( Super::MousePressed(IsRepeat) )
 		return true;
@@ -1320,12 +1281,11 @@ UBOOL UGUIMenuOption::MousePressed( UBOOL IsRepeat )
 		return UGUIComponent::MousePressed( IsRepeat );
 
 	return false;
-	unguardobj;
 }
 
 UBOOL UGUIMenuOption::MouseReleased()
 {
-	guard(UGUIMenuOption::MouseReleased);
+	FGuardObj Guard(TEXT("UGUIMenuOption::MouseReleased"), this);
 
 	if ( Super::MouseReleased() )
 		return true;
@@ -1334,8 +1294,6 @@ UBOOL UGUIMenuOption::MouseReleased()
 		return UGUIComponent::MouseReleased();
 
 	return false;
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -1346,7 +1304,7 @@ UBOOL UGUIMenuOption::MouseReleased()
 
 void UGUIButton::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUIButton::PreDraw);
+	FGuardObj Guard(TEXT("UGUIButton::PreDraw"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -1374,12 +1332,11 @@ void UGUIButton::PreDraw(UCanvas* Canvas)
 		ClientBounds[1] = Bounds[1] + Style->BorderOffsets[1];
 		ClientBounds[3] = Bounds[3] - Style->BorderOffsets[3];
 	}
-	unguardobj;
 }
 
 void UGUIButton::Draw(UCanvas* Canvas)
 {
-	guard(GUIButton::Draw);
+	FGuardObj Guard(TEXT("GUIButton::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -1435,8 +1392,6 @@ void UGUIButton::Draw(UCanvas* Canvas)
 
 		else Style->DrawText(Canvas, MenuState, ClientBounds[0], ClientBounds[1], ClientBounds[2] - ClientBounds[0], ClientBounds[3] - ClientBounds[1], CaptionAlign, *Caption, FontScale );
 	}
-
-	unguardobj;
 }
 // =======================================================================================================================================================
 // =======================================================================================================================================================
@@ -1447,7 +1402,7 @@ void UGUIButton::Draw(UCanvas* Canvas)
 
 void UStateButton::Draw(UCanvas* Canvas)
 {
-	guard(StateButton::Draw);
+	FGuardObj Guard(TEXT("StateButton::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -1489,8 +1444,6 @@ void UStateButton::Draw(UCanvas* Canvas)
 	else
 		Canvas->DrawTile(Graphic, CX, CY, mW, mH, 0, 0, mW, mH, 0, Canvas->Color, FPlane(0,0,0,0));
 	
-
-	unguardobj;
 }
 
 
@@ -1502,7 +1455,7 @@ void UStateButton::Draw(UCanvas* Canvas)
 
 void UGUIGFXButton::Draw(UCanvas* Canvas)
 {
-	guard(GUIGFXButton::Draw);
+	FGuardObj Guard(TEXT("GUIGFXButton::Draw"), this);
 
 	if (!bVisible || INVALIDRENDER )
 		return;
@@ -1561,8 +1514,6 @@ void UGUIGFXButton::Draw(UCanvas* Canvas)
 
 	else
 		Canvas->DrawTile(Graphic, CX, CY, dW, dH, 0, 0, mW, mH, 0, Canvas->Color, FPlane(0,0,0,0));
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -1572,7 +1523,7 @@ void UGUIGFXButton::Draw(UCanvas* Canvas)
 // =======================================================================================================================================================
 void UGUICheckBoxButton::Draw( UCanvas* Canvas )
 {
-	guard(UGUICheckBoxButton::Draw);
+	FGuardObj Guard(TEXT("UGUICheckBoxButton::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER)
 		return;
@@ -1647,8 +1598,6 @@ void UGUICheckBoxButton::Draw( UCanvas* Canvas )
 
 	else
 		Canvas->DrawTile(CheckedOverlay[Index], CX, CY, dW, dH, 0, 0, dW, dH, 0, Canvas->Color, FPlane(0,0,0,0));
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -1659,7 +1608,7 @@ void UGUICheckBoxButton::Draw( UCanvas* Canvas )
 
 void UGUIEditBox::Draw(UCanvas* Canvas)
 {
-	guard(GUIEditBox::Draw);
+	FGuardObj Guard(TEXT("GUIEditBox::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -1747,8 +1696,6 @@ void UGUIEditBox::Draw(UCanvas* Canvas)
 
 	Canvas->ClipX = OldClipX;
 	Canvas->ClipY = OldClipY;
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -1759,7 +1706,7 @@ void UGUIEditBox::Draw(UCanvas* Canvas)
 
 void UGUINumericEdit::PreDraw(UCanvas* Canvas)
 {
-	guard(GUINumericEdit::PreDraw);
+	FGuardObj Guard(TEXT("GUINumericEdit::PreDraw"), this);
 
 	if ( INVALIDRENDER || MySpinner == NULL || MyEditBox == NULL )
 		return;
@@ -1796,7 +1743,6 @@ void UGUINumericEdit::PreDraw(UCanvas* Canvas)
 	}
 
 	PreDrawControls(Canvas);
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -1807,7 +1753,7 @@ void UGUINumericEdit::PreDraw(UCanvas* Canvas)
 
 void UGUIFloatEdit::PreDraw(UCanvas* Canvas)
 {
-	guard(GUIFloatEdit::PreDraw);
+	FGuardObj Guard(TEXT("GUIFloatEdit::PreDraw"), this);
 
 	if ( INVALIDRENDER || MySpinner == NULL || MyEditBox == NULL )
 		return;
@@ -1844,7 +1790,6 @@ void UGUIFloatEdit::PreDraw(UCanvas* Canvas)
 	}
 
 	PreDrawControls(Canvas);
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -1856,7 +1801,7 @@ void UGUIFloatEdit::PreDraw(UCanvas* Canvas)
 void UGUIComboBox::PreDraw(UCanvas* Canvas)
 {
 
-	guard(UGUIComboBox::PreDraw);
+	FGuardObj Guard(TEXT("UGUIComboBox::PreDraw"), this);
 	
 	if ( Edit == NULL || MyShowListBtn == NULL || MyListBox == NULL || INVALIDRENDER )
 		return;
@@ -1913,8 +1858,6 @@ void UGUIComboBox::PreDraw(UCanvas* Canvas)
 	}
 
 	PreDrawControls(Canvas);	
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -1925,7 +1868,7 @@ void UGUIComboBox::PreDraw(UCanvas* Canvas)
 
 void UGUISplitter::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUISplitter::PreDraw);
+	FGuardObj Guard(TEXT("UGUISplitter::PreDraw"), this);
 	
 	if ( INVALIDRENDER )
 		return;
@@ -1934,13 +1877,11 @@ void UGUISplitter::PreDraw(UCanvas* Canvas)
 
 	SplitterUpdatePositions();
 	PreDrawControls(Canvas);	
-
-	unguardobj;
 }
 
 void UGUISplitter::Draw(UCanvas* Canvas)
 {
-	guard(UGUISplitter::Draw);
+	FGuardObj Guard(TEXT("UGUISplitter::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -1974,23 +1915,19 @@ void UGUISplitter::Draw(UCanvas* Canvas)
 			break;
 		}
 	}
-
-	unguardobj;
 }
 
 void UGUISplitter::execSplitterUpdatePositions(FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUISplitter::execSplitterUpdatePositions);
+	FGuardExec Guard(TEXT("UGUISplitter::execSplitterUpdatePositions"), Stack);
 
 	P_FINISH;
 	SplitterUpdatePositions();
-
-	unguardexec;
 }
 
 void UGUISplitter::SplitterUpdatePositions()
 {
-	guard(UGUISplitter::SplitterUpdatePositions);
+	FGuardObj Guard(TEXT("UGUISplitter::SplitterUpdatePositions"), this);
 
 	if ( !bVisible || INVALIDMENU )
 		return;
@@ -2018,12 +1955,11 @@ void UGUISplitter::SplitterUpdatePositions()
 		}
 		break;
 	}
-	unguardobj;
 }
 
 UBOOL UGUISplitter::MouseHover()
 {
-	guard(UGUISplitter::MouseHover);
+	FGuardObj Guard(TEXT("UGUISplitter::MouseHover"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -2067,13 +2003,11 @@ UBOOL UGUISplitter::MouseHover()
 	}
 
 	return false;
-
-	unguardobj;
 }
 
 UBOOL UGUISplitter::MousePressed(UBOOL IsRepeat)
 {
-	guard(UGUISplitter::MousePressed);
+	FGuardObj Guard(TEXT("UGUISplitter::MousePressed"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -2120,12 +2054,11 @@ UBOOL UGUISplitter::MousePressed(UBOOL IsRepeat)
 		return true;
 
 	return Super::MousePressed(IsRepeat);
-	unguardobj;
 }
 
 UBOOL UGUISplitter::MouseReleased()
 {
-	guard(UGUISplitter::MouseReleased);
+	FGuardObj Guard(TEXT("UGUISplitter::MouseReleased"), this);
 
 	if (bCaptureMouse)
 	{
@@ -2137,14 +2070,12 @@ UBOOL UGUISplitter::MouseReleased()
 	}
 
 	return Super::MouseReleased();
-
-	unguardobj;
 }
 
 
 UBOOL UGUISplitter::MouseMove(INT XDelta, INT YDelta)
 {
-	guard(UGUISplitter::MouseMove);
+	FGuardObj Guard(TEXT("UGUISplitter::MouseMove"), this);
 	Super::MouseMove(XDelta,YDelta);
 
 	if ( INVALIDMENU )
@@ -2178,7 +2109,6 @@ UBOOL UGUISplitter::MouseMove(INT XDelta, INT YDelta)
 		bCaptureMouse = 0;
 
 	return false;
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -2190,7 +2120,7 @@ UBOOL UGUISplitter::MouseMove(INT XDelta, INT YDelta)
 void UGUISlider::Draw(UCanvas* Canvas)
 {
 
-	guard(UGUISlider::Draw);
+	FGuardObj Guard(TEXT("UGUISlider::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER || MinValue == MaxValue )
 		return;
@@ -2238,7 +2168,6 @@ void UGUISlider::Draw(UCanvas* Canvas)
 
 		CaptionStyle->DrawText(Canvas, MenuState, AL, AT, AW, AH, Just, *delegateOnDrawCaption(), FontScale);
 	}
-	unguardobj;
 
 }
 
@@ -2250,7 +2179,7 @@ void UGUISlider::Draw(UCanvas* Canvas)
 
 void UGUIScrollZoneBase::Draw(UCanvas* Canvas)
 {
-	guard(UGUIScrollZoneBase::Draw);
+	FGuardObj Guard(TEXT("UGUIScrollZoneBase::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -2258,8 +2187,6 @@ void UGUIScrollZoneBase::Draw(UCanvas* Canvas)
 	Super::Draw(Canvas);
 
 	Style->Draw(Canvas, MenuState, ActualLeft(), ActualTop(), ActualWidth(), ActualHeight());
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -2270,7 +2197,7 @@ void UGUIScrollZoneBase::Draw(UCanvas* Canvas)
 
 void UGUIScrollBarBase::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUIScrollBarBase::PreDraw);
+	FGuardObj Guard(TEXT("UGUIScrollBarBase::PreDraw"), this);
 
 	UGUIComponent::PreDraw(Canvas);
 
@@ -2320,7 +2247,6 @@ void UGUIScrollBarBase::PreDraw(UCanvas* Canvas)
 	else MyGripButton->SetDims( AW, GripSize, AL, NewGripPos );
 
 	PreDrawControls(Canvas);	
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -2331,7 +2257,7 @@ void UGUIScrollBarBase::PreDraw(UCanvas* Canvas)
 
 void UGUISectionBackground::AutoPosition(TArray<UGUIComponent*>& Components, FLOAT PosL, FLOAT PosT, FLOAT PosR, FLOAT PosB, INT Col, FLOAT ColSpace)
 {
-	guard(UGUISectionBackground::AutoPosition);
+	FGuardObj Guard(TEXT("UGUISectionBackground::AutoPosition"), this);
 
 	PosT = Min<FLOAT>(PosT,PosB);
 	PosL = Min<FLOAT>(PosL,PosR);
@@ -2387,20 +2313,16 @@ void UGUISectionBackground::AutoPosition(TArray<UGUIComponent*>& Components, FLO
 		}
 
 	}
-
-	unguardobj;
 }
 
 void UGUISectionBackground::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUISectionBackground::PreDraw);
+	FGuardObj Guard(TEXT("UGUISectionBackground::PreDraw"), this);
 
 	if ( !CaptionStyle || INVALIDRENDER )
 		return;
 
 	Super::PreDraw(Canvas);
-
-	unguardobj;
 }
 
 void UGUISectionBackground::Draw(UCanvas* Canvas)
@@ -2471,7 +2393,7 @@ void UGUISectionBackground::Draw(UCanvas* Canvas)
 
 void UGUISpinnerButton::Draw(UCanvas* Canvas)
 {
-	guard(UGUISpinnerButton::Draw);
+	FGuardObj Guard(TEXT("UGUISpinnerButton::Draw"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -2501,8 +2423,6 @@ void UGUISpinnerButton::Draw(UCanvas* Canvas)
 		Canvas->DrawTile(Style->Images[MenuState],ActualLeft(),Y1,ActualWidth(),H,0,0, 32,16,0,Style->ImgColors[MSAT_Blurry],FPlane(0,0,0,0));
 		Canvas->DrawTile(Style->Images[MenuState],ActualLeft(),Y2,ActualWidth(),H,0,16,32,16,0,Style->ImgColors[MSAT_Blurry],FPlane(0,0,0,0));
 	}
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -2513,7 +2433,7 @@ void UGUISpinnerButton::Draw(UCanvas* Canvas)
 
 void UGUIImage::UpdateBounds()
 {
-	guard(UGUIImage::UpdateBounds);
+	FGuardObj Guard(TEXT("UGUIImage::UpdateBounds"), this);
 
 	FLOAT AW = ActualWidth(), AH = ActualHeight(), AL = ActualLeft(), AT = ActualTop();
 
@@ -2528,13 +2448,11 @@ void UGUIImage::UpdateBounds()
 	ClientBounds[3] = Bounds[3] - (AH * BorderOffsets[3]);
 
 	bPositioned = 1;
-
-	unguardobj;
 }
 
 void UGUIImage::Draw(UCanvas* Canvas)
 {
-	guard(GUIImage::Draw);
+	FGuardObj Guard(TEXT("GUIImage::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -2708,8 +2626,6 @@ void UGUIImage::Draw(UCanvas* Canvas)
 			Canvas->DrawTile(Image,AL,AT,AW,AH,0,0,AW,AH,0,Canvas->Color,FPlane(0,0,0,0)); 
 			break;
 	}
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -2720,7 +2636,7 @@ void UGUIImage::Draw(UCanvas* Canvas)
 
 void UCoolImage::Draw(UCanvas* Canvas)
 {
-	guard(UCoolImage::Draw);
+	FGuardObj Guard(TEXT("UCoolImage::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -2771,7 +2687,6 @@ void UCoolImage::Draw(UCanvas* Canvas)
 		Canvas->DrawTile(Image,x,y,mU * Anim.Scale ,mV * Anim.Scale, 0,0, mU,mV,0,FColor(255,255,255,Anim.Alpha),FPlane(0,0,0,0));
 
 	}
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -2782,7 +2697,7 @@ void UCoolImage::Draw(UCanvas* Canvas)
 
 void UGUIProgressBar::Draw(UCanvas* Canvas)
 {
-	guard(UGUIProgressBar::Draw);
+	FGuardObj Guard(TEXT("UGUIProgressBar::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -2869,7 +2784,6 @@ void UGUIProgressBar::Draw(UCanvas* Canvas)
 			case DRD_BottomToTop: Canvas->DrawTileStretched(BarTop, Left, Top + Height * (1 - Value/High), Width, Height * Value/High); break;
 		}		
 	}
-	unguardobj;
 }
 
 
@@ -2949,7 +2863,7 @@ void UGUIContextMenu::PreDraw(UCanvas* Canvas)
 
 void UGUIContextMenu::Draw(UCanvas* Canvas)
 {
-	guard(GUIContextMenu::Draw);
+	FGuardObj Guard(TEXT("GUIContextMenu::Draw"), this);
 
 	// Draw the Background
 	if (ContextItems.Num() < 1 || INVALIDRENDER )
@@ -3003,14 +2917,12 @@ void UGUIContextMenu::Draw(UCanvas* Canvas)
 	}
 
 	RestoreCanvasState(Canvas);
-	
-	unguardobj;
 }
 
 
 void UGUIContextMenu::UpdateIndex(INT MouseX, INT MouseY)
 {
-	guard(UGUIContextMenu::UpdateIndex);
+	FGuardObj Guard(TEXT("UGUIContextMenu::UpdateIndex"), this);
 
 	if ( INVALIDMENU )
 	{
@@ -3029,14 +2941,12 @@ void UGUIContextMenu::UpdateIndex(INT MouseX, INT MouseY)
 		ItemIndex = (MouseY - ClientBounds[1]) / ItemHeight;
 	else ItemIndex = INDEX_NONE;
 
-	unguardobj;
-
 }
 
 
 UBOOL UGUIContextMenu::KeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta)
 {
-	guard(UGUIContextMenu::KeyEvent);
+	FGuardObj Guard(TEXT("UGUIContextMenu::KeyEvent"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -3111,8 +3021,6 @@ UBOOL UGUIContextMenu::KeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta)
 
 	// Always swallow input when context menu is visible
 	return true;
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -3123,7 +3031,7 @@ UBOOL UGUIContextMenu::KeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta)
 
 void UGUIToolTip::PreDraw( UCanvas* Canvas )
 {
-	guard(UGUIToolTip::Draw);
+	FGuardObj Guard(TEXT("UGUIToolTip::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -3145,13 +3053,11 @@ void UGUIToolTip::PreDraw( UCanvas* Canvas )
 		eventUpdatePosition(Canvas);
 
 	UpdateBounds();
-
-	unguardobj;
 }
 
 void UGUIToolTip::Draw( UCanvas* Canvas )
 {
-	guard(UGUIToolTip::Draw);
+	FGuardObj Guard(TEXT("UGUIToolTip::Draw"), this);
 
 	if ( !bVisible ||INVALIDRENDER || bResetPosition )
 		return;
@@ -3183,13 +3089,11 @@ void UGUIToolTip::Draw( UCanvas* Canvas )
 		if ( Y > WinTop + (WinHeight - Style->BorderOffsets[3]) )
 			break;
 	}
-
-	unguardobj;
 }
 
 void UGUIToolTip::SetTip( FString& NewTip )
 {
-	guard(UGUIToolTip::SetTip);
+	FGuardObj Guard(TEXT("UGUIToolTip::SetTip"), this);
 
 	if ( Text != NewTip )
 	{
@@ -3198,17 +3102,14 @@ void UGUIToolTip::SetTip( FString& NewTip )
 	}
 	if ( bVisible )
 		bResetPosition = 1;
-
-	unguardobj;
 }
 
 void UGUIToolTip::execSetTip( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIToolTip::execSetTip);
+	FGuardExec Guard(TEXT("UGUIToolTip::execSetTip"), Stack);
 
 	P_GET_STR(NewTip);
 	P_FINISH;
 
 	SetTip(NewTip);
-	unguardexec;
 }

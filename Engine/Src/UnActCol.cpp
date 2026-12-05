@@ -1482,7 +1482,7 @@ FLOAT FCollisionHash::DistanceToHashPlane(INT X, FLOAT Dir, FLOAT Pos, INT Gran)
 //
 void FCollisionHash::CheckActorNotReferenced( AActor* Actor )
 {
-	guard(FCollisionHash::CheckActorNotReferenced);
+	TGuard Guard(TEXT("FCollisionHash::CheckActorNotReferenced"), [&]{ return FString::Printf( TEXT("(%s)"), Actor->GetFullName() ); });
 
 	#if DO_CHECK_SLOW
 	if( GIsSoaking && !GIsEditor )
@@ -1491,8 +1491,6 @@ void FCollisionHash::CheckActorNotReferenced( AActor* Actor )
 				if( Link->Actor == Actor )
 					appErrorf( TEXT("%s has collision hash fragments"), Actor->GetFullName() );
 	#endif
-
-	unguardf(( TEXT("(%s)"), Actor->GetFullName() ));
 }
 
 void FCollisionHash::CheckIsEmpty()

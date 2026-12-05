@@ -27,7 +27,7 @@ UBOOL UPackageMapLevel::CanSerializeObject( UObject* Obj )
 }
 UBOOL UPackageMapLevel::SerializeObject( FArchive& Ar, UClass* Class, UObject*& Object )
 {
-	guard(UPackageMapLevel::SerializeObject);
+	TGuard Guard(TEXT("UPackageMapLevel::SerializeObject"), [&]{ return FString::Printf( TEXT("(%s %s)"), Class->GetFullName(), Object->GetFullName() ); });
 	DWORD Index=0;
 	if( Ar.IsLoading() )
 	{
@@ -96,7 +96,6 @@ UBOOL UPackageMapLevel::SerializeObject( FArchive& Ar, UClass* Class, UObject*& 
 			return 1;
 		}
 	}
-	unguardf(( TEXT("(%s %s)"), Class->GetFullName(), Object->GetFullName() ));
 }
 IMPLEMENT_CLASS(UPackageMapLevel);
 

@@ -861,12 +861,10 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 //
 void UGameEngine::Serialize( FArchive& Ar )
 {
-	guard(UGameEngine::Serialize);
+	FGuardObj Guard(TEXT("UGameEngine::Serialize"), this);
 	Super::Serialize( Ar );
 
 	Ar << GLevel << GEntry << GPendingLevel;
-
-	unguardobj;
 }
 
 /*-----------------------------------------------------------------------------
@@ -897,7 +895,7 @@ void UGameEngine::CancelPending()
 //
 static void MatchViewportsToActors( UClient* Client, ULevel* Level, const FURL& URL, const TCHAR* MenuClassName )
 {
-	guard(MatchViewportsToActors);
+	TGuard Guard(TEXT("MatchViewportsToActors"), [&]{ return FString::Printf( TEXT("(%s)"), *Level->URL.Map ); });
 
 	for( INT i=0; i<Client->Viewports.Num(); i++ )
 	{
@@ -921,7 +919,6 @@ static void MatchViewportsToActors( UClient* Client, ULevel* Level, const FURL& 
 			}
 		}
 	}
-	unguardf(( TEXT("(%s)"), *Level->URL.Map ));
 }
 
 void UGameEngine::DefaultMD5()
@@ -3487,7 +3484,7 @@ int UGameEngine::PackageRevisionLevel()
 //
 void UGameEngine::Tick( FLOAT DeltaSeconds )
 {
-	guard(UGameEngine::Tick);
+	TGuard Guard(TEXT("UGameEngine::Tick"), [&]{ return FString::Printf( TEXT("Level %s"),*GLevel->GetLevelInfo()->Title ); });
 	INT LocalTickCycles=0;
 	clock(LocalTickCycles);
 
@@ -3761,8 +3758,6 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	GTicks++;
 	if( GScriptCallGraph )
 		GScriptCallGraph->Tick();
-
-	unguardf((TEXT("Level %s"),*GLevel->GetLevelInfo()->Title));
 }
 
 /*-----------------------------------------------------------------------------

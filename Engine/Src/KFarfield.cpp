@@ -908,7 +908,7 @@ MeBool KIntersect(McdModelPair *p, McdIntersectResult *result)
 	int type1 = McdModelGetGeometryType(p->model1);
 	int type2 = McdModelGetGeometryType(p->model2);
 
-	guard(Types);
+	{ TGuard Guard(TEXT("Types"), [&]{ return FString::Printf( TEXT("type1: %d, type2: %d"), type1, type2 ); });
 
 	///// TEMP DEBUGGING ////
 	if(type1 <= kMcdGeometryTypeNull || type1 >= kMcdGeometryBuiltInTypes || type2 <= kMcdGeometryTypeNull || type2 >= kMcdGeometryBuiltInTypes)
@@ -988,7 +988,7 @@ MeBool KIntersect(McdModelPair *p, McdIntersectResult *result)
 
 	return 1;  // intersect function found
 
-	unguardf(( TEXT("type1: %d, type2: %d"), type1, type2 ));
+	}
 
 	unguard;
 }

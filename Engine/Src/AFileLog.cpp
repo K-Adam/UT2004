@@ -24,7 +24,7 @@ static UBOOL SandboxMayWrite( INT Bytes )
 
 void AFileLog::execOpenLog( FFrame& Stack, RESULT_DECL )
 {
-	guard(AFileLog::execOpenLog);
+	FGuardExec Guard(TEXT("AFileLog::execOpenLog"), Stack);
 
 	P_GET_STR(FName);
 	P_GET_STR(FExt);
@@ -72,23 +72,20 @@ void AFileLog::execOpenLog( FFrame& Stack, RESULT_DECL )
 	LogAr = (PTRINT) GFileManager->CreateFileWriter( *TempFileName, FILEWRITE_EvenIfReadOnly + FILEWRITE_Append );
 	if (!LogAr)
 		debugf(TEXT("Failed to open user log %s"),*LogFileName);
-
-	unguardexec;
 }
 
 void AFileLog::execCloseLog( FFrame& Stack, RESULT_DECL )
 {
-	guard(AFileLog::execCloseLog);
+	FGuardExec Guard(TEXT("AFileLog::execCloseLog"), Stack);
 	P_FINISH;
 
 	FinishLog();
-	unguardexec;
 }
 
 
 void AFileLog::execLogf( FFrame& Stack, RESULT_DECL )
 {
-	guard(AFileLog::execLogf);
+	FGuardExec Guard(TEXT("AFileLog::execLogf"), Stack);
 	P_GET_STR(Data);
 	P_FINISH;
 
@@ -104,8 +101,6 @@ void AFileLog::execLogf( FFrame& Stack, RESULT_DECL )
 		AnsiStr(i) = ToAnsi((*LogString)[i] );
 
 	((FArchive*)LogAr)->Serialize( AnsiStr.GetTypedData(), AnsiStr.Num() );
-
-	unguardexec;
 }
 
 void AFileLog::FinishLog()

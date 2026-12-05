@@ -851,6 +851,8 @@ int RunEngine( const TCHAR* CmdLine )
 	try
 	{
 #endif
+	appGuarded( [&]
+	{
 
 		// Init core.
 		GIsClient = GIsGuarded = 1;
@@ -955,6 +957,7 @@ snprintf(&blah, 1, "%d%d%d", GLoadedSDLDrv, GLoadedOpenGLDrv, GLoadedALAudio);
 
 		appPreExit();
 		GIsGuarded = 0;
+	} );
 #ifndef UT_DEBUG
 	}
 	catch( ... )

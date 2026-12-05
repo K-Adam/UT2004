@@ -142,10 +142,10 @@ void AEmitter::Kill()
 // Script execKill();
 void AEmitter::execKill( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AEmitter::execKill);
+	guardexecSlow(AEmitter::execKill);
 	P_FINISH;
 	Kill();
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // Global tick

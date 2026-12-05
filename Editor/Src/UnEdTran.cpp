@@ -60,10 +60,9 @@ private:
 		,	Serializer	( InSerializer )
 		,	Destructor	( InDestructor )
 		{
-			guard(FObjectRecord::FObjectRecord);
+			TGuard Guard(TEXT("FObjectRecord::FObjectRecord"), [&]{ return FString::Printf( Array ? TEXT("(%s %i)") : TEXT("(%s)"), Object->GetFullName(), Index ); });
 			FWriter Writer( Data );
 			SerializeContents( Writer, Oper );
-			unguardf(( Array ? TEXT("(%s %i)") : TEXT("(%s)"), Object->GetFullName(), Index ));
 		}
 
 		// Functions.
@@ -115,7 +114,7 @@ private:
 		}
 		void Restore( FTransaction* Owner )
 		{
-			guard(FObjectRecord::Restore);
+			TGuard Guard(TEXT("FObjectRecord::Restore"), [&]{ return FString::Printf( Array ? TEXT("(%s %i)") : TEXT("(%s)"), Object->GetFullName(), Index ); });
 			if( !Restored )
 			{
 				Restored = 1;
@@ -133,7 +132,6 @@ private:
 					Oper *= -1;
 				}
 			}
-			unguardf(( Array ? TEXT("(%s %i)") : TEXT("(%s)"), Object->GetFullName(), Index ));
 		}
 		friend FArchive& operator<<( FArchive& Ar, FObjectRecord& R )
 		{

@@ -9,6 +9,10 @@
 // Core includes.
 #include "CorePrivate.h"
 #include "FConfigCacheIni.h"
+#include <exception>
+#if _MSC_VER
+	#include <excpt.h>
+#endif
 
 /*-----------------------------------------------------------------------------
 	FOutputDevice implementation.
@@ -60,12 +64,11 @@ void FOutputDevice::Logf( const TCHAR* Fmt, ... )
 
 void FArray::Realloc( INT ElementSize )
 {
-	guard(FArray::Realloc);
+	TGuard Guard(TEXT("FArray::Realloc"), [&]{ return FString::Printf( TEXT("%i*%i"), ArrayMax, ElementSize ); });
 	QWORD Size = (QWORD)ArrayMax * ElementSize;
 	if( ArrayMax<0 || Size>MAXINT )
 		appErrorf( TEXT("FArray::Realloc bad size %i*%i"), ArrayMax, ElementSize );
 	Data = appRealloc( Data, (SIZE_T)Size, TEXT("FArray") );
-	unguardf(( TEXT("%i*%i"), ArrayMax, ElementSize ));
 }
 
 void FArray::Remove( INT Index, INT Count, INT ElementSize )
@@ -2128,6 +2131,14 @@ CORE_API const TCHAR* appCmdLine()
 	return GCmdLine;
 }
 
+static void GuardTerminate()
+{
+	appGuardHistory();
+	if( GLog )
+		GLog->Flush();
+	abort();
+}
+
 CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* InMalloc, FOutputDevice* InLog, FOutputDeviceError* InError, FFeedbackContext* InWarn, FFileManager* InFileManager, FConfigCache*(*ConfigFactory)(), UBOOL RequireConfig )
 {
 	guard(appInit);
@@ -2306,6 +2317,7 @@ CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* 
 
 	// Platform specific init.
 	appPlatformInit();
+	std::set_terminate( GuardTerminate );
 
 	unguard;
 }
@@ -2481,30 +2493,95 @@ CORE_API void VARARGS appUnwindf( const TCHAR* Fmt, ... )
 	debugf( NAME_Critical, TEXT("%s"), TempStr );
 }
 
-
-#if DO_PORTABLE_GUARD_BLOCKS
-INT UnGuardBlock::GuardIndex = 0;
-const char *UnGuardBlock::GuardTexts[MAX_PORTABLE_GUARD_BLOCKS];
-
-void UnGuardBlock::GetBackTrace(FString &str)
+CORE_API FGuardFrame*& appGuardTop()
 {
-    INT i = MAX_PORTABLE_GUARD_BLOCKS;
-    if (GuardIndex < i)
-        i = GuardIndex;
+	static thread_local FGuardFrame* Top = NULL;
+	return Top;
+}
 
-    if (!i)
-        str = "(no backtrace available.)";
-    else
-    {
-        str = GuardTexts[i];
-        while ( --i > 0 )
-        {
-            str += TEXT(" <- ");
-            str += GuardTexts[i];
-        }
-    }
+static void DescribeFrame( const FGuardFrame* Frame, FString* Out )
+{
+	*Out = Frame->Describe( Frame->Context );
+}
+
+// A description reads objects that may be what broke.
+static UBOOL DescribeFrameSafely( const FGuardFrame* Frame, FString* Out )
+{
+#if _MSC_VER
+	__try
+	{
+		DescribeFrame( Frame, Out );
+		return 1;
+	}
+	__except( EXCEPTION_EXECUTE_HANDLER )
+	{
+		return 0;
+	}
+#else
+	DescribeFrame( Frame, Out );
+	return 1;
+#endif
+}
+
+CORE_API void appGuardHistory( UBOOL WithDescriptions )
+{
+	// The history fills up long before this, a deep recursion would otherwise log every frame.
+	enum { MAX_FRAMES=128 };
+	static FGuardFrame* Next = NULL;
+	static FGuardFrame** Owner = NULL;
+	static INT Frames = 0;
+	if( !Frames )
+	{
+		Owner = &appGuardTop();
+		Next  = *Owner;
+	}
+	// Another thread failing meanwhile must not walk this thread's frames.
+	else if( Owner!=&appGuardTop() )
+		return;
+	// Moving past the frame first lets a failure inside a description continue with the next one.
+	while( Next && Frames++<MAX_FRAMES )
+	{
+		const FGuardFrame* Frame = Next;
+		Next = Frame->Prev;
+		appUnwindf( TEXT("%s"), Frame->Name );
+		FString Text;
+		if( WithDescriptions && Frame->Describe && DescribeFrameSafely( Frame, &Text ) )
+			appUnwindf( TEXT("%s"), *Text );
+	}
+}
+
+CORE_API FString appGuardObjectText( const void* Object )
+{
+	return FString::Printf( TEXT("(%s)"), ((const UObject*)Object)->GetFullName() );
+}
+
+CORE_API FString appGuardExecText( const void* Frame )
+{
+	const FFrame& Stack = *(const FFrame*)Frame;
+	return FString::Printf( TEXT("(%s @ %s : %04X)"), Stack.Object->GetFullName(), Stack.Node->GetFullName(), Stack.Code - Stack.Node->Script.GetTypedData() );
+}
+
+#if _MSC_VER
+static INT GuardFilter()
+{
+	appGuardHistory();
+	return EXCEPTION_CONTINUE_SEARCH;
 }
 #endif
+
+CORE_API void appGuardedCall( void (*Func)( void* ), void* Arg )
+{
+#if _MSC_VER
+	__try
+	{
+		Func( Arg );
+	}
+	__except( GuardFilter() )
+	{}
+#else
+	Func( Arg );
+#endif
+}
 
 /*-----------------------------------------------------------------------------
 	USystem.

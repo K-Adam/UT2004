@@ -385,7 +385,7 @@ void UEditorEngine::ExecMacro( const TCHAR* Filename, FOutputDevice& Ar )
 //
 UBOOL UEditorEngine::SafeExec( const TCHAR* InStr, FOutputDevice& Ar )
 {
-	guard(UEditorEngine::SafeExec);
+	TGuard Guard(TEXT("UEditorEngine::SafeExec"), [&]{ return FString::Printf( TEXT("(%s)"), InStr ); });
 	TCHAR TempFname[MAX_EDCMD], TempStr[MAX_EDCMD], TempName[NAME_SIZE];
 	const TCHAR* Str=InStr;
 	if( ParseCommand(&Str,TEXT("MACRO")) || ParseCommand(&Str,TEXT("EXEC")) )//oldver (exec)
@@ -1436,7 +1436,6 @@ UBOOL UEditorEngine::SafeExec( const TCHAR* InStr, FOutputDevice& Ar )
 		}
 	}
 	return 0;
-	unguardf(( TEXT("(%s)"), InStr ));
 }
 
 /*-----------------------------------------------------------------------------
@@ -4577,7 +4576,7 @@ UBOOL UEditorEngine::Exec_Level( const TCHAR* Str, FOutputDevice& Ar )
 			AActor* Actor = Level->Actors(i);
 			if( Actor )
 			{
-				guard(CheckingActors);
+				TGuard Guard(TEXT("CheckingActors"), [&]{ return FString::Printf( TEXT("(%i %s)"), i, Actor->GetFullName() ); });
 				check(Actor->GetClass()!=NULL);
 				check(Actor->GetStateFrame());
 				check(Actor->GetStateFrame()->Object==Actor);
@@ -4586,7 +4585,6 @@ UBOOL UEditorEngine::Exec_Level( const TCHAR* Str, FOutputDevice& Ar )
 				check(Actor->GetLevel()==Level);
 				check(Actor->GetLevel()->Actors(0)!=NULL);
 				check(Actor->GetLevel()->Actors(0)==Actor->Level);
-				unguardf(( TEXT("(%i %s)"), i, Actor->GetFullName() ));
 			}
 		}
 
@@ -5205,7 +5203,7 @@ UBOOL UEditorEngine::Exec( const TCHAR* Stream, FOutputDevice& Ar )
 {
 	TCHAR CommandTemp[MAX_EDCMD];
 	TCHAR ErrorTemp[256]=TEXT("Setup: ");
-	guard(UEditorEngine::Exec);
+	{ TGuard Guard(TEXT("UEditorEngine::Exec"), [&]{ return FString::Printf( TEXT("(%s)%s"), ErrorTemp, appStrlen(ErrorTemp)>=69 ? TEXT("..") : TEXT("") ); });
 	UBOOL Processed=0;
 
 	// Echo the command to the log window
@@ -5597,7 +5595,7 @@ UBOOL UEditorEngine::Exec( const TCHAR* Stream, FOutputDevice& Ar )
 		return 1;
 	}
 	return Processed;
-	unguardf(( TEXT("(%s)%s"), ErrorTemp, appStrlen(ErrorTemp)>=69 ? TEXT("..") : TEXT("") ));
+	}
 }
 
 /*-----------------------------------------------------------------------------

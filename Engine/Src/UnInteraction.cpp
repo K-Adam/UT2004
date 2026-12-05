@@ -17,7 +17,7 @@ IMPLEMENT_CLASS(UBaseGUIController);
 //
 void UInteraction::execInitialize( FFrame& Stack, RESULT_DECL )
 {
-	guard(UInteraction::_Init);
+	FGuardExec Guard(TEXT("UInteraction::_Init"), Stack);
 
 	P_FINISH;
 
@@ -27,13 +27,11 @@ void UInteraction::execInitialize( FFrame& Stack, RESULT_DECL )
 	// Signal the Initialized event in script
 
 	eventInitialized();
-
-	unguardexec;
 }
 
 void UInteraction::execConsoleCommand( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UInteraction::execConsoleCommand);
+	guardexecSlow(UInteraction::execConsoleCommand);
 
 	P_GET_STR(S);
 	P_FINISH;
@@ -53,7 +51,7 @@ void UInteraction::execConsoleCommand( FFrame& Stack, RESULT_DECL )
 	else
 		*(DWORD*)Result = Master->Exec( *S, Ar );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // Converts a world location in to Screen X/Y coordinates

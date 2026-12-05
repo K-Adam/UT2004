@@ -31,7 +31,7 @@ UBOOL UInteractionMaster::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 
 void UInteractionMaster::execTravel(FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UInteractionMaster::execTravel);
+	guardexecSlow(UInteractionMaster::execTravel);
 
 	P_GET_STR(NewURL);
 	P_FINISH;
@@ -41,7 +41,7 @@ void UInteractionMaster::execTravel(FFrame& Stack, RESULT_DECL )
 
 	Client->Engine->SetClientTravel( Client->Viewports(0), *NewURL, 0, TRAVEL_Absolute );
 
-	unguardexecSlow
+	unguardSlow;
 }
 
 

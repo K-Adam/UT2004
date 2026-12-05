@@ -41,7 +41,7 @@ public:
 	{}
 	void* Malloc( size_t Size, const TCHAR* Tag )
 	{
-		guard(FMallocDebug::Malloc);
+		TGuard Guard(TEXT("FMallocDebug::Malloc"), [&]{ return FString::Printf( TEXT("%i %s"), Size, Tag ); });
 		checkSlow(MemInited);
 		check((INT)Size>=0);
 		FMemDebug* Ptr = NULL;
@@ -81,11 +81,10 @@ public:
 		GAllocatedMemory += Size;
 
 		return Ptr+1;
-		unguardf(( TEXT("%i %s"), Size, Tag ));
 	}
 	void* Realloc( void* InPtr, size_t NewSize, const TCHAR* Tag )
 	{
-		guard(FMallocDebug::Realloc);
+		TGuard Guard(TEXT("FMallocDebug::Realloc"), [&]{ return FString::Printf( TEXT("%08X %i %s"), (INT)InPtr, NewSize, Tag ); });
 		checkSlow(MemInited);
 		if( InPtr && NewSize )
 		{
@@ -106,7 +105,6 @@ public:
 				appFree( InPtr );
 			return NULL;
 		}
-		unguardf(( TEXT("%08X %i %s"), (INT)InPtr, NewSize, Tag ));
 	}
 	void Free( void* InPtr )
 	{

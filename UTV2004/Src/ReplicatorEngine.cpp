@@ -934,10 +934,10 @@ void UReplicatorEngine::NotifyReceivedText( UNetConnection* Connection, const TC
 			Parse( Text, TEXT("PKG="), PackageName, ARRAY_COUNT(PackageName) );
 			Parse( Text, TEXT("FNAME="), Info.URL );
 
-			guard(CreateUsesPackage);
+			{ TGuard Guard(TEXT("CreateUsesPackage"), [&]{ return FString::Printf( TEXT("PackageName=(%s) Text=(%s)"),PackageName,Text ); });
 			Info.Parent = CreatePackage(NULL,PackageName);
 
-			unguardf((TEXT("PackageName=(%s) Text=(%s)"),PackageName,Text));
+			}
 		}
 		else if( ParseCommand( &Text, TEXT("FAILCODE") ) || ParseCommand(&Text, TEXT("BRAWL")) || ParseCommand(&Text, TEXT("FAILURE")))
 		{

@@ -66,6 +66,7 @@ public:
 			{
 				appStrncat( GErrorHist, LocalizeError("History",TEXT("Core")), ARRAY_COUNT(GErrorHist) );
 				appStrncat( GErrorHist, TEXT(": "), ARRAY_COUNT(GErrorHist) );
+				appGuardHistory();
 			}
 			else
 			{

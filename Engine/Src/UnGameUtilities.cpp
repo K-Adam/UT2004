@@ -16,7 +16,7 @@
 
 void AActor::execGetNextInt( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execGetNextInt);
+	FGuardExec Guard(TEXT("AActor::execGetNextInt"), Stack);
 
 	P_GET_STR(ClassName);
 	P_GET_INT(CurrentInt);
@@ -31,13 +31,11 @@ void AActor::execGetNextInt( FFrame& Stack, RESULT_DECL )
 		GetRegistryObjects( List, UClass::StaticClass(), TempClass, 0 );
 		*StringResult = (CurrentInt<List.Num()) ? List(CurrentInt).Object : FString(TEXT(""));
 	}
-
-	unguardexec;
 }
 // rjp --
 void AActor::execGetAllInt( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execGetAllInt);
+	FGuardExec Guard(TEXT("AActor::execGetAllInt"), Stack);
 
 	P_GET_STR(MetaClass);
 	P_GET_TARRAY_REF(Entries,FString);
@@ -56,13 +54,11 @@ void AActor::execGetAllInt( FFrame& Stack, RESULT_DECL )
 		for (INT i = 0; i < List.Num(); i++)
 			new(*Entries) FString(List(i).Object);
 	}
-
-	unguardexec;
 }
 // --rjp
 void AActor::execGetNextIntDesc( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execGetNextIntDesc);
+	FGuardExec Guard(TEXT("AActor::execGetNextIntDesc"), Stack);
 
 	P_GET_STR(ClassName);
 	P_GET_INT(CurrentInt);
@@ -82,13 +78,11 @@ void AActor::execGetNextIntDesc( FFrame& Stack, RESULT_DECL )
 		*EntryName = (CurrentInt<List.Num()) ? List(CurrentInt).Object : FString(TEXT(""));
 		*Description = (CurrentInt<List.Num()) ? List(CurrentInt).Description : FString(TEXT(""));
 	}
-
-	unguardexec;
 }
 // rjp --
 void AActor::execGetAllIntDesc( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execGetAllIntDesc);
+	FGuardExec Guard(TEXT("AActor::execGetAllIntDesc"), Stack);
 
 	// Possible memory stompage:
 	// script calls native function that returns a dynamic array, but script doesn't assign the result to a variable
@@ -110,13 +104,11 @@ void AActor::execGetAllIntDesc( FFrame& Stack, RESULT_DECL )
 			new(*Description) FString(List(i).Description);
 		}
 	}
-
-	unguardexec;
 }
 // --rjp
 void AActor::execGetCacheEntry( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execGetCacheEntry);
+	FGuardExec Guard(TEXT("AActor::execGetCacheEntry"), Stack);
 	P_GET_INT(Num);
 	P_GET_STR_REF(GUID);
 	P_GET_STR_REF(Filename);
@@ -147,12 +139,11 @@ void AActor::execGetCacheEntry( FFrame& Stack, RESULT_DECL )
 		}
 	}
 	*(UBOOL*)Result = 0;
-	unguardexec;
 }
 
 void AActor::execMoveCacheEntry( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execMoveCacheEntry);
+	FGuardExec Guard(TEXT("AActor::execMoveCacheEntry"), Stack);
 	P_GET_STR(GUID);
 	P_GET_STR_OPTX(NewFilename,TEXT(""));
 	P_FINISH;
@@ -160,12 +151,11 @@ void AActor::execMoveCacheEntry( FFrame& Stack, RESULT_DECL )
 	// Moving a downloaded package into a Paths folder lets a server replace or install packages that load at every
 	// start, so the cache keeps its files.
 	*(UBOOL*)Result = 0;
-	unguardexec;
 }
 
 void AActor::execGetURLMap( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execGetURLMap);
+	FGuardExec Guard(TEXT("AActor::execGetURLMap"), Stack);
 
 	P_GET_UBOOL_OPTX(bIncludeOptions,0);
 	P_FINISH;
@@ -176,13 +166,11 @@ void AActor::execGetURLMap( FFrame& Stack, RESULT_DECL )
 	StringResult = GE->LastURL.Map;
 	if ( bIncludeOptions )
 		StringResult += GE->LastURL.OptionString(1);
-
-	unguardexec;
 }
 
 void AActor::execGetNextSkin( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execGetNextSkin);
+	FGuardExec Guard(TEXT("AActor::execGetNextSkin"), Stack);
 
 	P_GET_STR(Prefix);
 	P_GET_STR(CurrentSkin);
@@ -255,13 +243,11 @@ void AActor::execGetNextSkin( FFrame& Stack, RESULT_DECL )
 		*SkinName = TEXT("");
 		*SkinDesc = TEXT("");
 	}
-
-	unguardexec;
 }
 
 void AActor::execGetMapName( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execGetMapName);
+	FGuardExec Guard(TEXT("AActor::execGetMapName"), Stack);
 
 	P_GET_STR(Prefix);
 	P_GET_STR(MapName);
@@ -337,13 +323,11 @@ void AActor::execGetMapName( FFrame& Stack, RESULT_DECL )
 		*(FString*)Result = MapNames(0);
 	else
 		*(FString*)Result = FString(TEXT(""));
-
-	unguardexec;
 }
 
 void AGameInfo::execLoadMapList(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execGetMapList);
+	FGuardExec Guard(TEXT("GUIController::execGetMapList"), Stack);
 
 	P_GET_STR(Prefix);
 	P_GET_TARRAY_REF(Maps, FString);
@@ -385,6 +369,5 @@ void AGameInfo::execLoadMapList(FFrame& Stack, RESULT_DECL )
 			}
 		}
 	}
-	unguardexec;
 }
 

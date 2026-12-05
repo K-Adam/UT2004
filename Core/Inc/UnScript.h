@@ -168,10 +168,10 @@ inline FFrame::FFrame( UObject* InObject, UStruct* InNode, INT CodeOffset, void*
 {}
 FORCEINLINE void FFrame::Step( UObject* Context, RESULT_DECL )
 {
-	guardSlow(FFrame::Step);
+	guardfSlow(FFrame::Step,(( TEXT("(%s @ %s : %04X)"), Object->GetFullName(), Node->GetFullName(), Code - Node->Script.GetTypedData() )));
 	INT B = *Code++;
 	(Context->*GNatives[B])( *this, Result );
-	unguardfSlow(( TEXT("(%s @ %s : %04X)"), Object->GetFullName(), Node->GetFullName(), Code - Node->Script.GetTypedData() ));
+	unguardSlow;
 }
 // Inlined so the 1 KB buffer lives in the caller's frame rather than being set up per statement.
 FORCEINLINE void GStepStatement( FFrame& Stack, UObject* Context )

@@ -89,7 +89,7 @@ void ATcpLink::PostScriptDestroyed()
 //
 void ATcpLink::execBindPort( FFrame& Stack, RESULT_DECL )
 {
-	guard(ATcpLink::execBindPort);
+	FGuardExec Guard(TEXT("ATcpLink::execBindPort"), Stack);
 	P_GET_INT_OPTX(InPort,0);
 	P_GET_UBOOL_OPTX(bUseNextAvailable,0);
 	P_FINISH;
@@ -132,7 +132,6 @@ void ATcpLink::execBindPort( FFrame& Stack, RESULT_DECL )
 	}
 	else Stack.Logf( TEXT("BindPort: IpDrv is not initialized") );
 	*(INT*)Result = 0;
-	unguardexec;
 }
 
 //
@@ -140,7 +139,7 @@ void ATcpLink::execBindPort( FFrame& Stack, RESULT_DECL )
 //
 void ATcpLink::execIsConnected( FFrame& Stack, RESULT_DECL )
 {
-	guard(ATcpLink::execIsConnected);
+	FGuardExec Guard(TEXT("ATcpLink::execIsConnected"), Stack);
 	P_FINISH;
 
 	fd_set SocketSet;
@@ -176,7 +175,6 @@ void ATcpLink::execIsConnected( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(DWORD*)Result = 0;
-	unguardexec;
 }
 
 //
@@ -184,7 +182,7 @@ void ATcpLink::execIsConnected( FFrame& Stack, RESULT_DECL )
 //
 void ATcpLink::execListen( FFrame& Stack, RESULT_DECL )
 {
-	guard(ATcpLink::execListen);
+	FGuardExec Guard(TEXT("ATcpLink::execListen"), Stack);
 	P_FINISH;
 
 	if ( GIpDrvInitialized && (GetSocket() != INVALID_SOCKET) )
@@ -213,8 +211,6 @@ void ATcpLink::execListen( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(DWORD*)Result = 1;
-
-	unguardexec;
 }
 
 //
@@ -525,7 +521,7 @@ void ATcpLink::PollConnections()
 //
 void ATcpLink::execOpen( FFrame& Stack, RESULT_DECL )
 {
-	guard(ATcpLink::execOpen);
+	FGuardExec Guard(TEXT("ATcpLink::execOpen"), Stack);
 	P_GET_STRUCT( FIpAddr, Addr );
 	P_FINISH;
 
@@ -548,8 +544,6 @@ void ATcpLink::execOpen( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(DWORD*) Result = 1;
-
-	unguardexec;
 }
 
 //
@@ -593,7 +587,7 @@ void ATcpLink::CheckConnectionAttempt()
 //
 void ATcpLink::execClose( FFrame& Stack, RESULT_DECL )
 {
-	guard(ATcpLink::execClose);
+	FGuardExec Guard(TEXT("ATcpLink::execClose"), Stack);
 	P_FINISH;
 	if( GPendingLinks.Remove( this ) )
 	{
@@ -618,7 +612,6 @@ void ATcpLink::execClose( FFrame& Stack, RESULT_DECL )
 			LinkState = STATE_ConnectClosePending;
 	}
 	*(DWORD*) Result = 1;
-	unguardexec;
 }
 
 //
@@ -658,7 +651,7 @@ void ATcpLink::ShutdownConnection()
 //
 void ATcpLink::execReadText( FFrame& Stack, RESULT_DECL )
 {
-	guard(ATcpLink::execReadText);
+	FGuardExec Guard(TEXT("ATcpLink::execReadText"), Stack);
 
 	P_GET_STR_REF( Str );
 	P_FINISH;
@@ -687,7 +680,6 @@ void ATcpLink::execReadText( FFrame& Stack, RESULT_DECL )
 		}
 	}
 	*(DWORD*)Result = 0;
-	unguardexec;
 }
 
 //
@@ -724,7 +716,7 @@ UBOOL ATcpLink::FlushSendBuffer()
 //
 void ATcpLink::execSendBinary( FFrame& Stack, RESULT_DECL )
 {
-	guard(ATcpLink::execSendBinary);
+	FGuardExec Guard(TEXT("ATcpLink::execSendBinary"), Stack);
 	P_GET_INT(Count);
 	P_GET_ARRAY_REF(BYTE,B);
 	P_FINISH;
@@ -741,7 +733,6 @@ void ATcpLink::execSendBinary( FFrame& Stack, RESULT_DECL )
 		return;
 	}
 	*(DWORD*)Result = 0;
-	unguardexec;
 }
 
 //
@@ -750,7 +741,7 @@ void ATcpLink::execSendBinary( FFrame& Stack, RESULT_DECL )
 //
 void ATcpLink::execSendText( FFrame& Stack, RESULT_DECL )
 {
-	guard(ATcpLink::execSendText);
+	FGuardExec Guard(TEXT("ATcpLink::execSendText"), Stack);
 
 	P_GET_STR( Str );
 	P_FINISH;
@@ -777,7 +768,6 @@ void ATcpLink::execSendText( FFrame& Stack, RESULT_DECL )
 		return;
 	}
 	*(DWORD*)Result = 0;
-	unguardexec;
 }
 
 //
@@ -785,7 +775,7 @@ void ATcpLink::execSendText( FFrame& Stack, RESULT_DECL )
 //
 void ATcpLink::execReadBinary( FFrame& Stack, RESULT_DECL )
 {
-	guard(ATcpLink::execReadBinary);
+	FGuardExec Guard(TEXT("ATcpLink::execReadBinary"), Stack);
 	P_GET_INT(Count);
 	P_GET_ARRAY_REF(BYTE,B);
 	P_FINISH;
@@ -813,8 +803,6 @@ void ATcpLink::execReadBinary( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(DWORD*)Result = 0;
-
-	unguardexec;
 }
 
 /*-----------------------------------------------------------------------------

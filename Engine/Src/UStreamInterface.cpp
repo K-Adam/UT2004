@@ -72,49 +72,42 @@ FFilePath::FFilePath( TArray<FString>& InDirectories, const TCHAR* InDir, const 
 
 void UStreamBase::execGetPathSeparator( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamBase::execGetPathSeparator);
+	FGuardExec Guard(TEXT("UStreamBase::execGetPathSeparator"), Stack);
 
 	P_FINISH;
 
 	*(FString*)Result = PATH_SEPARATOR;
-	unguardexec;
 }
 
 void UStreamBase::execIsCaseSensitive( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamBase::execIsCaseSensitive);
+	FGuardExec Guard(TEXT("UStreamBase::execIsCaseSensitive"), Stack);
 
 	P_FINISH;
 
 	*(UBOOL*)Result = GFileManager ? GFileManager->IsCaseSensitive() : 1;
-
-	unguardexec;
 }
 
 void UStreamBase::execMultiply_StrStr( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamInterface::execMultiply_StrStr);
+	FGuardExec Guard(TEXT("UStreamInterface::execMultiply_StrStr"), Stack);
 
 	P_GET_STR(A);
 	P_GET_STR(B);
 	P_FINISH;
 
 	*(FString*)Result = A * B;
-
-	unguardexec;
 }
 
 void UStreamBase::execMultiplyEqual_StrStr( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamInterface::execMultiplyEqual_StrStr);
+	FGuardExec Guard(TEXT("UStreamInterface::execMultiplyEqual_StrStr"), Stack);
 
 	P_GET_STR_REF(A);
 	P_GET_STR(B);
 	P_FINISH;
 
 	*(FString*)Result = ( *A *= B );
-
-	unguardexec;
 }
 
 // =======================================================================================================================================================
@@ -125,15 +118,13 @@ void UStreamBase::execMultiplyEqual_StrStr( FFrame& Stack, RESULT_DECL )
 
 void UStreamInteraction::execIsPaused( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamInteraction::execIsPaused);
+	FGuardExec Guard(TEXT("UStreamInteraction::execIsPaused"), Stack);
 
 	P_GET_INT_OPTX(SongHandle,CurrentSongHandle);
 	P_FINISH;
 
 	if ( SongHandle != UCONST_INVALIDSONGHANDLE && ViewportOwner && ViewportOwner->Actor && ViewportOwner->Actor->GetLevel()->Engine->Audio )
 		*(UBOOL*)Result = ViewportOwner->Actor->GetLevel()->Engine->Audio->IsPaused(SongHandle);
-
-	unguardexec;
 }
 
 // =======================================================================================================================================================
@@ -145,7 +136,7 @@ void UStreamInteraction::execIsPaused( FFrame& Stack, RESULT_DECL )
 // The music player reads and lists any file and folder, which a server's script must not.
 void UStreamInterface::execGetBaseDirectory( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamInterface::execGetBaseDirectory);
+	FGuardExec Guard(TEXT("UStreamInterface::execGetBaseDirectory"), Stack);
 
 	P_FINISH;
 	if( GSandboxDepth )
@@ -160,13 +151,11 @@ void UStreamInterface::execGetBaseDirectory( FFrame& Stack, RESULT_DECL )
 	else *(FString*)Result = OldBaseDir;
 
 	GFileManager->SetDefaultDirectory(*OldBaseDir);
-
-	unguardexec;
 }
 
 void UStreamInterface::execCreateDirectory( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamInterface::execCreateDirectory);
+	FGuardExec Guard(TEXT("UStreamInterface::execCreateDirectory"), Stack);
 
 	P_GET_STR(DirectoryName);
 	P_FINISH;
@@ -182,13 +171,11 @@ void UStreamInterface::execCreateDirectory( FFrame& Stack, RESULT_DECL )
 
 	if ( GFileManager->MakeDirectory(*DirectoryName) )
 		StringResult = GFileManager->ExpandPath(*DirectoryName);
-
-	unguardexec;
 }
 
 void UStreamInterface::execRemoveDirectory( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamInterface::execRemoveDirectory);
+	FGuardExec Guard(TEXT("UStreamInterface::execRemoveDirectory"), Stack);
 
 	P_GET_STR(DirectoryName);
 	P_FINISH;
@@ -199,12 +186,11 @@ void UStreamInterface::execRemoveDirectory( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(UBOOL*)Result = GFileManager && GFileManager->DeleteDirectory(*DirectoryName);
-	unguardexec;
 }
 
 void UStreamInterface::execValidDirectory( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamInterface::execValidDirectory);
+	FGuardExec Guard(TEXT("UStreamInterface::execValidDirectory"), Stack);
 
 	P_GET_STR_OPTX(DirectoryName,CurrentDirectory);
 	P_FINISH;
@@ -223,8 +209,6 @@ void UStreamInterface::execValidDirectory( FFrame& Stack, RESULT_DECL )
 	FString OldDirectory = GFileManager->GetDefaultDirectory();
 	*(UBOOL*)Result = GFileManager->SetDefaultDirectory(*DirectoryName);
 	GFileManager->SetDefaultDirectory(*OldDirectory);
-
-	unguardexec;
 }
 
 void UStreamInterface::execGetDriveLetters( FFrame& Stack, RESULT_DECL )
@@ -250,7 +234,7 @@ void UStreamInterface::execGetDriveLetters( FFrame& Stack, RESULT_DECL )
 
 void UStreamInterface::execGetDirectoryContents( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamInterface::execGetDirectoryContents);
+	FGuardExec Guard(TEXT("UStreamInterface::execGetDirectoryContents"), Stack);
 
 	P_GET_TARRAY_REF(Files,FString);
 	P_GET_STR_OPTX(DirectoryName,TEXT("."));
@@ -308,12 +292,11 @@ void UStreamInterface::execGetDirectoryContents( FFrame& Stack, RESULT_DECL )
 	}
 
 	BoolResult = Files->Num() > 0;
-	unguardexec;
 }
 
 void UStreamInterface::execValidFile( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamInterface::execValidFile);
+	FGuardExec Guard(TEXT("UStreamInterface::execValidFile"), Stack);
 
 	P_GET_STR(FileName);
 	P_FINISH;
@@ -324,13 +307,11 @@ void UStreamInterface::execValidFile( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(UBOOL*)Result = GFileManager && GFileManager->FileSize(*FileName) > 0;
-
-	unguardexec;
 }
 
 void UStreamInterface::execCreateStream( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamInterface::execCreateStream);
+	FGuardExec Guard(TEXT("UStreamInterface::execCreateStream"), Stack);
 
 	P_GET_STR(FileName);
 	P_GET_UBOOL_OPTX(bStrict,0);
@@ -342,8 +323,6 @@ void UStreamInterface::execCreateStream( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(UObject**)Result = CreateStream(FileName,bStrict);
-
-	unguardexec;
 }
 
 UStream* UStreamInterface::CreateStream( FString& FileName, UBOOL bStrict )
@@ -393,7 +372,7 @@ TryAgain:
 
 void UStreamInterface::execLoadPlaylist( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamInterface::execLoadPlaylist);
+	FGuardExec Guard(TEXT("UStreamInterface::execLoadPlaylist"), Stack);
 
 	P_GET_STR(FileName);
 	P_GET_TARRAY_REF(Lines,FString);
@@ -417,8 +396,6 @@ void UStreamInterface::execLoadPlaylist( FFrame& Stack, RESULT_DECL )
 	Playlist.Empty();
 	LoadPlaylist( FileName, Playlist );
 	*(UBOOL*)Result = Playlist.Num() > 0;
-
-	unguardexec;
 }
 
 void UStreamInterface::LoadPlaylist( FString& FileName, TArray<FString>& Lines, UBOOL bStrict ) const
@@ -453,21 +430,19 @@ void UStreamInterface::LoadPlaylist( FString& FileName, TArray<FString>& Lines, 
 
 void UStream::execLoadID3Tag( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStream::execLoadID3Tag);
+	FGuardExec Guard(TEXT("UStream::execLoadID3Tag"), Stack);
 
 	P_FINISH;
 
 	*(UBOOL*)Result = LoadID3Tag();
-	unguardexec
 }
 
 void UStream::execSaveID3Tag( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStream::execSaveID3Tag);
+	FGuardExec Guard(TEXT("UStream::execSaveID3Tag"), Stack);
 	P_FINISH;
 
 	*(UBOOL*)Result = SaveID3Tag();
-	unguardexec;
 }
 
 UBOOL UStream::LoadID3Tag()
@@ -624,7 +599,7 @@ UBOOL UStreamTag::SaveTag()
 
 void UStreamTag::execDumpTag( FFrame& Stack, RESULT_DECL )
 {
-	guard(UStreamTag::execDumpTag);
+	FGuardExec Guard(TEXT("UStreamTag::execDumpTag"), Stack);
 
 	P_FINISH;
 
@@ -640,8 +615,6 @@ void UStreamTag::execDumpTag( FFrame& Stack, RESULT_DECL )
 	debugf(NAME_MusicPlayer, TEXT("TAGDUMP: %s"), *(CastChecked<UStream>(GetOuter())->PathName.FullPath) );
 	if ( TagV1 ) TagV1->DumpTag();
 	if ( TagV2 ) TagV2->DumpTag();
-
-	unguardexec;
 }
 
 void UStreamTag::RefreshShortcuts()

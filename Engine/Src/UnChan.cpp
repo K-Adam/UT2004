@@ -824,7 +824,7 @@ void UActorChannel::SetChannelActor( AActor* InActor )
 //
 void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 {
-	guard(UActorChannel::ReceivedBunch);
+	TGuard Guard(TEXT("UActorChannel::ReceivedBunch"), [&]{ return FString::Printf( TEXT("(Actor %s)"), Actor ? Actor->GetName() : TEXT("None") ); });
 	check(!Closing);
 	if ( Broken || bTornOff )
 		return;
@@ -1113,8 +1113,6 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 	{
 		Connection->HandleClientPlayer( (APlayerController*)(Actor) ); 
 	}
-
-	unguardf(( TEXT("(Actor %s)"), Actor ? Actor->GetName() : TEXT("None")));
 }
 
 //
@@ -1122,7 +1120,7 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 //
 void UActorChannel::ReplicateActor()
 {
-	guard(UActorChannel::ReplicateActor);
+	{ TGuard Guard(TEXT("UActorChannel::ReplicateActor"), [&]{ return FString::Printf( TEXT("(Actor %s)"), Actor ? Actor->GetName() : TEXT("None") ); });
 	checkSlow(Actor);
 	checkSlow(!Closing);
 
@@ -1372,7 +1370,7 @@ void UActorChannel::ReplicateActor()
 	Actor->bNetDirty = 0;
 
 	Mark.Pop();
-	unguardf(( TEXT("(Actor %s)"), Actor ? Actor->GetName() : TEXT("None")));;
+	};
 }
 
 //

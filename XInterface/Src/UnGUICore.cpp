@@ -311,22 +311,19 @@ UBOOL UGUIController::DesignKeyEvent( BYTE iKey, BYTE State, FLOAT delta )
 
 void UGUIController::execCheckForECE( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execCheckForECE);
+	FGuardExec Guard(TEXT("UGUIController::execCheckForECE"), Stack);
 	P_FINISH;
 
 	*(UBOOL*)Result = ( GFileManager->FileSize(TEXT("ONSlaughtbp.u")) > 0 );
-
-	unguardexec;
 }
 
 void UGUIController::execProfile( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execProfile);
+	FGuardExec Guard(TEXT("UGUIController::execProfile"), Stack);
 	P_GET_STR(ProfileName);
 	P_FINISH;
 
 	Profile(ProfileName);
-	unguardexec;
 }
 
 void UGUIController::Profile( FString& ProfileName )
@@ -391,18 +388,16 @@ void UGUIController::ResetInput()
 
 void UGUIController::execResetInput( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execResetInput);
+	FGuardExec Guard(TEXT("UGUIController::execResetInput"), Stack);
 
 	P_FINISH;
 
 	ResetInput();
-
-	unguardexec;
 }
 
 void UGUIController::execLaunchURL( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execProfile);
+	FGuardExec Guard(TEXT("UGUIController::execProfile"), Stack);
 	P_GET_STR(TargetURL);
 	P_FINISH;
 
@@ -420,8 +415,6 @@ void UGUIController::execLaunchURL( FFrame& Stack, RESULT_DECL )
 	}
 
 	GOpenWebPage( Master->Client->Viewports(0), *TargetURL );
-
-	unguardexec;
 }
 
 #ifdef UCONST_Counter
@@ -1008,7 +1001,7 @@ void UGUIController::RenderDesignMode( UCanvas* Canvas )
 
 void UGUIController::execResetKeyboard( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execResetKeyboard);
+	FGuardExec Guard(TEXT("UGUIController::execResetKeyboard"), Stack);
 
 	P_FINISH;
 
@@ -1016,13 +1009,11 @@ void UGUIController::execResetKeyboard( FFrame& Stack, RESULT_DECL )
 
 	if( Viewport && Viewport->Input )
 		ResetConfig(Viewport->Input->GetClass());
-
-	unguardexec;
 }
 
 void UGUIController::execGetMapList(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execGetMapList);
+	FGuardExec Guard(TEXT("GUIController::execGetMapList"), Stack);
 
 	P_GET_STR(Prefix);
 	P_GET_OBJECT(UGUIList, List);
@@ -1044,13 +1035,11 @@ void UGUIController::execGetMapList(FFrame& Stack, RESULT_DECL )
 		}
 	}
 	List->ItemCount = List->Elements.Num();
-
-	unguardexec;
 }
 
 void UGUIController::execGetWeaponList(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execGetWeaponList);
+	FGuardExec Guard(TEXT("GUIController::execGetWeaponList"), Stack);
 
 	P_GET_TARRAY_REF(WeaponClass, UClass*);
 	UProperty* WeaponClassProperty = GPropAddr ? GProperty : NULL;
@@ -1083,13 +1072,11 @@ void UGUIController::execGetWeaponList(FFrame& Stack, RESULT_DECL )
 	}
 	if( WeaponClassProperty )
 		DropForeignObjects( WeaponClassProperty, (BYTE*)WeaponClass, 1 );
-
-	unguardexec;
 }
 
 void UGUIController::execGetOGGList(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execGetOGGList);
+	FGuardExec Guard(TEXT("GUIController::execGetOGGList"), Stack);
 
 	P_GET_TARRAY_REF(OGGList, FString);
 	P_FINISH
@@ -1102,13 +1089,11 @@ void UGUIController::execGetOGGList(FFrame& Stack, RESULT_DECL )
 		int k = OGGList->AddZeroed();
 		(*OGGList)(k) = FileList(i);
 	}
-	
-	unguardexec;
 }
 
 void UGUIController::execGetDEMList(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execGetDEMList);
+	FGuardExec Guard(TEXT("GUIController::execGetDEMList"), Stack);
 
 	P_GET_TARRAY_REF(DEMList, FString);
 	P_FINISH
@@ -1121,13 +1106,11 @@ void UGUIController::execGetDEMList(FFrame& Stack, RESULT_DECL )
 		int k = DEMList->AddZeroed();
 		(*DEMList)(k) = FileList(i);
 	}
-	
-	unguardexec;
 }
 
 void UGUIController::execGetDEMHeader(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execGetDEMHeader);
+	FGuardExec Guard(TEXT("GUIController::execGetDEMHeader"), Stack);
 	P_GET_STR(DemoFilename);
 	P_GET_STR_REF(MapName);
 	P_GET_STR_REF(GameType);
@@ -1208,13 +1191,11 @@ void UGUIController::execGetDEMHeader(FFrame& Stack, RESULT_DECL )
 	FileAr = NULL;
 
 	*(UBOOL*)Result = true;
-
-	unguardexec;
 }
 
 void UGUIController::execGetOwnageList(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execGetOwnageList);
+	FGuardExec Guard(TEXT("GUIController::execGetOwnageList"), Stack);
 
 	P_GET_TARRAY_REF(RLevel, INT);
 	P_GET_TARRAY_REF(MName, FString);
@@ -1257,13 +1238,11 @@ void UGUIController::execGetOwnageList(FFrame& Stack, RESULT_DECL )
 
 	delete FileAr;
 	FileAr = NULL;
-
-	unguardexec;
 }
 
 void UGUIController::execSaveOwnageList(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execSaveOwnageList);
+	FGuardExec Guard(TEXT("GUIController::execSaveOwnageList"), Stack);
 
 	P_GET_TARRAY(OwnageMaps, FeOwnageMap);
 	P_FINISH
@@ -1282,14 +1261,12 @@ void UGUIController::execSaveOwnageList(FFrame& Stack, RESULT_DECL )
 
 	delete FileAr;
 	FileAr = NULL;
-
-	unguardexec;
 }
 
 // returns a list of profiles on the disk
 void UGUIController::execGetProfileList(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execGetProfileList);
+	FGuardExec Guard(TEXT("GUIController::execGetProfileList"), Stack);
 
 	P_GET_STR(Prefix);
 	P_GET_TARRAY_REF(ProfileNames, FString);
@@ -1319,13 +1296,11 @@ void UGUIController::execGetProfileList(FFrame& Stack, RESULT_DECL )
 			}
 		}
 	}
-
-	unguardexec;
 }
 
 void UGUIController::execSetRenderDevice( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execSetRenderDevice);
+	FGuardExec Guard(TEXT("UGUIController::execSetRenderDevice"), Stack);
 
 	P_GET_STR(NewRenderClass);
 	P_FINISH;
@@ -1335,43 +1310,35 @@ void UGUIController::execSetRenderDevice( FFrame& Stack, RESULT_DECL )
 	*(UBOOL*)Result = !GSandboxDepth && UObject::StaticLoadClass( URenderDevice::StaticClass(), NULL, *NewRenderClass, NULL, LOAD_NoWarn|LOAD_Quiet, NULL )!=NULL;
 	if( *(UBOOL*)Result )
 		GConfig->SetString( TEXT("Engine.Engine"), TEXT("RenderDevice"), *NewRenderClass );
-
-	unguardexec;
 }
 
 void UGUIController::execResetDesigner( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execResetDesigner);
+	FGuardExec Guard(TEXT("UGUIController::execResetDesigner"), Stack);
 
 	P_FINISH;
 	ResetDesigner();
-
-	unguardexec;
 }
 
 void UGUIController::execGetCurrentRes(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execGetCurrentRes);
+	FGuardExec Guard(TEXT("GUIController::execGetCurrentRes"), Stack);
 
 	P_FINISH;
 	*(FString*)Result = FString::Printf(TEXT("%ix%i"), ResX, ResY);
-
-	unguardexec;
 }
 
 void UGUIController::execGetMainMenuClass(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execMainMenuClass);
+	FGuardExec Guard(TEXT("GUIController::execMainMenuClass"), Stack);
 
 	P_FINISH;
 
 	*(FString*)Result = *Cast<UGameEngine>(UGameEngine::StaticClass()->GetDefaultObject())->MainMenuClass;
-
-	unguardexec;
 }
 void UGUIController::execGetMenuFont(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController::execGetMenuFont);
+	FGuardExec Guard(TEXT("GUIController::execGetMenuFont"), Stack);
 
 	P_GET_STR(FontName);
 	P_FINISH;
@@ -1392,13 +1359,11 @@ void UGUIController::execGetMenuFont(FFrame& Stack, RESULT_DECL )
 	}
 
 	*(UObject**) Result = NULL;
-
-	unguardexec;
 }
 
 void UGUIController::execGetStyle(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIController:execGetStyle);
+	FGuardExec Guard(TEXT("GUIController:execGetStyle"), Stack);
 
 	P_GET_STR(StyleName);
 	P_GET_BYTE_REF(FontScale);
@@ -1432,8 +1397,6 @@ void UGUIController::execGetStyle(FFrame& Stack, RESULT_DECL )
 
 	*(UObject**) Result = NULL;
 	debugf(TEXT("Unknown style requested %s"), *StyleName);
-
-	unguardexec;
 }
 
 // -- NOTE: The UGUIController always swallows input when it's active;
@@ -1963,13 +1926,12 @@ UBOOL UGUIController::MouseReleased()
 
 void UGUIController::execSetMoveControl( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execSetMoveControl);
+	FGuardExec Guard(TEXT("UGUIController::execSetMoveControl"), Stack);
 
 	P_GET_OBJECT(UGUIComponent,C);
 	P_FINISH;
 
 	SetMoveControl(C);
-	unguardexec;
 }
 
 void UGUIController::SetMoveControl( UGUIComponent* C )
@@ -2122,13 +2084,12 @@ void UGUIController::PlayComponentSound(BYTE SoundNum)
 
 void UGUIController::execPlayInterfaceSound( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execPlayInterfaceSound);
+	FGuardExec Guard(TEXT("UGUIController::execPlayInterfaceSound"), Stack);
 
 	P_GET_BYTE(SoundType);
 	P_FINISH;
 
 	PlayComponentSound(SoundType);
-	unguardexec;
 }
 
 void UGUIController::PlayInterfaceSound(USound*  sound)
@@ -2290,7 +2251,7 @@ FLOAT GUIScale( UGUIController* Controller )
 
 void UGUIFont::execGetFont(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIFont::execGetFont);
+	FGuardExec Guard(TEXT("GUIFont::execGetFont"), Stack);
 
 	P_GET_INT(XRes);
 	P_FINISH;
@@ -2354,8 +2315,6 @@ void UGUIFont::execGetFont(FFrame& Stack, RESULT_DECL )
 	FontArrayFonts(Index)->ScaleFactor = 1.0f;
 	*(UObject**) Result = FontArrayFonts(Index);
 	FontArrayFonts(Index)->ScaleFactor=ScaleFactor;
-
-	unguardexec;
 }
 
 // =======================================================================================================================================================
@@ -2366,7 +2325,7 @@ void UGUIFont::execGetFont(FFrame& Stack, RESULT_DECL )
 
 void UGUIStyles::execTextSize(FFrame& Stack, RESULT_DECL )	// UScript stubs
 {
-	guard(UGUIStyles::execTextSize);
+	FGuardExec Guard(TEXT("UGUIStyles::execTextSize"), Stack);
 
 	P_GET_OBJECT(UCanvas, pCanvas);
 	P_GET_BYTE(State);
@@ -2377,14 +2336,12 @@ void UGUIStyles::execTextSize(FFrame& Stack, RESULT_DECL )	// UScript stubs
 	P_FINISH;
 	
 	TextSize(pCanvas,State,*Text,*XL,*YL, FontScale);
-
-	unguardexec;
 }
 
 
 void UGUIStyles::execDraw(FFrame& Stack, RESULT_DECL )	// UScript stubs
 {
-	guard(UGUIStyles::execDraw);
+	FGuardExec Guard(TEXT("UGUIStyles::execDraw"), Stack);
 
 	P_GET_OBJECT(UCanvas, pCanvas);
 	P_GET_BYTE(State);
@@ -2395,13 +2352,11 @@ void UGUIStyles::execDraw(FFrame& Stack, RESULT_DECL )	// UScript stubs
 	P_FINISH;
 
 	Draw(pCanvas,State,Left,Top,Width,Height);
-
-	unguardexec;
 }
 
 void UGUIStyles::execDrawText(FFrame& Stack, RESULT_DECL ) // UScript Stubs
 {
-	guard(UGUIStyles::execDrawText);
+	FGuardExec Guard(TEXT("UGUIStyles::execDrawText"), Stack);
 
 	P_GET_OBJECT(UCanvas, pCanvas);
 	P_GET_BYTE(State);
@@ -2415,8 +2370,6 @@ void UGUIStyles::execDrawText(FFrame& Stack, RESULT_DECL ) // UScript Stubs
 	P_FINISH;
 
 	DrawText(pCanvas,State,Left,Top,Width,Height,Just, *Text, FontScale);
-
-	unguardexec;
 }
 
 
@@ -2425,7 +2378,7 @@ void UGUIStyles::execDrawText(FFrame& Stack, RESULT_DECL ) // UScript Stubs
 void UGUIStyles::Draw(UCanvas* Canvas, BYTE MenuState, FLOAT Left, FLOAT Top, FLOAT Width, FLOAT Height)
 {
 
-	guard(UGUIStyles::Draw);
+	FGuardObj Guard(TEXT("UGUIStyles::Draw"), this);
 
 	if ( Canvas == NULL || (MenuState<0) || (MenuState>5) ) 
 		return;
@@ -2480,14 +2433,12 @@ void UGUIStyles::Draw(UCanvas* Canvas, BYTE MenuState, FLOAT Left, FLOAT Top, FL
 	}
 
 	RestoreCanvasState(Canvas);
-
-	unguardobj;
 }
 
 // Draw Text outputs text of the current style to the canvas using the current menu state
 void UGUIStyles::DrawText(UCanvas* Canvas, BYTE MenuState, FLOAT Left, FLOAT Top, FLOAT Width, FLOAT Height, BYTE Just, const TCHAR* Text, BYTE FontScale)
 {
-	guard(UGUIStyles::DrawText);
+	FGuardObj Guard(TEXT("UGUIStyles::DrawText"), this);
 
 	if ( Canvas == NULL || (MenuState<0) || (MenuState>5) || (Fonts[MenuState+(5*FontScale)]==NULL) ) 
 		return;
@@ -2518,12 +2469,11 @@ void UGUIStyles::DrawText(UCanvas* Canvas, BYTE MenuState, FLOAT Left, FLOAT Top
 		Canvas->DrawTextJustified(Just, Left, Top, Left+Width, Top+Height, TEXT("%s"), Text);
 
 	RestoreCanvasState(Canvas);
-	unguardobj;
 }
 
 void UGUIStyles::TextSize(UCanvas* Canvas, BYTE MenuState, const TCHAR* Test, FLOAT& XL, FLOAT& YL, BYTE FontScale)
 {
-	guard(UGUIStyles::TextSize);
+	FGuardObj Guard(TEXT("UGUIStyles::TextSize"), this);
 
 	if ( Canvas == NULL || (MenuState<0) || (MenuState>5) || (Fonts[MenuState+(5*FontScale)]==NULL) ) 
 		return;
@@ -2543,8 +2493,6 @@ void UGUIStyles::TextSize(UCanvas* Canvas, BYTE MenuState, const TCHAR* Test, FL
 		else
 			Canvas->ClippedStrLen( Canvas->Font,1.0,1.0,XL,YL, Test);
 	}
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -2584,7 +2532,7 @@ static void ShowTeamCounts( UGUIComponent* Tab )
 // PreDraw - Updates the Bounding box depending on resolution
 void UGUIComponent::PreDraw(UCanvas* Canvas)
 {
-	guard(GUIComponent::PreDraw);
+	FGuardObj Guard(TEXT("GUIComponent::PreDraw"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -2704,8 +2652,6 @@ void UGUIComponent::PreDraw(UCanvas* Canvas)
 #endif
 		UpdateBounds();
 	ShowTeamCounts( this );
-
-	unguardobj;
 }
 
 // Draw should always be subclassed in the individual components, and they should ALWAYS call their super first to
@@ -2713,7 +2659,7 @@ void UGUIComponent::PreDraw(UCanvas* Canvas)
 
 void UGUIComponent::Draw(UCanvas* Canvas)
 {
-	guard(GUIComponent::Draw);
+	FGuardObj Guard(TEXT("GUIComponent::Draw"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -2738,24 +2684,20 @@ void UGUIComponent::Draw(UCanvas* Canvas)
 	if ( DELEGATE_IS_SET(OnRender) )
 #endif
 		delegateOnRender(Canvas);
-
-	unguardobj;
 }
 
 void UGUIComponent::execGetMenuPath( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execGetMenuPath);
+	FGuardExec Guard(TEXT("UGUIComponent::execGetMenuPath"), Stack);
 
 	P_FINISH;
 
 	*(FString*)Result = GetMenuPath();
-
-	unguardexec;
 }
 
 TCHAR* UGUIComponent::GetMenuPath( TCHAR* Str ) const
 {
-	guard(UGUIComponent::GetMenuPath);
+	FGuardObj Guard(TEXT("UGUIComponent::GetMenuPath"), this);
 
 	TCHAR* Result = Str ? Str : appStaticString1024();
 	*Result = 0;
@@ -2767,12 +2709,11 @@ TCHAR* UGUIComponent::GetMenuPath( TCHAR* Str ) const
 	appStrncat( Result, GetName(), 1024 );
 
 	return Result;
-	unguardobj;
 }
 
 void UGUIComponent::UpdateBounds()
 {
-	guard(GUIComponent::UpdateBounds);
+	FGuardObj Guard(TEXT("GUIComponent::UpdateBounds"), this);
 
 	// Calculate the bounds
 	Bounds[0] = ActualLeft();
@@ -2803,12 +2744,11 @@ void UGUIComponent::UpdateBounds()
 	}
 
 	bPositioned = 1;
-	unguardobj;
 }
 
 void UGUIComponent::execPlayerOwner( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execPlayerOwner);
+	FGuardExec Guard(TEXT("UGUIComponent::execPlayerOwner"), Stack);
 
 	P_FINISH;
 
@@ -2816,7 +2756,6 @@ void UGUIComponent::execPlayerOwner( FFrame& Stack, RESULT_DECL )
 		return;
 
 	*(UObject**)Result = Controller->ViewportOwner->Actor;
-	unguardexec;
 }
 
 // PerformHitTest checks the current Mouse X/Y position to see if it's touching this
@@ -2825,7 +2764,7 @@ void UGUIComponent::execPlayerOwner( FFrame& Stack, RESULT_DECL )
 UBOOL UGUIComponent::PerformHitTest(INT MouseX, INT MouseY)
 {
 
-	guard(GUIComponent::PerformHitTest);
+	FGuardObj Guard(TEXT("GUIComponent::PerformHitTest"), this);
 
 	// Not accepting input, disabled, or animating, return false
 	if ( !bVisible || !bAcceptsInput || MenuState == MSAT_Disabled || bAnimating )	// If never accepting input, leave this
@@ -2837,14 +2776,12 @@ UBOOL UGUIComponent::PerformHitTest(INT MouseX, INT MouseY)
 	// Perform simple box collision
 	return WithinBounds(MouseX, MouseY);
 
-	unguardobj;
-
 }
 
 // Returns the actual width (including scaling) of a component
 FLOAT UGUIComponent::ActualWidth( FLOAT Val, UBOOL bForce ) const
 {
-	guard(UGUIComponent::ActualWidth);
+	FGuardObj Guard(TEXT("UGUIComponent::ActualWidth"), this);
 
 	if ( Val == INDEX_NONE )
 		Val = WinWidth;
@@ -2861,27 +2798,23 @@ FLOAT UGUIComponent::ActualWidth( FLOAT Val, UBOOL bForce ) const
 	}
 	else
 		return Val;	
-
-	unguardobj;
 }
 
 void UGUIComponent::execActualWidth(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIComponent::execActualWidth);
+	FGuardExec Guard(TEXT("GUIComponent::execActualWidth"), Stack);
 	P_GET_FLOAT_OPTX(Val,INDEX_NONE);
 	P_GET_UBOOL_OPTX(bForce,0);
 	P_FINISH;
 
 	*(FLOAT*)Result = ActualWidth(Val,bForce);
-	
-	unguardexec;
 }
 
 
 // Returns the actual height (including scaling) of a component
 FLOAT UGUIComponent::ActualHeight( FLOAT Val, UBOOL bForce ) const
 {
-	guard(UGUIComponent::ActualHeight);
+	FGuardObj Guard(TEXT("UGUIComponent::ActualHeight"), this);
 
 	if ( Val == INDEX_NONE )
 	{
@@ -2904,27 +2837,23 @@ FLOAT UGUIComponent::ActualHeight( FLOAT Val, UBOOL bForce ) const
 	}
 	else
 		return Val;
-
-	unguardobj;
 }
 
 void UGUIComponent::execActualHeight(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIComponent::execActualHeight);
+	FGuardExec Guard(TEXT("GUIComponent::execActualHeight"), Stack);
 	P_GET_FLOAT_OPTX(Val,INDEX_NONE);
 	P_GET_UBOOL_OPTX(bForce,0);
 	P_FINISH;
 
 	*(FLOAT*)Result = ActualHeight(Val,bForce);
-	
-	unguardexec;
 }
 
 
 // Returns the actual left (including scaling) of a component
 FLOAT UGUIComponent::ActualLeft( FLOAT Val, UBOOL bForce ) const
 {
-	guard(UGUIComponent::ActualLeft);
+	FGuardObj Guard(TEXT("UGUIComponent::ActualLeft"), this);
 
 	if ( Val == INDEX_NONE )
 		Val = WinLeft;
@@ -2957,27 +2886,23 @@ FLOAT UGUIComponent::ActualLeft( FLOAT Val, UBOOL bForce ) const
 		else
 			return Val;	
 	}
-
-	unguardobj;
 }
 
 void UGUIComponent::execActualLeft(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIComponent::execActualLeft);
+	FGuardExec Guard(TEXT("GUIComponent::execActualLeft"), Stack);
 	P_GET_FLOAT_OPTX(Val,INDEX_NONE);
 	P_GET_UBOOL_OPTX(bForce,0);
 	P_FINISH;
 
 	*(FLOAT*)Result = ActualLeft(Val,bForce);
-	
-	unguardexec;
 }
 
 
 // Returns the actual top (including scaling) of a component
 FLOAT UGUIComponent::ActualTop( FLOAT Val, UBOOL bForce ) const
 {
-	guard(UGUIComponent::ActualTop);
+	FGuardObj Guard(TEXT("UGUIComponent::ActualTop"), this);
 
 	if ( Val == INDEX_NONE )
 		Val = WinTop;
@@ -3014,25 +2939,21 @@ FLOAT UGUIComponent::ActualTop( FLOAT Val, UBOOL bForce ) const
 		else
 			return Val;
 	}
-
-	unguardobj;
 }
 
 void UGUIComponent::execActualTop(FFrame& Stack, RESULT_DECL )
 {
-	guard(GUIComponent::execActualTop);
+	FGuardExec Guard(TEXT("GUIComponent::execActualTop"), Stack);
 	P_GET_FLOAT_OPTX(Val,INDEX_NONE);
 	P_GET_UBOOL_OPTX(bForce,0);
 	P_FINISH;
 
 	*(FLOAT*)Result = ActualTop(Val,bForce);
-	
-	unguardexec;
 }
 
 FLOAT UGUIComponent::RelativeLeft( FLOAT Value, UBOOL bForce ) const
 {
-	guard(UGUIComponent::RelativeLeft);
+	FGuardObj Guard(TEXT("UGUIComponent::RelativeLeft"), this);
 
 	if ( Value == INDEX_NONE )
 		Value = WinLeft;
@@ -3054,25 +2975,22 @@ FLOAT UGUIComponent::RelativeLeft( FLOAT Value, UBOOL bForce ) const
 	}
 
 	return Value;
-
-	unguardobj;
 }
 
 void UGUIComponent::execRelativeLeft( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execRelativeLeft);
+	FGuardExec Guard(TEXT("UGUIComponent::execRelativeLeft"), Stack);
 
 	P_GET_FLOAT_OPTX(RealLeft,INDEX_NONE);
 	P_GET_UBOOL_OPTX(bForce,0);
 	P_FINISH;
 
 	*(FLOAT*)Result = RelativeLeft(RealLeft,bForce);
-	unguardexec;
 }
 
 FLOAT UGUIComponent::RelativeTop( FLOAT Value, UBOOL bForce ) const
 {
-	guard(UGUIComponent::RelativeTop);
+	FGuardObj Guard(TEXT("UGUIComponent::RelativeTop"), this);
 
 	if ( Value == INDEX_NONE )
 		Value = WinTop;
@@ -3094,24 +3012,21 @@ FLOAT UGUIComponent::RelativeTop( FLOAT Value, UBOOL bForce ) const
 	}
 
 	return Value;
-	
-	unguardobj;
 }
 
 void UGUIComponent::execRelativeTop( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execRelativeTop);
+	FGuardExec Guard(TEXT("UGUIComponent::execRelativeTop"), Stack);
 	P_GET_FLOAT_OPTX(RealTop,INDEX_NONE);
 	P_GET_UBOOL_OPTX(bForce,0);
 	P_FINISH;
 
 	*(FLOAT*)Result = RelativeTop(RealTop,bForce);
-	unguardexec;
 }
 
 FLOAT UGUIComponent::RelativeWidth( FLOAT Value, UBOOL bForce ) const
 {
-	guard(UGUIComponent::RelativeWidth);
+	FGuardObj Guard(TEXT("UGUIComponent::RelativeWidth"), this);
 	
 	if ( Value == INDEX_NONE )
 		Value = WinWidth;
@@ -3129,26 +3044,22 @@ FLOAT UGUIComponent::RelativeWidth( FLOAT Value, UBOOL bForce ) const
 	}
 
 	return Value;
-
-	unguardobj;
 }
 
 
 void UGUIComponent::execRelativeWidth( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execRelativeWidth);
+	FGuardExec Guard(TEXT("UGUIComponent::execRelativeWidth"), Stack);
 	P_GET_FLOAT_OPTX(RealWidth,INDEX_NONE);
 	P_GET_UBOOL_OPTX(bForce,0);
 	P_FINISH;
 
 	*(FLOAT*)Result = RelativeWidth(RealWidth,bForce);
-
-	unguardexec;
 }
 
 FLOAT UGUIComponent::RelativeHeight( FLOAT Value, UBOOL bForce ) const
 {
-	guard(UGUIComponent::RelativeHeight);
+	FGuardObj Guard(TEXT("UGUIComponent::RelativeHeight"), this);
 
 	if ( Value == INDEX_NONE )
 		Value = WinHeight;
@@ -3166,23 +3077,21 @@ FLOAT UGUIComponent::RelativeHeight( FLOAT Value, UBOOL bForce ) const
 	}
 
 	return Value;
-	unguardobj;
 }
 
 void UGUIComponent::execRelativeHeight( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execRelativeHeight);
+	FGuardExec Guard(TEXT("UGUIComponent::execRelativeHeight"), Stack);
 	P_GET_FLOAT_OPTX(RealHeight,INDEX_NONE);
 	P_GET_UBOOL_OPTX(bForce,0);
 	P_FINISH;
 
 	*(FLOAT*)Result = RelativeHeight(RealHeight,bForce);
-	unguardexec;
 }
 
 void UGUIComponent::AutoPosition(TArray<UGUIComponent*>& Components, FLOAT PosL, FLOAT PosT, FLOAT PosR, FLOAT PosB, INT Col, FLOAT ColSpace)
 {
-	guard(UGUIComponent::AutoPosition);
+	FGuardObj Guard(TEXT("UGUIComponent::AutoPosition"), this);
 
 	PosT = Min<FLOAT>(PosT,PosB);
 	PosL = Min<FLOAT>(PosL,PosR);
@@ -3221,13 +3130,11 @@ void UGUIComponent::AutoPosition(TArray<UGUIComponent*>& Components, FLOAT PosL,
 			Y += CompOffset;
 		}
 	}
-
-	unguardobj;
 }
 
 void UGUIComponent::AutoPositionOn( TArray<UGUIComponent*>& Components, UGUIComponent* Frame, FLOAT LPerc, FLOAT TPerc, FLOAT RPerc, FLOAT BPerc, INT Col, FLOAT ColSpace )
 {
-	guard(UGUIComponent::AutoPositionOn);
+	FGuardObj Guard(TEXT("UGUIComponent::AutoPositionOn"), this);
 
 	INT CLen = Components.Num();
 	if (CLen == 0)
@@ -3253,13 +3160,11 @@ void UGUIComponent::AutoPositionOn( TArray<UGUIComponent*>& Components, UGUIComp
 		(AT + AH) - (BPerc * AH),
 		Col, ColSpace
 		);
-
-	unguardobj;
 }
 
 void UGUIComponent::execAutoPositionOn( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execAutoPositionOn);
+	FGuardExec Guard(TEXT("UGUIComponent::execAutoPositionOn"), Stack);
 
 	P_GET_TARRAY(Components,UGUIComponent*);
 	P_GET_OBJECT(UGUIComponent,Frame);
@@ -3274,13 +3179,11 @@ void UGUIComponent::execAutoPositionOn( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	AutoPositionOn(Components, Frame, LeftPadPerc, UpperPadPerc, RightPadPerc, LowerPadPerc, NumCol, ColPadding);
-
-	unguardexec;
 }
 
 void UGUIComponent::execAutoPosition( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execAutoPosition);
+	FGuardExec Guard(TEXT("UGUIComponent::execAutoPosition"), Stack);
 
 	P_GET_TARRAY(Components,UGUIComponent*);
 	
@@ -3323,13 +3226,11 @@ void UGUIComponent::execAutoPosition( FFrame& Stack, RESULT_DECL )
 			Components(i)->WinHeight = Components(i)->RelativeHeight(Offset);
 
 	AutoPosition(Components, NL, NT, NL + NW, NT + NH, NumCol, ColPadding);
-
-	unguardexec;
 }
 
 void UGUIComponent::execUpdateOffset( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execUpdateOffset);
+	FGuardExec Guard(TEXT("UGUIComponent::execUpdateOffset"), Stack);
 
 	P_GET_FLOAT(PosX);
 	P_GET_FLOAT(PosY);
@@ -3338,13 +3239,11 @@ void UGUIComponent::execUpdateOffset( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	UpdateOffset(PosX, PosY, PosW, PosH);
-
-	unguardexec;
 }
 
 void UGUIComponent::UpdateOffset(FLOAT PosX, FLOAT PosY, FLOAT PosW, FLOAT PosH)
 {
-	guard(UGUIComponent::UpdateOffset);
+	FGuardObj Guard(TEXT("UGUIComponent::UpdateOffset"), this);
 	if ( !Controller )
 		return;
 
@@ -3356,8 +3255,6 @@ void UGUIComponent::UpdateOffset(FLOAT PosX, FLOAT PosY, FLOAT PosW, FLOAT PosH)
 	for (INT i = 0; i < 4; i++)
 		if (MouseOffset[i] < 0)
 			MouseOffset[i] = 0;
-
-	unguardobj;
 }
 
 // - SaveCanvasState and RestoreCanvasState are called before and after the actual component is rendered to make sure the
@@ -3365,7 +3262,7 @@ void UGUIComponent::UpdateOffset(FLOAT PosX, FLOAT PosY, FLOAT PosW, FLOAT PosH)
 
 void UGUI::SaveCanvasState(UCanvas* Canvas)
 {
-	guardSlow(UGUI::SaveCanvasState);
+	guardobjSlow(UGUI::SaveCanvasState);
 
 	check(Canvas);
 
@@ -3376,12 +3273,12 @@ void UGUI::SaveCanvasState(UCanvas* Canvas)
 	SaveFont  = Canvas->Font;
 	SaveModulation = Canvas->ColorModulate;
 
-	unguardobjSlow;
+	unguardSlow;
 }
 	
 void UGUI::RestoreCanvasState(UCanvas* Canvas)
 {
-	guardSlow(UGUI::RestoreCanvasState);
+	guardobjSlow(UGUI::RestoreCanvasState);
 
 	check(Canvas);
 
@@ -3392,14 +3289,14 @@ void UGUI::RestoreCanvasState(UCanvas* Canvas)
 	Canvas->Font  = SaveFont;
 	Canvas->ColorModulate = SaveModulation;
 
-	unguardobjSlow;
+	unguardSlow;
 }
 
 // It's useful for each component to be able to act upon mouse/presses and releases 
 
 UBOOL UGUIComponent::MousePressed(UBOOL IsRepeat)	
 {
-	guard(UGUIComponent::MousePressed);
+	FGuardObj Guard(TEXT("UGUIComponent::MousePressed"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -3435,13 +3332,11 @@ UBOOL UGUIComponent::MousePressed(UBOOL IsRepeat)
 	}
 
 	return true;
-
-	unguardobj;
 }		
 
 UBOOL UGUIComponent::MouseReleased()
 {
-	guard(UGUIComponent::MouseReleased);
+	FGuardObj Guard(TEXT("UGUIComponent::MouseReleased"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -3501,13 +3396,11 @@ UBOOL UGUIComponent::MouseReleased()
 		delegateOnMouseRelease(this);
 
 	return true;
-
-	unguardobj;
 }
 
 UBOOL UGUIComponent::PerformDoubleClick()
 {
-	guard(UGUIComponent::PerformDoubleClick);
+	FGuardObj Guard(TEXT("UGUIComponent::PerformDoubleClick"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -3524,15 +3417,13 @@ UBOOL UGUIComponent::PerformDoubleClick()
 	}
 	
 	return false;
-
-	unguardobj;
 }
 // By Default, when the mouse is moved, components need to be searched to see if they are affected.  If this function returns true, then
 // This component has used the input so go no further.  It should always be assumed that 
 
 UBOOL UGUIComponent::MouseMove(INT XDelta, INT YDelta)
 {
-	guard(GUIComponent::MouseMove);
+	FGuardObj Guard(TEXT("GUIComponent::MouseMove"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -3557,14 +3448,12 @@ UBOOL UGUIComponent::MouseMove(INT XDelta, INT YDelta)
 		return delegateOnCapturedMouseMove(XDelta, YDelta);
 
 	return false;
-
-	unguardobj;
 }
 
 // When moving over things that have not captured the mouse, we might still want to know (ie changing cursor shape)
 UBOOL UGUIComponent::MouseHover()
 {
-	guard(GUIComponent::MouseHover);
+	FGuardObj Guard(TEXT("GUIComponent::MouseHover"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -3577,15 +3466,13 @@ UBOOL UGUIComponent::MouseHover()
 		return true;
 
 	return false;
-
-	unguardobj;
 }
 
 // Input events should be handled by the subclasses
 
 UBOOL UGUIComponent::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
 {
-	guard(GUIComponent::NativeKeyEvent);
+	FGuardObj Guard(TEXT("GUIComponent::NativeKeyEvent"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -3619,13 +3506,11 @@ UBOOL UGUIComponent::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
         return delegateOnKeyEvent(iKey, State, Delta);
 
 	return false;
-
-	unguardobj;
 }
 
 UBOOL UGUIComponent::NativeKeyType(BYTE& iKey, TCHAR Unicode )
 {
-	guard(GUIComponent::NativeKeyType);
+	FGuardObj Guard(TEXT("GUIComponent::NativeKeyType"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -3634,36 +3519,30 @@ UBOOL UGUIComponent::NativeKeyType(BYTE& iKey, TCHAR Unicode )
         return delegateOnKeyType(iKey,FString::Printf(TEXT("%c"), Unicode));
 
 	return false;
-
-	unguardobj;
 }
 
 void UGUIComponent::CloneDims(UGUIComponent* From)
 {
-	guard(GUIComponent::CloneDims);
+	FGuardObj Guard(TEXT("GUIComponent::CloneDims"), this);
 
 	if ( From )
 		SetAdjustedDims(From->ActualWidth(), From->ActualHeight(), From->ActualLeft(), From->ActualTop());
-
-	unguardobj;
 }
 
 void  UGUIComponent::SetDims(FLOAT Width, FLOAT Height, FLOAT Left, FLOAT Top)
 {
-	guard(GUIComponent::SetDims);
+	FGuardObj Guard(TEXT("GUIComponent::SetDims"), this);
 
 	WinWidth = Width;
 	WinHeight = Height;
 	WinLeft = Left;
 	WinTop = Top;
-
-	unguardobj;
 }
 
 // Negative relative positions are not supported.
 void UGUIComponent::SetAdjustedDims( FLOAT Width, FLOAT Height, FLOAT Left, FLOAT Top )
 {
-	guard(UGUIComponent::SetAdjustedDims);
+	FGuardObj Guard(TEXT("UGUIComponent::SetAdjustedDims"), this);
 
 	if ( INVALIDMENU )
 		return;
@@ -3677,13 +3556,11 @@ void UGUIComponent::SetAdjustedDims( FLOAT Width, FLOAT Height, FLOAT Left, FLOA
 	}
 
 	SetDims(Width, Height, Left, Top);
-
-	unguardobj;
 }
 
 UBOOL UGUIComponent::SpecialHit( UBOOL bForce )
 {
-	guard(UGUIComponent::SpecialHit);
+	FGuardObj Guard(TEXT("UGUIComponent::SpecialHit"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -3703,33 +3580,29 @@ UBOOL UGUIComponent::SpecialHit( UBOOL bForce )
 	}
 
 	return false;
-	unguardobj;
 }
 
 UGUIComponent* UGUIComponent::UnderCursor(FLOAT MouseX, FLOAT MouseY)
 {
-	guard(UGUIComponent::UnderCursor);
+	FGuardObj Guard(TEXT("UGUIComponent::UnderCursor"), this);
 
 	if ( bVisible && MenuState!=MSAT_Disabled && PerformHitTest(MouseX,MouseY) )
 		return this;
 
 	return NULL;
-	unguardobj;
 }
 
 void UGUIComponent::NativeInvalidate(UGUIComponent* Who)
 {
-	guard(UGUIComponent::NativeInvalidate);
+	FGuardObj Guard(TEXT("UGUIComponent::NativeInvalidate"), this);
 
 	if ( DELEGATE_IS_SET(OnInvalidate) )
 		delegateOnInvalidate(Who);
-
-	unguardobj;
 }
 
 void UGUIComponent::execSetTimer(FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execSetTimer);
+	FGuardExec Guard(TEXT("UGUIComponent::execSetTimer"), Stack);
 
 	// Verify that the control is really on the good page
 	P_GET_FLOAT(Interval);
@@ -3756,41 +3629,34 @@ void UGUIComponent::execSetTimer(FFrame& Stack, RESULT_DECL )
 	bTimerRepeat = false;
 	if (TimerInterval > 0.0f)
 		bTimerRepeat = bRepeat;
-
-	unguardexec;
 }
 
 void UGUIComponent::execKillTimer(FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execKillTimer);
+	FGuardExec Guard(TEXT("UGUIComponent::execKillTimer"), Stack);
 	P_FINISH;
 
 	TimerInterval=0.0;
 	TimerCountdown=0.0;
 	bTimerRepeat=false;
-
-	unguardexec;
 }
 
 void UGUIComponent::execSpecialHit( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIComponent::execSpecialHit);
+	FGuardExec Guard(TEXT("UGUIComponent::execSpecialHit"), Stack);
 
 	P_GET_UBOOL_OPTX(bForce,0);
 	P_FINISH;
 
 	*(UBOOL*)Result = SpecialHit(bForce);
-	unguardexec;
 }
 
 void UGUIComponent::NotifyResolutionChange( INT NewX, INT NewY )
 {
-	guard(UGUIComponent::NotifyResolutionChange);
+	FGuardObj Guard(TEXT("UGUIComponent::NotifyResolutionChange"), this);
 
 	bPositioned = 0;
 	eventResolutionChanged(NewX,NewY);
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -3801,7 +3667,7 @@ void UGUIComponent::NotifyResolutionChange( INT NewX, INT NewY )
 
 void UGUIMultiComponent::NotifyResolutionChange(INT NewX, INT NewY)
 {
-	guard(UGUIMultiComponent::NotifyResolutionChange);
+	FGuardObj Guard(TEXT("UGUIMultiComponent::NotifyResolutionChange"), this);
 
 	for ( INT i = 0; i < Controls.Num(); i++ )
 	{
@@ -3810,18 +3676,14 @@ void UGUIMultiComponent::NotifyResolutionChange(INT NewX, INT NewY)
 	}
 
 	Super::NotifyResolutionChange(NewX, NewY);
-
-	unguardobj;
 }
 
 void UGUIMultiComponent::execInitializeControls(FFrame& Stack, RESULT_DECL)
 {
-	guard(UGUIMultiComponent::execInitializeControls);
+	FGuardExec Guard(TEXT("UGUIMultiComponent::execInitializeControls"), Stack);
 	P_FINISH;
 
 	InitializeControls();
-
-	unguardexec;
 }
 
 static bool bRemap = false;
@@ -3850,7 +3712,7 @@ static FLOAT Compare(UGUIComponent* A, UGUIComponent* B)
 
 void UGUIMultiComponent::InitializeControls()
 {
-	guard(UGUIMultiComponent::InitializeControls);
+	FGuardObj Guard(TEXT("UGUIMultiComponent::InitializeControls"), this);
 
 	if ( Controls.Num() > 0 && !bAlwaysAutomate )		// Controls array already initialized
 	{
@@ -3901,19 +3763,15 @@ void UGUIMultiComponent::InitializeControls()
 	bRemap = false;
 	if ( Controls.Num() > 1 )
 		Sort( Controls.GetTypedData(), Controls.Num() );
-
-	unguardobj;
 }
 
 // RemapComponents - This sets the tab order for all the components on this page
 void UGUIMultiComponent::execRemapComponents( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIMultiComponent::execRemapComponents);
+	FGuardExec Guard(TEXT("UGUIMultiComponent::execRemapComponents"), Stack);
 
 	P_FINISH;
 	RemapComponents();
-
-	unguardexec;
 }
 
 void UGUIMultiComponent::RemapComponents()
@@ -3938,7 +3796,7 @@ void UGUIMultiComponent::RemapComponents()
 
 UBOOL UGUIMultiComponent::PerformHitTest(INT MouseX, INT MouseY)
 {
-	guard(GUIMultiComponent::PerformHitTest);
+	FGuardObj Guard(TEXT("GUIMultiComponent::PerformHitTest"), this);
 
 	if ( !bVisible || bAnimating )
 		return false;
@@ -3955,25 +3813,22 @@ UBOOL UGUIMultiComponent::PerformHitTest(INT MouseX, INT MouseY)
 	}
 
 	return Super::PerformHitTest(MouseX, MouseY);
-
-	unguardobj;
 }
 
 void UGUIMultiComponent::PreDraw(UCanvas* Canvas)
 {
-	guard(GUIMultiComponent::PreDraw);
+	FGuardObj Guard(TEXT("GUIMultiComponent::PreDraw"), this);
 
 	if ( INVALIDRENDER )
 		return;
 
 	Super::PreDraw(Canvas);
 	PreDrawControls(Canvas);
-	unguardobj;
 }
 
 void UGUIMultiComponent::PreDrawControls( UCanvas* Canvas )
 {
-	guard(UGUIMultiComponent::PreDrawControls);
+	FGuardObj Guard(TEXT("UGUIMultiComponent::PreDrawControls"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -3990,25 +3845,22 @@ void UGUIMultiComponent::PreDrawControls( UCanvas* Canvas )
 			Comp->RestoreCanvasState(Canvas);
 		}
 	}
-	unguardobj;
 }
 
 void UGUIMultiComponent::Draw(UCanvas* Canvas)
 {
-	guard(GUIMultiComponent::Draw);
+	FGuardObj Guard(TEXT("GUIMultiComponent::Draw"), this);
 
 	if ( !bVisible )
 		return;
 
 	Super::Draw(Canvas);
 	DrawControls(Canvas);
-
-	unguardobj;
 }
 
 void UGUIMultiComponent::DrawControls( UCanvas* Canvas )
 {
-	guard(UGUIMultiComponent::DrawControls);
+	FGuardObj Guard(TEXT("UGUIMultiComponent::DrawControls"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -4075,12 +3927,11 @@ void UGUIMultiComponent::DrawControls( UCanvas* Canvas )
 			Comp->RestoreCanvasState(Canvas);
 		}
 	}
-	unguardobj;
 }
 
 UBOOL UGUIMultiComponent::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
 {
-	guard(UGUIMultiComponent::NativeKeyEvent);
+	FGuardObj Guard(TEXT("UGUIMultiComponent::NativeKeyEvent"), this);
 
 	if ( bAnimating )
 		return false;
@@ -4092,14 +3943,12 @@ UBOOL UGUIMultiComponent::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
 		return Super::NativeKeyEvent(iKey, State, Delta);
 
 	return false;
-
-	unguardobj;
 }
 				 
 UBOOL UGUIMultiComponent::NativeKeyType(BYTE& iKey, TCHAR Unicode )
 {
 
-	guard(UGUIMultiComponent::NativeKeyType);
+	FGuardObj Guard(TEXT("UGUIMultiComponent::NativeKeyType"), this);
 
 	if ( bAnimating )
 		return false;
@@ -4111,14 +3960,12 @@ UBOOL UGUIMultiComponent::NativeKeyType(BYTE& iKey, TCHAR Unicode )
 		return Super::NativeKeyType(iKey, Unicode);
 
 	return false;
-
-	unguardobj;
 }
 
 UGUIComponent* UGUIMultiComponent::UnderCursor(FLOAT MouseX, FLOAT MouseY)
 {
 
-	guard(UGUIMultiComponent::UnderCursor);
+	FGuardObj Guard(TEXT("UGUIMultiComponent::UnderCursor"), this);
 	UGUIComponent* tComp(NULL), *Comp;
 
 	if ( bAnimating )
@@ -4143,26 +3990,22 @@ UGUIComponent* UGUIMultiComponent::UnderCursor(FLOAT MouseX, FLOAT MouseY)
 	}
 
 	return Super::UnderCursor( MouseX, MouseY );
-
-	unguardobj;
 }
 
 void UGUIMultiComponent::NativeInvalidate(UGUIComponent* Who)
 {
-	guard(UGUIMultiComponent::NativeInvalidate);
+	FGuardObj Guard(TEXT("UGUIMultiComponent::NativeInvalidate"), this);
 
 	Super::NativeInvalidate(Who);
 
 	if (FocusedControl!=NULL)
 		FocusedControl->NativeInvalidate(Who);
-
-	unguardobj;
 }
 
 UBOOL UGUIMultiComponent::SpecialHit( UBOOL bForce )
 {
 
-	guard(UGUIMultiComponent::SpecialHit);
+	FGuardObj Guard(TEXT("UGUIMultiComponent::SpecialHit"), this);
 
 	if ( bAnimating )
 		return false;
@@ -4180,13 +4023,11 @@ UBOOL UGUIMultiComponent::SpecialHit( UBOOL bForce )
 
 	return false;
 
-	unguardobj;
-
 }
 
 UBOOL UGUIMultiComponent::MousePressed(UBOOL IsRepeat)
 {
-	guard(UGUIMultiComponent::MousePressed);
+	FGuardObj Guard(TEXT("UGUIMultiComponent::MousePressed"), this);
 
 	if ( bAnimating )
 		return false;
@@ -4210,13 +4051,11 @@ UBOOL UGUIMultiComponent::MousePressed(UBOOL IsRepeat)
 
 	return false;
 
-	unguardobj;
-
 }
 
 UBOOL UGUIMultiComponent::MouseReleased()
 {
-	guard(UGUIMultiComponent::MouseReleased);
+	FGuardObj Guard(TEXT("UGUIMultiComponent::MouseReleased"), this);
 
 	if ( bAnimating )
 		return false;
@@ -4240,20 +4079,16 @@ UBOOL UGUIMultiComponent::MouseReleased()
 		return Super::MouseReleased();
 
 	return false;
-
-	unguardobj;
 }
 
 void UGUIMultiComponent::execFindComponentIndex( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIMultiComponent::execFindComponentIndex);
+	FGuardExec Guard(TEXT("UGUIMultiComponent::execFindComponentIndex"), Stack);
 
 	P_GET_OBJECT(UGUIComponent,Who);
 	P_FINISH;
 
 	*(INT*)Result = Components.FindItemIndex(Who);
-
-	unguardexec;
 }
 
 // =======================================================================================================================================================
@@ -4264,7 +4099,7 @@ void UGUIMultiComponent::execFindComponentIndex( FFrame& Stack, RESULT_DECL )
 
 void UGUI::execProfile( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUI::execProfile);
+	FGuardExec Guard(TEXT("UGUI::execProfile"), Stack);
 	
 	P_GET_STR(ProfileName);
 	P_FINISH;
@@ -4273,7 +4108,6 @@ void UGUI::execProfile( FFrame& Stack, RESULT_DECL )
 		return;
 
 	Controller->Profile(ProfileName);
-	unguardexec;
 }
 
 // Stuff used in Getting user mod data form the UT2K4MOD.ini file located in each
@@ -4281,7 +4115,7 @@ void UGUI::execProfile( FFrame& Stack, RESULT_DECL )
 
 void UGUI::execGetModList( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execGetModList);
+	FGuardExec Guard(TEXT("UGUIController::execGetModList"), Stack);
 	P_GET_TARRAY_REF(ModDirs,   FString); 
 	P_GET_TARRAY_REF(ModTitles, FString); 
 	P_FINISH;
@@ -4312,11 +4146,10 @@ void UGUI::execGetModList( FFrame& Stack, RESULT_DECL )
 			(*ModTitles)(index) = *Title;
 		}
 	}
-	unguardexec;
 }
 void UGUI::execGetModValue( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execGetModDesc);
+	FGuardExec Guard(TEXT("UGUIController::execGetModDesc"), Stack);
 	P_GET_STR(ModDir);
 	P_GET_STR(ModKey);
 	P_FINISH;
@@ -4341,13 +4174,12 @@ void UGUI::execGetModValue( FFrame& Stack, RESULT_DECL )
 
 		*(FString*)Result = TEXT("");
 	}
-	unguardexec;
 }
 
 
 void UGUI::execGetModLogo( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIController::execGetModLogo);
+	FGuardExec Guard(TEXT("UGUIController::execGetModLogo"), Stack);
 	P_GET_STR(ModDir);
 	P_FINISH;
 
@@ -4377,7 +4209,6 @@ void UGUI::execGetModLogo( FFrame& Stack, RESULT_DECL )
 			}
 		}
 	}
-	unguardexec;
 }
 
 void UGUIController::execCheckFirewall( FFrame& Stack, RESULT_DECL )

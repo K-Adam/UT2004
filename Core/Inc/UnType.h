@@ -78,26 +78,26 @@ class CORE_API UProperty : public UField
 	// Inlines.
 	UBOOL Matches( const void* A, const void* B, INT ArrayIndex ) const
 	{
-		guardSlow(UProperty::Matches);
+		guardobjSlow(UProperty::Matches);
 		INT Ofs = Offset + ArrayIndex * ElementSize;
 		return Identical( (BYTE*)A + Ofs, B ? (BYTE*)B + Ofs : NULL );
-		unguardobjSlow;
+		unguardSlow;
 	}
 	INT GetSize() const
 	{
-		guardSlow(UProperty::GetSize);
+		guardobjSlow(UProperty::GetSize);
 		return ArrayDim * ElementSize;
-		unguardobjSlow;
+		unguardSlow;
 	}
 	UBOOL ShouldSerializeValue( FArchive& Ar ) const
 	{
-		guardSlow(UProperty::ShouldSerializeValue);
+		guardobjSlow(UProperty::ShouldSerializeValue);
 		UBOOL Skip
 		=	((PropertyFlags & CPF_Native   )                      )
 		||	((PropertyFlags & CPF_Transient) && Ar.IsPersistent() )
 		||	((PropertyFlags & CPF_Deprecated) && Ar.IsSaving()   );
 		return !Skip;
-		unguardobjSlow;
+		unguardSlow;
 	}
 };
 
@@ -661,7 +661,7 @@ template <class T> T* FindField( UStruct* Owner, const TCHAR* FieldName )
 //
 FORCEINLINE UBOOL UObject::IsA( class UClass* SomeBase ) const
 {
-	guardSlow(UObject::IsA);
+	guardobjSlow(UObject::IsA);
 #if TRACK_ISA // sjs
     if( SomeBase )
         SomeBase->IsACount++;
@@ -677,7 +677,7 @@ FORCEINLINE UBOOL UObject::IsA( class UClass* SomeBase ) const
 		if( TempClass==SomeBase )
 			return 1;
 	return 0;
-	unguardobjSlow;
+	unguardSlow;
 }
 
 //
@@ -685,12 +685,12 @@ FORCEINLINE UBOOL UObject::IsA( class UClass* SomeBase ) const
 //
 inline UBOOL UObject::IsIn( class UObject* SomeOuter ) const
 {
-	guardSlow(UObject::IsIn); // gam
+	guardobjSlow(UObject::IsIn); // gam
 	for( UObject* It=GetOuter(); It; It=It->GetOuter() )
 		if( It==SomeOuter )
 			return 1;
 	return SomeOuter==NULL;
-	unguardobjSlow;
+	unguardSlow;
 }
 
 //
@@ -698,12 +698,12 @@ inline UBOOL UObject::IsIn( class UObject* SomeOuter ) const
 //
 inline UBOOL UObject::IsProbing( FName ProbeName )
 {
-	guardSlow(UObject::IsProbing);
+	guardobjSlow(UObject::IsProbing);
 	return	(ProbeName.GetIndex() <  NAME_PROBEMIN)
 	||		(ProbeName.GetIndex() >= NAME_PROBEMAX)
 	||		(!StateFrame)
 	||		(StateFrame->ProbeMask & ((QWORD)1 << (ProbeName.GetIndex() - NAME_PROBEMIN)));
-	unguardobjSlow;
+	unguardSlow;
 }
 
 /*-----------------------------------------------------------------------------
@@ -715,12 +715,12 @@ inline UBOOL UObject::IsProbing( FName ProbeName )
 //
 inline UBOOL UStruct::StructCompare( const void* A, const void* B )
 {
-	guardSlow(UStruct::StructCompare);
+	guardobjSlow(UStruct::StructCompare);
 	for( TFieldFlagIterator<UProperty,CLASS_IsAUProperty> It(this); It; ++It )
 		for( INT i=0; i<It->ArrayDim; i++ )
 			if( !It->Matches(A,B,i) )
 				return 0;
-	unguardobjSlow;
+	unguardSlow;
 	return 1;
 }
 

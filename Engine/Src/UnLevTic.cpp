@@ -1520,7 +1520,7 @@ UBOOL ULevel::IsPaused()
 //
 void ULevel::Tick( ELevelTick TickType, FLOAT DeltaSeconds )
 {
-	guard(ULevel::Tick);
+	TGuard Guard(TEXT("ULevel::Tick"), [&]{ return FString::Printf( TEXT("(NetMode=%i)"), GetLevelInfo()->NetMode ); });
 
 	FLOAT TotalTick = 0.f;
 	clock(TotalTick);
@@ -1729,7 +1729,6 @@ void ULevel::Tick( ELevelTick TickType, FLOAT DeltaSeconds )
 					GStats.DWORDStats(GEngineStats.STATS_Net_VoiceTime)  * GSecondsPerCycle * 1000.f,
 					GStats.DWORDStats(GEngineStats.STATS_Net_ControlTime) * GSecondsPerCycle * 1000.f,
 					GStats.DWORDStats(GEngineStats.STATS_Game_UnusedCycles) * GSecondsPerCycle * 1000.f);
-	unguardf(( TEXT("(NetMode=%i)"), GetLevelInfo()->NetMode ));
 }
 
 

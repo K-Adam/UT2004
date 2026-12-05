@@ -2383,7 +2383,7 @@ static bool ContainsBox( const FBox& a, const FBox& b )
 float const PredictedBoxTweak = 128.0f;
 void AActor::UpdateRenderData()
 {
-	guard(AActor::UpdateRenderData);
+	TGuard Guard(TEXT("AActor::UpdateRenderData"), [&]{ return FString::Printf( TEXT("%s"),GetFullName() ); });
  
 	clock(GStats.DWORDStats(GEngineStats.STATS_Game_UpdateRenderData));	
 
@@ -2492,8 +2492,6 @@ void AActor::UpdateRenderData()
 	}
 
 	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_UpdateRenderData));
-
-	unguardf((TEXT("%s"),GetFullName()));
 }
 
 /*-----------------------------------------------------------------------------

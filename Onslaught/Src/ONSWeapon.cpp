@@ -61,7 +61,7 @@ static inline FRotator SmoothRotate(FLOAT YawDelta, FLOAT PitchDelta, FRotator C
 
 void AONSWeapon::execLimitPitch(FFrame& Stack, RESULT_DECL)
 {
-	guard(AONSWeapon::execLimitPitch);
+	FGuardExec Guard(TEXT("AONSWeapon::execLimitPitch"), Stack);
 
 	P_GET_INT(Pitch);
 	P_GET_ROTATOR(ForwardRotation);
@@ -69,8 +69,6 @@ void AONSWeapon::execLimitPitch(FFrame& Stack, RESULT_DECL)
 	P_FINISH;
 
 	*(INT*)Result = LimitPitch(Pitch, ForwardRotation, WeaponYaw);
-	
-	unguardexec;
 }
 
 INT AONSWeapon::LimitPitch(INT Pitch, FRotator ForwardRotation, INT WeaponYaw)

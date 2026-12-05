@@ -54,7 +54,7 @@ UFont::UFont()
 
 void UFont::Serialize( FArchive& Ar )
 {
-	guard(UFont::Serialize);
+	FGuardObj Guard(TEXT("UFont::Serialize"), this);
 	Super::Serialize( Ar );
 	UBOOL GSavedLazyLoad = GLazyLoad;
 	GLazyLoad = 1;
@@ -103,8 +103,6 @@ void UFont::Serialize( FArchive& Ar )
 		IsRemapped = 0;
 
 	ScaleFactor = 1.0f;
-
-	unguardobj;
 }
 IMPLEMENT_CLASS(UFont);
 

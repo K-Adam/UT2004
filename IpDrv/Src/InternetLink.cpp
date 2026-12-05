@@ -146,7 +146,7 @@ UBOOL AInternetLink::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 //
 void AInternetLink::execIsDataPending( FFrame& Stack, RESULT_DECL )
 {
-	guard(AInternetLink::execIsDataPending);
+	FGuardExec Guard(TEXT("AInternetLink::execIsDataPending"), Stack);
 	P_FINISH;
 
 	if ( DataPending ) {
@@ -155,7 +155,6 @@ void AInternetLink::execIsDataPending( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(DWORD*)Result = 0;
-	unguardexec;
 }
 
 //
@@ -164,7 +163,7 @@ void AInternetLink::execIsDataPending( FFrame& Stack, RESULT_DECL )
 //
 void AInternetLink::execParseURL( FFrame& Stack, RESULT_DECL )
 {
-	guard(AInternetLink::execParseURL);
+	FGuardExec Guard(TEXT("AInternetLink::execParseURL"), Stack);
 
 	P_GET_STR(URL);
 	P_GET_STR_REF(Addr);
@@ -180,8 +179,6 @@ void AInternetLink::execParseURL( FFrame& Stack, RESULT_DECL )
 	*Portal = TheURL.Portal;
 
 	*(DWORD*)Result = 1;
-
-	unguardexec;
 }
 
 //
@@ -192,7 +189,7 @@ void AInternetLink::execParseURL( FFrame& Stack, RESULT_DECL )
 //
 void AInternetLink::execResolve( FFrame& Stack, RESULT_DECL )
 {
-	guard(AInternetLink::execResolve);
+	FGuardExec Guard(TEXT("AInternetLink::execResolve"), Stack);
 	P_GET_STR(Domain);
 	P_FINISH;
 
@@ -216,7 +213,6 @@ void AInternetLink::execResolve( FFrame& Stack, RESULT_DECL )
 		Result.Port = 0;
 		eventResolved( Result );
 	}
-	unguardexec;
 }
 
 //
@@ -224,15 +220,13 @@ void AInternetLink::execResolve( FFrame& Stack, RESULT_DECL )
 //
 void AInternetLink::execIpAddrToString( FFrame& Stack, RESULT_DECL )
 {
-	guard(AInternetLink::execIpAddrToString);
+	FGuardExec Guard(TEXT("AInternetLink::execIpAddrToString"), Stack);
 
 	P_GET_STRUCT(FIpAddr,Arg);
 	P_FINISH;
 
 	//!!byte order dependence?
 	*(FString*)Result = FString::Printf( TEXT("%i.%i.%i.%i:%i"), (BYTE)((Arg.Addr)>>24), (BYTE)((Arg.Addr)>>16), (BYTE)((Arg.Addr)>>8), (BYTE)((Arg.Addr)>>0), Arg.Port );
-
-	unguardexec;
 }
 
 //
@@ -240,7 +234,7 @@ void AInternetLink::execIpAddrToString( FFrame& Stack, RESULT_DECL )
 //
 void AInternetLink::execStringToIpAddr( FFrame& Stack, RESULT_DECL )
 {
-	guard(AInternetLink::execStringToIpAddr);
+	FGuardExec Guard(TEXT("AInternetLink::execStringToIpAddr"), Stack);
 	P_GET_STR(Str);
 	P_GET_STRUCT_REF(FIpAddr,IpAddr);
 	P_FINISH;
@@ -254,7 +248,6 @@ void AInternetLink::execStringToIpAddr( FFrame& Stack, RESULT_DECL )
 		return;
 	}
 	*(UBOOL*)Result = 0;
-	unguardexec;
 }
 
 //
@@ -262,10 +255,9 @@ void AInternetLink::execStringToIpAddr( FFrame& Stack, RESULT_DECL )
 //
 void AInternetLink::execGetLastError( FFrame& Stack, RESULT_DECL )
 {
-	guard(AInternetLink::execGetLastError);
+	FGuardExec Guard(TEXT("AInternetLink::execGetLastError"), Stack);
 	P_FINISH;
 	*(DWORD*)Result = WSAGetLastError();
-	unguardexec;
 }
 
 //
@@ -273,10 +265,9 @@ void AInternetLink::execGetLastError( FFrame& Stack, RESULT_DECL )
 //
 void AInternetLink::execGameSpyGameName( FFrame& Stack, RESULT_DECL )
 {
-	guard(AInternetLink::execGameSpyGameName);
+	FGuardExec Guard(TEXT("AInternetLink::execGameSpyGameName"), Stack);
 	P_FINISH;
     *(FString*)Result = GameSpyGameName();
-	unguardexec;
 }
 
 //
@@ -284,7 +275,7 @@ void AInternetLink::execGameSpyGameName( FFrame& Stack, RESULT_DECL )
 //
 void AInternetLink::execGameSpyValidate( FFrame& Stack, RESULT_DECL )
 {
-	guard(AAInternetLink::execValidate);
+	FGuardExec Guard(TEXT("AAInternetLink::execValidate"), Stack);
 	P_GET_STR(ValidationString);
 	P_FINISH;
 
@@ -303,8 +294,6 @@ void AInternetLink::execGameSpyValidate( FFrame& Stack, RESULT_DECL )
 	gs_encrypt( EncryptedString, ValidateSize, SecretKey );
 	gs_encode( EncryptedString, ValidateSize, EncodedString );
 	*(FString*)Result = appFromAnsi((ANSICHAR*)EncodedString);
-
-	unguardexec;
 }
 
 //

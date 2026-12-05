@@ -36,7 +36,7 @@ public:
 	}
 	void* Realloc( void* Ptr, size_t NewSize, const TCHAR* Tag )
 	{
-		guard(FMallocAnsi::Realloc);
+		TGuard Guard(TEXT("FMallocAnsi::Realloc"), [&]{ return FString::Printf( TEXT("%08X %i %s"), (INT) ((PTRINT)Ptr), NewSize, Tag ); });
 		check(NewSize>=0);
 		void* Result;
 if ((PTRINT) Ptr < 0x1000) Ptr = NULL;
@@ -56,7 +56,6 @@ if ((PTRINT) Ptr < 0x1000) Ptr = NULL;
 		}
 		check(Result || !NewSize);
 		return Result;
-		unguardf(( TEXT("%08X %i %s"), (INT) ((PTRINT)Ptr), NewSize, Tag ));
 	}
 	void Free( void* Ptr )
 	{

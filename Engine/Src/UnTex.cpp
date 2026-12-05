@@ -89,7 +89,7 @@ INT UTexture::DefaultLOD()
 //
 void UTexture::Tick( FLOAT DeltaSeconds )
 {
-	guard(UTexture::Tick);
+	FGuardObj Guard(TEXT("UTexture::Tick"), this);
 
 	Prime(); 
 
@@ -123,7 +123,6 @@ void UTexture::Tick( FLOAT DeltaSeconds )
 				Accumulator = MaxTime;
 		}
 	}
-	unguardobj;
 }
 
 //
@@ -147,14 +146,12 @@ void UTexture::Prime()
 //
 void UTexture::ConstantTimeTick()
 {
-	guard(UTexture::ConstantTimeTick);
+	FGuardObj Guard(TEXT("UTexture::ConstantTimeTick"), this);
 
 	// Simple cyclic animation.
 	if( !AnimCur ) AnimCur = this;
 	AnimCur = AnimCur->AnimNext;
 	if( !AnimCur ) AnimCur = this;
-
-	unguardobj;
 }
 
 /*---------------------------------------------------------------------------------------
@@ -163,7 +160,7 @@ void UTexture::ConstantTimeTick()
 
 UTexture::UTexture()
 {
-	guard(UTexture::UTexture);
+	FGuardObj Guard(TEXT("UTexture::UTexture"), this);
 
 	RenderInterface = new FStaticTexture(this);
 	// Material duplication sets bit 8 of GUglyHackFlags.
@@ -180,8 +177,6 @@ UTexture::UTexture()
 	}
 	LastUpdateTime  = GCurrentTime;
 	OLDSpecular		= 1.f;
-
-	unguardobj;
 }
 UClient* UTexture::__Client=NULL;
 	
@@ -300,7 +295,7 @@ const TCHAR* UTexture::CheckLoaded()
 
 void UTexture::PostLoad()
 {
-	guard(UTexture::PostLoad);
+	FGuardObj Guard(TEXT("UTexture::PostLoad"), this);
 	Super::PostLoad();
 
 	// Make sure the palette is valid if it's a P8 texture.
@@ -332,8 +327,6 @@ void UTexture::PostLoad()
 	// Init animation.
 	Accumulator = 0;
 	SetLastUpdateTime(GCurrentTime);
-
-	unguardobj;
 }
 void UTexture::Destroy()
 {
@@ -364,7 +357,7 @@ IMPLEMENT_CLASS(UTexture);
 //
 void UTexture::Init( INT InUSize, INT InVSize )
 {
-	guard(UTexture::Init);
+	FGuardObj Guard(TEXT("UTexture::Init"), this);
 	check(!(USize & (USize-1)));
 	check(!(VSize & (VSize-1)));
 
@@ -384,8 +377,6 @@ void UTexture::Init( INT InUSize, INT InVSize )
 	else
 		new(Mips)FMipmap(UBits,VBits);
 	Mips(0).Clear();
-
-	unguardobj;
 }
 
 //
@@ -394,7 +385,7 @@ void UTexture::Init( INT InUSize, INT InVSize )
 //
 void UTexture::CreateMips( UBOOL FullMips, UBOOL Downsample, UBOOL SpecialBorderColor, FColor BorderColor )
 {
-	guard(UTexture::CreateMips);
+	FGuardObj Guard(TEXT("UTexture::CreateMips"), this);
 	
 	if( SpecialBorderColor )
 	{
@@ -615,7 +606,6 @@ void UTexture::CreateMips( UBOOL FullMips, UBOOL Downsample, UBOOL SpecialBorder
 			delete[] TrueDest;
 		}
 	}
-	unguardobj;
 }
 
 //
@@ -625,7 +615,7 @@ void UTexture::CreateMips( UBOOL FullMips, UBOOL Downsample, UBOOL SpecialBorder
 //
 void UTexture::CreateColorRange()
 {
-	guard(UTexture::CreateColorRange);
+	FGuardObj Guard(TEXT("UTexture::CreateColorRange"), this);
 	if( Palette )
 	{
 		MaxColor = FColor(0,0,0,0);
@@ -643,7 +633,6 @@ void UTexture::CreateColorRange()
 		}
 	}
 	else MaxColor = FColor(255,255,255,255);
-	unguardobj;
 }
 
 /*---------------------------------------------------------------------------------------
@@ -655,11 +644,10 @@ void UTexture::CreateColorRange()
 //
 void UTexture::Clear( DWORD ClearFlags )
 {
-	guard(UTexture::Clear);
+	FGuardObj Guard(TEXT("UTexture::Clear"), this);
 	if( ClearFlags & TCLEAR_Bitmap )
 		for( INT i=0; i<Mips.Num(); i++ )	
 			Mips(i).Clear();
-	unguardobj;
 }
 
 //
@@ -810,7 +798,7 @@ IMPLEMENT_CLASS(UPalette);
 //
 void UPalette::FixPalette()
 {
-	guard(UPalette::FixPalette);
+	FGuardObj Guard(TEXT("UPalette::FixPalette"), this);
 
 	FColor TempColors[256];
 	for( int i=0; i<256; i++ )
@@ -829,8 +817,6 @@ void UPalette::FixPalette()
 		Colors(i).A = i+0x10;
 	}
 	Colors(0).A=0;
-
-	unguardobj;
 }
 
 //
@@ -838,7 +824,7 @@ void UPalette::FixPalette()
 //
 BYTE UPalette::BestMatch( FColor Color, INT First )
 {
-	guard(UPalette::BestMatch);
+	FGuardObj Guard(TEXT("UPalette::BestMatch"), this);
 	INT BestDelta         = MAXINT;
 	INT BestUnscaledDelta = MAXINT;
 	INT BestColor         = First;
@@ -869,7 +855,6 @@ BYTE UPalette::BestMatch( FColor Color, INT First )
 		}
 	}
 	return BestColor;
-	unguardobj;
 }
 
 //
@@ -879,7 +864,7 @@ BYTE UPalette::BestMatch( FColor Color, INT First )
 //
 UPalette* UPalette::ReplaceWithExisting()
 {
-	guard(UPalette::ReplaceWithExisting);
+	FGuardObj Guard(TEXT("UPalette::ReplaceWithExisting"), this);
 	for( TObjectIterator<UPalette>It; It; ++It )
 	{
 		if( *It!=this && It->GetOuter()==GetOuter() )
@@ -898,7 +883,6 @@ UPalette* UPalette::ReplaceWithExisting()
 		}
 	}
 	return this;
-	unguardobj;
 }
 
 /*-----------------------------------------------------------------------------
@@ -1539,7 +1523,7 @@ void FStaticTexture::UnloadRawTextureData(INT MipIndex)
 //
 void FStaticTexture::GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFormat DestFormat,UBOOL ColoredMips)
 {
-	guard(FStaticTexture::GetTextureData);
+	TGuard Guard(TEXT("FStaticTexture::GetTextureData"), [&]{ return FString::Printf( TEXT("%s"),Texture->GetPathName() ); });
 
 	// Servers often strip texture data from their packages, and a client downloads such a copy when it lacks the full one.
 	if( !Texture->Mips.IsValidIndex(MipIndex) )
@@ -1785,8 +1769,6 @@ void FStaticTexture::GetTextureData(INT MipIndex,void* Dest,INT DestStride,EText
 
 	if(!GIsEditor && !Texture->bParametric)
 		Mipmap.DataArray.Unload();
-
-	unguardf((TEXT("%s"),Texture->GetPathName()));
 }
 
 /*-----------------------------------------------------------------------------

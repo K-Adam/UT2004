@@ -151,7 +151,7 @@ UBOOL UPackageMap::SerializeObject( FArchive& Ar, UClass* Class, UObject*& Obj )
 //
 FClassNetCache* UPackageMap::GetClassNetCache( UClass* Class )
 {
-	guard(UPackageMap::GetClassNetCache);
+	TGuard Guard(TEXT("UPackageMap::GetClassNetCache"), [&]{ return FString::Printf( TEXT("%s"),Class->GetFullName() ); });
 	FClassNetCache* Result = ClassFieldIndices.FindRef(Class);
 	if( !Result && ObjectToIndex(Class)!=INDEX_NONE )
 	{
@@ -200,7 +200,6 @@ FClassNetCache* UPackageMap::GetClassNetCache( UClass* Class )
 		}}
 	}
 	return Result;
-	unguardf((TEXT("%s"),Class->GetFullName()));
 }
 
 //

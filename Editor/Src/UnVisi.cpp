@@ -86,10 +86,9 @@ class EDITOR_API UBitMatrix : public UBitArray
 	// UObject interface.
 	void Serialize( FArchive& Ar )
 	{
-		guard(UBitMatrix::Serialize);
+		FGuardObj Guard(TEXT("UBitMatrix::Serialize"), this);
 		Super::Serialize( Ar );
 		Ar << AR_INDEX(Side);
-		unguardobj;
 	}
 
 	// UBitMatrix interface.
@@ -124,7 +123,7 @@ static void EmitRunlength( FArchive &Ar, BYTE Code, int RunLength )
 //
 void UBitArray::Serialize( FArchive &Ar )
 {
-	guard(UBitArray::Serialize);
+	FGuardObj Guard(TEXT("UBitArray::Serialize"), this);
 	Super::Serialize( Ar );
 
 	Ar << AR_INDEX(NumBits);
@@ -198,7 +197,6 @@ void UBitArray::Serialize( FArchive &Ar )
 			}
 		}
 	}
-	unguardobj;
 }
 IMPLEMENT_CLASS(UBitArray);
 IMPLEMENT_CLASS(UBitMatrix);

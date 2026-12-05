@@ -96,9 +96,6 @@ struct FPropertyTag
 	// Serializer.
 	friend FArchive& operator<<( FArchive& Ar, FPropertyTag& Tag )
 	{
-#ifdef UT_DEBUG
-		static TCHAR PrevTag[NAME_SIZE]=TEXT("");
-#endif
 		guard(FPropertyTag<<);
 		BYTE SizeByte;
 		_WORD SizeWord;
@@ -109,9 +106,6 @@ struct FPropertyTag
 		Ar << Tag.Name;
 		if( Tag.Name == NAME_None )
 			return Ar;
-#ifdef UT_DEBUG
-		appStrcpy( PrevTag, *Tag.Name );
-#endif
 		unguard;
 
 		// Packed info byte:
@@ -183,11 +177,7 @@ struct FPropertyTag
 		}
 		else Tag.ArrayIndex = 0;
 		return Ar;
-#ifdef UT_DEBUG
-		unguardf(( TEXT("(After %s)"), PrevTag ));
-#else
 		unguard;
-#endif
 	}
 
 	// Property serializer.
@@ -252,7 +242,7 @@ void UField::PostLoad()
 }
 void UField::Serialize( FArchive& Ar )
 {
-	guard(UField::Serialize);
+	FGuardObj Guard(TEXT("UField::Serialize"), this);
 	Super::Serialize( Ar );
 
 	// Reading Next can link a subclass, which must see the super the linker checked, not the one in the body.
@@ -261,8 +251,6 @@ void UField::Serialize( FArchive& Ar )
 	SuperField = Read;
 	if( Ar.IsLoading() )
 		HashNext = NULL;
-
-	unguardobj;
 }
 INT UField::GetPropertiesSize() const
 {
@@ -553,7 +541,7 @@ void UStruct::SerializeBin( FArchive& Ar, BYTE* Data, INT MaxReadBytes )
 
 	//!!OLDVER - before structs were serialized by tagged properties.
 	UBOOL DecoHack = Ar.Ver() < 115 && !appStrcmp( GetName(), TEXT("DecorationLayer") );
-	guard(UStruct::SerializeBin);
+	{ TGuard Guard(TEXT("UStruct::SerializeBin"), [&]{ return FString::Printf( TEXT("(%s %s[%i])"), GetFullName(), *PropertyName, Index ); });
 	for( TFieldFlagIterator<UProperty,CLASS_IsAUProperty> It(this); It; ++It )
 	{
 		PropertyName = It->GetFName();
@@ -573,13 +561,13 @@ void UStruct::SerializeBin( FArchive& Ar, BYTE* Data, INT MaxReadBytes )
 					debugf( NAME_Warning, TEXT("Binary-serialized struct property %s of %s does not exist on disk.  Skipping."), It->GetName(), GetName() );
 			}
 	}
-	unguardf(( TEXT("(%s %s[%i])"), GetFullName(), *PropertyName, Index ));
+	}
 }
 void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* DefaultsClass )
 {
 	FName PropertyName(NAME_None);
 	INT Index=-1;
-	guard(UStruct::SerializeTaggedProperties);
+	{ TGuard Guard(TEXT("UStruct::SerializeTaggedProperties"), [&]{ return FString::Printf( TEXT("(%s[%i])"), *PropertyName, Index ); });
 	check(Ar.IsLoading() || Ar.IsSaving());
 
 	// Find defaults.
@@ -599,7 +587,7 @@ void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* Defau
 	{
 		// Load all stored properties.
 		INT Count=0;
-		guard(LoadStream);
+		{ TGuard Guard(TEXT("LoadStream"), [&]{ return FString::Printf( TEXT("(Count %i)"), Count ); });
 		while( 1 )
 		{
 			FPropertyTag Tag;
@@ -691,7 +679,7 @@ void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* Defau
 			for( INT i=0; i<Tag.Size; i++ )
 				Ar << B;
 		}
-		unguardf(( TEXT("(Count %i)"), Count ));
+		}
 		Count = 0;
 	}
 	else
@@ -719,7 +707,7 @@ void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* Defau
 		Ar << Temp;
 		unguard;
 	}
-	unguardf(( TEXT("(%s[%i])"), *PropertyName, Index ));
+	}
 }
 void UStruct::Destroy()
 {
@@ -743,7 +731,7 @@ FString UStruct::FunctionMD5()
 
 void UStruct::Serialize( FArchive& Ar )
 {
-	guard(UStruct::Serialize);
+	FGuardObj Guard(TEXT("UStruct::Serialize"), this);
 	// The linker checked the super the export table names, the copy in the body is not checked.
 	UField* TableSuper = SuperField;
 	if( Ar.IsLoading() )
@@ -812,8 +800,6 @@ void UStruct::Serialize( FArchive& Ar )
 		Link( Ar, 1 );
 		GUnlinked.RemoveItem( this );
 	}
-
-	unguardobj;
 }
 
 //
@@ -821,7 +807,7 @@ void UStruct::Serialize( FArchive& Ar )
 //
 void UStruct::CleanupDestroyed( BYTE* Data )
 {
-	guard(UStruct::CleanupDestroyed);
+	FGuardObj Guard(TEXT("UStruct::CleanupDestroyed"), this);
 	if( GIsEditor )
 	{
 		// Slow cleanup in editor where optimized structures don't exist.
@@ -834,7 +820,6 @@ void UStruct::CleanupDestroyed( BYTE* Data )
 		for( UProperty* Ref=RefLink; Ref; Ref=Ref->NextRef )
 			Ref->CleanupDestroyed(Data+Ref->Offset);
 	}
-	unguardobj;
 }
 
 IMPLEMENT_CLASS(UStruct);
@@ -939,7 +924,7 @@ IMPLEMENT_CLASS(UState);
 //
 void UClass::Register()
 {
-	guard(UClass::Register);
+	TGuard Guard(TEXT("UClass::Register"), [&]{ return FString::Printf( TEXT("(%s)"), GetName() ); });
 	Super::Register();
 
 	// Get stashed registration info.
@@ -975,8 +960,6 @@ void UClass::Register()
 		GetDefaultObject()->LoadConfig();
 		GetDefaultObject()->LoadLocalized();
 	}
-
-	unguardf(( TEXT("(%s)"), GetName() ));
 }
 
 //
@@ -984,7 +967,7 @@ void UClass::Register()
 //
 void UClass::Bind()
 {
-	guard(UClass::Bind);
+	FGuardObj Guard(TEXT("UClass::Bind"), this);
 	UStruct::Bind();
 	check(GIsEditor || GetSuperClass() || this==UObject::StaticClass());
 	// A native class is laid out by its script, which must be the one this build was made with.
@@ -1018,7 +1001,6 @@ void UClass::Bind()
 		ClassConstructor = GetSuperClass()->ClassConstructor;
 	}
 	check(GIsEditor || ClassConstructor);
-	unguardobj;
 }
 
 /*-----------------------------------------------------------------------------
@@ -1057,15 +1039,13 @@ void UClass::Destroy()
 }
 void UClass::PostLoad()
 {
-	guard(UClass::PostLoad);
+	FGuardObj Guard(TEXT("UClass::PostLoad"), this);
 	check(ClassWithin);
 	Super::PostLoad();
 
 	// Postload super.
 	if( GetSuperClass() )
 		GetSuperClass()->ConditionalPostLoad();
-
-	unguardobj;
 }
 void UClass::Link( FArchive& Ar, UBOOL Props )
 {
@@ -1124,7 +1104,7 @@ void UClass::DisableScript()
 }
 void UClass::Serialize( FArchive& Ar )
 {
-	guard(UClass::Serialize);
+	FGuardObj Guard(TEXT("UClass::Serialize"), this);
 	Super::Serialize( Ar );
 
 	// Variables.
@@ -1201,7 +1181,6 @@ void UClass::Serialize( FArchive& Ar )
 		Defaults.CountBytes( Ar );
 		SerializeBin( Ar, Defaults.GetTypedData(), 0 );
 	}
-	unguardobj;
 }
 
 /*-----------------------------------------------------------------------------
@@ -1228,14 +1207,13 @@ UClass::UClass( UClass* InBaseClass )
 ,   IsACount(0)
 #endif
 {
-	guard(UClass::UClass);
+	FGuardObj Guard(TEXT("UClass::UClass"), this);
 	if( GetSuperClass() )
 	{
 		ClassWithin = GetSuperClass()->ClassWithin;
 		Defaults = GetSuperClass()->Defaults;
 		Bind();		
 	}
-	unguardobj;
 }
 
 //
@@ -1400,7 +1378,7 @@ INT SerialPointerIndex(void *ptr)
 EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 {
 	EExprToken Expr=(EExprToken)0;
-	guard(SerializeExpr);
+	{ TGuard Guard(TEXT("SerializeExpr"), [&]{ return FString::Printf( TEXT("(%02X)"), Expr ); });
 
 	// Bytecode comes from the package, so it can run past the script or nest without end.
 	static INT Depth = 0;
@@ -1737,7 +1715,7 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 	#undef XFER
 	#undef XFERPTR
 	#undef CHECK_SCRIPT_SPACE
-	unguardf(( TEXT("(%02X)"), Expr ));
+	}
 }
 
 void UStruct::PostLoad()

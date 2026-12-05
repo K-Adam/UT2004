@@ -20,7 +20,7 @@ IMPLEMENT_CLASS(ULodMesh);
 
 void ULodMesh::Serialize( FArchive& Ar )
 {
-	guard(ULodMesh::Serialize);
+	FGuardObj Guard(TEXT("ULodMesh::Serialize"), this);
 
 	// Serialize parent's variables
 	Super::Serialize(Ar);
@@ -74,14 +74,12 @@ void ULodMesh::Serialize( FArchive& Ar )
 	if( !Ar.IsPersistent() )
 	{		
 	}
-
-	unguardobj;
 }
 
 
 void ULodMeshInstance::Serialize( FArchive& Ar )
 {
-	guard(ULodMeshInstance::Serialize);
+	FGuardObj Guard(TEXT("ULodMeshInstance::Serialize"), this);
 	// Serialize parent
 	Super::Serialize(Ar);
 
@@ -89,8 +87,6 @@ void ULodMeshInstance::Serialize( FArchive& Ar )
 	if( !Ar.IsPersistent() )
 	{
 	}
-
-	unguardobj;
 }
 
 

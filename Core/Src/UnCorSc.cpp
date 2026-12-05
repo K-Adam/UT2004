@@ -350,10 +350,10 @@ void UObject::ExecutingBadStateCode(FFrame& Stack)
 
 void UObject::execUndefined( FFrame& Stack, RESULT_DECL  )
 {
-	guardSlow(UObject::execUndefined);
+	guardexecSlow(UObject::execUndefined);
 
 	ExecutingBadStateCode(Stack);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 CORE_API INT GMaxPropertySize = 0;
@@ -563,7 +563,7 @@ void GTaintRefSlow()
 
 void UObject::execLocalVariable( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLocalVariable);
+	guardexecSlow(UObject::execLocalVariable);
 
 	checkSlow(Stack.Object==this);
 	checkSlow(Stack.Locals!=NULL);
@@ -576,13 +576,13 @@ void UObject::execLocalVariable( FFrame& Stack, RESULT_DECL )
     if( Result )
         GProperty->CopyCompleteValue( Result, GPropAddr );
 
-    unguardexecSlow;
+    unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_LocalVariable, execLocalVariable );
 
 void UObject::execInstanceVariable( FFrame& Stack, RESULT_DECL)
 {
-	guardSlow(UObject::execInstanceVariable);
+	guardexecSlow(UObject::execInstanceVariable);
 
 	GProperty = (UProperty*)Stack.ReadObject();
 	if( !HasField(this,Stack,GProperty,Result) )
@@ -596,13 +596,13 @@ void UObject::execInstanceVariable( FFrame& Stack, RESULT_DECL)
     if( Result )
 		GProperty->CopyCompleteValue( Result, GPropAddr );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_InstanceVariable, execInstanceVariable );
 
 void UObject::execDefaultVariable( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDefaultVariable);
+	guardexecSlow(UObject::execDefaultVariable);
 
 	GProperty = (UProperty*)Stack.ReadObject();
 	if( !HasField(this,Stack,GProperty,Result) )
@@ -615,13 +615,13 @@ void UObject::execDefaultVariable( FFrame& Stack, RESULT_DECL )
 	if( Result )
 		GProperty->CopyCompleteValue( Result, GPropAddr );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_DefaultVariable, execDefaultVariable );
 
 void UObject::execClassContext( FFrame& Stack, RESULT_DECL )
 {
-	guard(UObject::execClassContext);
+	FGuardExec Guard(TEXT("UObject::execClassContext"), Stack);
 
 	// Get class expression.
 	UClass* ClassContext=NULL;
@@ -645,13 +645,12 @@ void UObject::execClassContext( FFrame& Stack, RESULT_DECL )
 
 		SkipNullContext( Stack, Result );
 	}
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UObject, EX_ClassContext, execClassContext );
 
 void UObject::execArrayElement( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execArrayElement);
+	guardexecSlow(UObject::execArrayElement);
 	BYTE* Element = Stack.Code - 1;
 
 	// Get array index expression.
@@ -694,13 +693,13 @@ void UObject::execArrayElement( FFrame& Stack, RESULT_DECL )
 		unguardSlow;
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_ArrayElement, execArrayElement );
 
 void UObject::execDebugInfo( FFrame& Stack, RESULT_DECL ) //DEBUGGER
 {
-	guardSlow(UObject::execDebugInfo);
+	guardexecSlow(UObject::execDebugInfo);
 	INT GVER		= Stack.ReadInt();
 	
 	// Correct version?
@@ -719,13 +718,13 @@ void UObject::execDebugInfo( FFrame& Stack, RESULT_DECL ) //DEBUGGER
 	if ( GDebugger != NULL )
 		GDebugger->DebugInfo( this, &Stack, OpCode, LineNumber, InputPos );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_DebugInfo, execDebugInfo );
 
 void UObject::execDynArrayElement( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDynArrayElement);
+	guardexecSlow(UObject::execDynArrayElement);
 	BYTE* Element = Stack.Code - 1;
 
 	// Get array index expression.
@@ -787,13 +786,13 @@ void UObject::execDynArrayElement( FFrame& Stack, RESULT_DECL )
 		}
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_DynArrayElement, execDynArrayElement );
 
 void UObject::execDynArrayLength( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDynArrayLength);
+	guardexecSlow(UObject::execDynArrayLength);
 
 	GProperty = NULL;
 	Stack.Step( this, NULL );
@@ -808,13 +807,13 @@ void UObject::execDynArrayLength( FFrame& Stack, RESULT_DECL )
 		else
 			*(INT*)Result = Array->Num();
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_DynArrayLength, execDynArrayLength );
 
 void UObject::execDynArrayInsert( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDynArrayInsert);
+	guardexecSlow(UObject::execDynArrayInsert);
 
 	GPropObject = this;
 	GProperty = NULL;
@@ -839,13 +838,13 @@ void UObject::execDynArrayInsert( FFrame& Stack, RESULT_DECL )
 		}
 		Array->InsertZeroed( Index, Count, ArrayProperty->Inner->ElementSize);
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_DynArrayInsert, execDynArrayInsert );
 
 void UObject::execDynArrayRemove( FFrame& Stack, RESULT_DECL )
 {	
-	guardSlow(UObject::execDynArrayRemove);
+	guardexecSlow(UObject::execDynArrayRemove);
 
 	GProperty = NULL;
 	GPropObject = this;
@@ -878,13 +877,13 @@ void UObject::execDynArrayRemove( FFrame& Stack, RESULT_DECL )
 			ArrayProperty->Inner->DestroyValue((BYTE*)Array->GetData() + ArrayProperty->Inner->ElementSize*i);
 		Array->Remove( Index, Count, ArrayProperty->Inner->ElementSize);
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_DynArrayRemove, execDynArrayRemove );
 
 void UObject::execBoolVariable( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execBoolVariable);
+	guardexecSlow(UObject::execBoolVariable);
 
 	// Get bool variable.
 	BYTE B = *Stack.Code++;
@@ -907,7 +906,7 @@ void UObject::execBoolVariable( FFrame& Stack, RESULT_DECL )
 	if( Result )
 		*(BITFIELD*)Result = (GPropAddr && (*(BITFIELD*)GPropAddr & ((UBoolProperty*)GProperty)->BitMask)) ? 1 : 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_BoolVariable, execBoolVariable );
 
@@ -915,7 +914,7 @@ IMPLEMENT_FUNCTION( UObject, EX_BoolVariable, execBoolVariable );
 #if BREAK_MENUS
 void UObject::execStructMember( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStructMember);
+	guardexecSlow(UObject::execStructMember);
 
 	// Get structure element.
 	UProperty* Property = (UProperty*)Stack.ReadObject();
@@ -945,13 +944,13 @@ void UObject::execStructMember( FFrame& Stack, RESULT_DECL )
 		P->DestroyValue( Buffer + P->Offset );
 	unguardSlow;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 #else
 // gam ---
 void UObject::execStructMember( FFrame& Stack, RESULT_DECL )
 {
-    guardSlow(UObject::execStructMember);
+    guardexecSlow(UObject::execStructMember);
 
     // Get structure element
 	UProperty* Property = (UProperty*)Stack.ReadObject();
@@ -975,7 +974,7 @@ void UObject::execStructMember( FFrame& Stack, RESULT_DECL )
 	if( GPropAddr )
 		GPropAddr += Property->Offset;
 
-    unguardexecSlow;
+    unguardSlow;
 }
 // --- gam
 #endif
@@ -1029,9 +1028,9 @@ IMPLEMENT_FUNCTION( UObject, EX_EndFunctionParms, execEndFunctionParms );
 
 void UObject::execStop( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStop);
+	guardexecSlow(UObject::execStop);
 	Stack.Code = NULL;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_Stop, execStop );
 
@@ -1039,7 +1038,7 @@ IMPLEMENT_FUNCTION( UObject, EX_Stop, execStop );
 // when TArray's are supported in UnrealScript!
 void UObject::execSwitch( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSwitch);
+	guardexecSlow(UObject::execSwitch);
 
 	// Get switch size. It follows the 32-bit layout, so on 64-bit an object needs the full pointer size.
 	// Both buffers are zeroed, so the wider compare is also right for 4-byte values.
@@ -1080,13 +1079,13 @@ void UObject::execSwitch( FFrame& Stack, RESULT_DECL )
 		(*(FString*)SwitchBuffer).~FString();
 		(*(FString*)Buffer      ).~FString();
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_Switch, execSwitch );
 
 void UObject::execCase( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execCase);
+	guardexecSlow(UObject::execCase);
 	INT wNext = Stack.ReadWord();
 	if( wNext != MAXWORD )
 	{
@@ -1095,26 +1094,26 @@ void UObject::execCase( FFrame& Stack, RESULT_DECL )
 		appMemzero( Buffer, sizeof(FString) );
 		Stack.Step( Stack.Object, Buffer );
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_Case, execCase );
 
 void UObject::execJump( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execJump);
+	guardexecSlow(UObject::execJump);
 	CHECK_RUNAWAY;
 
 	// Jump immediate.
 	INT Offset = Stack.ReadWord();
 	Stack.Code = &Stack.Node->Script(Offset);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_Jump, execJump );
 
 void UObject::execJumpIfNot( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execJumpIfNot);
+	guardexecSlow(UObject::execJumpIfNot);
 	CHECK_RUNAWAY;
 
 	// Get code offset.
@@ -1128,13 +1127,13 @@ void UObject::execJumpIfNot( FFrame& Stack, RESULT_DECL )
 	if( !Value )
 		Stack.Code = &Stack.Node->Script( wOffset );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_JumpIfNot, execJumpIfNot );
 
 void UObject::execAssert( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAssert);
+	guardexecSlow(UObject::execAssert);
 
 	// Get line number.
 	INT wLine = Stack.ReadWord();
@@ -1150,19 +1149,19 @@ void UObject::execAssert( FFrame& Stack, RESULT_DECL )
 			Stack.Logf( NAME_Critical, TEXT("Assertion failed, line %i"), wLine );
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_Assert, execAssert );
 
 void UObject::execGotoLabel( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGotoLabel);
+	guardexecSlow(UObject::execGotoLabel);
 
 	P_GET_NAME(N);
 	if( !GotoLabel( N ) )
         Stack.Logf( NAME_Error, TEXT("GotoLabel (%s): Label not found"), *N ); // gam
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_GotoLabel, execGotoLabel );
 
@@ -1172,7 +1171,7 @@ IMPLEMENT_FUNCTION( UObject, EX_GotoLabel, execGotoLabel );
 
 void UObject::execLet( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLet);
+	guardexecSlow(UObject::execLet);
 	checkSlow(!IsA(UBoolProperty::StaticClass()));
 
 	UStruct* Node = Stack.Node;
@@ -1237,13 +1236,13 @@ void UObject::execLet( FFrame& Stack, RESULT_DECL )
 		appFree( Scratch );
 	}
 	GTaintWrite( RootObject, RootProperty );
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_Let, execLet );
 
 void UObject::execLetBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLetBool);
+	guardexecSlow(UObject::execLetBool);
 
 	// Get variable address.
 	GPropAddr = NULL;
@@ -1267,7 +1266,7 @@ void UObject::execLetBool( FFrame& Stack, RESULT_DECL )
 		GTaintWrite( RootObject, RootProperty );
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_LetBool, execLetBool );
 
@@ -1277,18 +1276,18 @@ IMPLEMENT_FUNCTION( UObject, EX_LetBool, execLetBool );
 
 void UObject::execSelf( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSelf);
+	guardexecSlow(UObject::execSelf);
 
 	// Get Self actor for this context.
 	*(UObject**)Result = this;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_Self, execSelf );
 
 void UObject::execContext( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execContext);
+	guardexecSlow(UObject::execContext);
 
 	// Get actor variable.
 	UObject* NewContext=NULL;
@@ -1313,7 +1312,7 @@ void UObject::execContext( FFrame& Stack, RESULT_DECL )
 
 		SkipNullContext( Stack, Result );
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_Context, execContext );
 
@@ -1395,15 +1394,15 @@ static void CallByName( UObject* Object, FFrame& Stack, RESULT_DECL, UBOOL Globa
 
 void UObject::execVirtualFunction( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execVirtualFunction);
+	guardexecSlow(UObject::execVirtualFunction);
 	CallByName( this, Stack, Result, 0 );
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_VirtualFunction, execVirtualFunction );
 
 void UObject::execFinalFunction( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFinalFunction);
+	guardexecSlow(UObject::execFinalFunction);
 
 	// Call the final function.
 	// Script of another class runs with its own variables guarded. A native of another class uses the object as its
@@ -1417,17 +1416,17 @@ void UObject::execFinalFunction( FFrame& Stack, RESULT_DECL )
 	else
 		CallFunction( Stack, Result, Function );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_FinalFunction, execFinalFunction );
 
 void UObject::execGlobalFunction( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGlobalFunction);
+	guardexecSlow(UObject::execGlobalFunction);
 
 	CallByName( this, Stack, Result, 1 );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_GlobalFunction, execGlobalFunction );
 
@@ -1477,7 +1476,7 @@ UBOOL GSameParms( UFunction* A, UFunction* B, UBOOL Override, UBOOL Leading )
 
 void UObject::execDelegateFunction( FFrame& Stack, RESULT_DECL )
 {
-	guard(UObject::execDelegateFunction);
+	FGuardExec Guard(TEXT("UObject::execDelegateFunction"), Stack);
 
 	// Look up delegate property
 	UProperty* DelegateProperty = (UProperty*)Stack.ReadObject();
@@ -1512,26 +1511,24 @@ void UObject::execDelegateFunction( FFrame& Stack, RESULT_DECL )
 		Stack.Logf( NAME_Warning, TEXT("%s.%s does not fit delegate %s"), Target->GetFullName(), *Delegate->FunctionName, *DelegateName );
 		SkipCall( Stack, Signature );
 	}
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UObject, EX_DelegateFunction, execDelegateFunction );
 
 void UObject::execDelegateProperty( FFrame& Stack, RESULT_DECL )
 {
-	guard(UObject::execDelegateProperty);
+	FGuardExec Guard(TEXT("UObject::execDelegateProperty"), Stack);
 	FName FunctionName = Stack.ReadName();
 	((FScriptDelegate*)Result)->FunctionName = FunctionName;
 	if( FunctionName == NAME_None )
 		((FScriptDelegate*)Result)->Object = NULL;
 	else
 		((FScriptDelegate*)Result)->Object = this;
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UObject, EX_DelegateProperty, execDelegateProperty );
 
 void UObject::execLetDelegate( FFrame& Stack, RESULT_DECL )
 {
-	guard(UObject::execLetDelegate);
+	FGuardExec Guard(TEXT("UObject::execLetDelegate"), Stack);
 
 	// Get variable address.
 	GPropAddr = NULL;
@@ -1553,7 +1550,6 @@ void UObject::execLetDelegate( FFrame& Stack, RESULT_DECL )
 		DelegateAddr->Object	   = Delegate.Object;
 		GTaintWrite( RootObject, RootProperty );
 	}
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UObject, EX_LetDelegate, execLetDelegate );
 
@@ -1564,7 +1560,7 @@ IMPLEMENT_FUNCTION( UObject, EX_LetDelegate, execLetDelegate );
 
 void UObject::execStructCmpEq( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStructCmpEq);
+	guardexecSlow(UObject::execStructCmpEq);
 
 	UStruct* Struct  = (UStruct*)Stack.ReadObject();
 	BYTE*    Buffer1 = (BYTE*)appAlloca(Struct->PropertiesSize);
@@ -1575,13 +1571,13 @@ void UObject::execStructCmpEq( FFrame& Stack, RESULT_DECL )
 	Stack.Step( this, Buffer2 );
 	*(DWORD*)Result  = Struct->StructCompare( Buffer1, Buffer2 );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_StructCmpEq, execStructCmpEq );
 
 void UObject::execStructCmpNe( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStructCmpNe);
+	guardexecSlow(UObject::execStructCmpNe);
 
 	UStruct* Struct = (UStruct*)Stack.ReadObject();
 	BYTE*    Buffer1 = (BYTE*)appAlloca(Struct->PropertiesSize);
@@ -1592,7 +1588,7 @@ void UObject::execStructCmpNe( FFrame& Stack, RESULT_DECL )
 	Stack.Step( this, Buffer2 );
 	*(DWORD*)Result = !Struct->StructCompare(Buffer1,Buffer2);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_StructCmpNe, execStructCmpNe );
 
@@ -1602,111 +1598,111 @@ IMPLEMENT_FUNCTION( UObject, EX_StructCmpNe, execStructCmpNe );
 
 void UObject::execIntConst( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execIntConst);
+	guardexecSlow(UObject::execIntConst);
 	*(INT*)Result = Stack.ReadInt();
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_IntConst, execIntConst );
 
 void UObject::execFloatConst( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFloatConst);
+	guardexecSlow(UObject::execFloatConst);
 	*(FLOAT*)Result = Stack.ReadFloat();
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_FloatConst, execFloatConst );
 
 void UObject::execStringConst( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStringConst);
+	guardexecSlow(UObject::execStringConst);
 	*(FString*)Result = appFromAnsi((ANSICHAR*)Stack.Code);
 	while( *Stack.Code )
 		Stack.Code++;
 	Stack.Code++;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_StringConst, execStringConst );
 
 void UObject::execUnicodeStringConst( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStringConst);
+	guardexecSlow(UObject::execStringConst);
 	*(FString*)Result = appFromUnicode((UNICHAR*)Stack.Code);
 	while( *(_WORD*)Stack.Code )
 		Stack.Code+=sizeof(_WORD);
 	Stack.Code+=sizeof(_WORD);
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_UnicodeStringConst, execUnicodeStringConst );
 
 void UObject::execObjectConst( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execObjectConst);
+	guardexecSlow(UObject::execObjectConst);
 	*(UObject**)Result = (UObject*)Stack.ReadObject();
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_ObjectConst, execObjectConst );
 
 void UObject::execNameConst( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNameConst);
+	guardexecSlow(UObject::execNameConst);
 	*(FName*)Result = Stack.ReadName();
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_NameConst, execNameConst );
 
 void UObject::execByteConst( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execByteConst);
+	guardexecSlow(UObject::execByteConst);
 	*(BYTE*)Result = *Stack.Code++;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_ByteConst, execByteConst );
 
 void UObject::execIntZero( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execIntZero);
+	guardexecSlow(UObject::execIntZero);
 	*(INT*)Result = 0;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_IntZero, execIntZero );
 
 void UObject::execIntOne( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execIntOne);
+	guardexecSlow(UObject::execIntOne);
 	*(INT*)Result = 1;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_IntOne, execIntOne );
 
 void UObject::execTrue( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execTrue);
+	guardexecSlow(UObject::execTrue);
 	*(INT*)Result = 1;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_True, execTrue );
 
 void UObject::execFalse( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFalse);
+	guardexecSlow(UObject::execFalse);
 	*(DWORD*)Result = 0;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_False, execFalse );
 
 void UObject::execNoObject( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNoObject);
+	guardexecSlow(UObject::execNoObject);
 	*(UObject**)Result = NULL;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_NoObject, execNoObject );
 
 void UObject::execIntConstByte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execIntConstByte);
+	guardexecSlow(UObject::execIntConstByte);
 	*(INT*)Result = *Stack.Code++;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_IntConstByte, execIntConstByte );
 
@@ -1716,7 +1712,7 @@ IMPLEMENT_FUNCTION( UObject, EX_IntConstByte, execIntConstByte );
 
 void UObject::execDynamicCast( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDynamicCast);
+	guardexecSlow(UObject::execDynamicCast);
 
 	// Get destination class of dynamic actor class.
 	UClass* Class = (UClass *)Stack.ReadObject();
@@ -1726,13 +1722,13 @@ void UObject::execDynamicCast( FFrame& Stack, RESULT_DECL )
 	Stack.Step( Stack.Object, &Castee );
 	*(UObject**)Result = (Castee && Castee->IsA(Class)) ? Castee : NULL;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_DynamicCast, execDynamicCast );
 
 void UObject::execMetaCast( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMetaCast);
+	guardexecSlow(UObject::execMetaCast);
 
 	// Get destination class of dynamic actor class.
 	UClass* MetaClass = (UClass*)Stack.ReadObject();
@@ -1742,236 +1738,236 @@ void UObject::execMetaCast( FFrame& Stack, RESULT_DECL )
 	Stack.Step( Stack.Object, &Castee );
 	*(UObject**)Result = (Castee && Castee->IsA(UClass::StaticClass()) && ((UClass*)Castee)->IsChildOf(MetaClass)) ? Castee : NULL;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_MetaCast, execMetaCast );
 
 void UObject::execPrimitiveCast( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execPrimitiveCast);
+	guardexecSlow(UObject::execPrimitiveCast);
 
 	INT B = *(Stack.Code)++;
 	(Stack.Object->*GCasts[B])( Stack, Result );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_PrimitiveCast, execPrimitiveCast );
 
 void UObject::execByteToInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execByteToInt);
+	guardexecSlow(UObject::execByteToInt);
 	BYTE B=0;
 	Stack.Step( Stack.Object, &B );
 	*(INT*)Result = B;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_ByteToInt, execByteToInt );
 
 void UObject::execByteToBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execByteToBool);
+	guardexecSlow(UObject::execByteToBool);
 	BYTE B=0;
 	Stack.Step( Stack.Object, &B );
 	*(DWORD*)Result = B ? 1 : 0;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_ByteToBool, execByteToBool );
 
 void UObject::execByteToFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execByteToFloat);
+	guardexecSlow(UObject::execByteToFloat);
 	BYTE B=0;
 	Stack.Step( Stack.Object, &B );
 	*(FLOAT*)Result = B;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_ByteToFloat, execByteToFloat );
 
 void UObject::execByteToString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execByteToString);
+	guardexecSlow(UObject::execByteToString);
 	P_GET_BYTE(B);
 	*(FString*)Result = FString::Printf(TEXT("%i"),B);
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_ByteToString, execByteToString );
 
 void UObject::execIntToByte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execIntToByte);
+	guardexecSlow(UObject::execIntToByte);
 	INT I=0;
 	Stack.Step( Stack.Object, &I );
 	*(BYTE*)Result = I;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_IntToByte, execIntToByte );
 
 void UObject::execIntToBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execIntToBool);
+	guardexecSlow(UObject::execIntToBool);
 	INT I=0;
 	Stack.Step( Stack.Object, &I );
 	*(INT*)Result = I ? 1 : 0;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_IntToBool, execIntToBool );
 
 void UObject::execIntToFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execIntToFloat);
+	guardexecSlow(UObject::execIntToFloat);
 	INT I=0;
 	Stack.Step( Stack.Object, &I );
 	*(FLOAT*)Result = I;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_IntToFloat, execIntToFloat );
 
 void UObject::execIntToString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execIntToString);
+	guardexecSlow(UObject::execIntToString);
 	P_GET_INT(I);
 	*(FString*)Result = FString::Printf(TEXT("%i"),I);
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_IntToString, execIntToString );
 
 void UObject::execBoolToByte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execBoolToByte);
+	guardexecSlow(UObject::execBoolToByte);
 	UBOOL B=0;
 	Stack.Step( Stack.Object, &B );
 	*(BYTE*)Result = B & 1;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_BoolToByte, execBoolToByte );
 
 void UObject::execBoolToInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execBoolToInt);
+	guardexecSlow(UObject::execBoolToInt);
 	UBOOL B=0;
 	Stack.Step( Stack.Object, &B );
 	*(INT*)Result = B & 1;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_BoolToInt, execBoolToInt );
 
 void UObject::execBoolToFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execBoolToFloat);
+	guardexecSlow(UObject::execBoolToFloat);
 	UBOOL B=0;
 	Stack.Step( Stack.Object, &B );
 	*(FLOAT*)Result = B & 1;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_BoolToFloat, execBoolToFloat );
 
 void UObject::execBoolToString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execBoolToString);
+	guardexecSlow(UObject::execBoolToString);
 	P_GET_UBOOL(B);
 	*(FString*)Result = B ? GTrue : GFalse;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_BoolToString, execBoolToString );
 
 void UObject::execFloatToByte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFloatToByte);
+	guardexecSlow(UObject::execFloatToByte);
 	FLOAT F=0.f;
 	Stack.Step( Stack.Object, &F );
 	*(BYTE*)Result = (BYTE)F;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_FloatToByte, execFloatToByte );
 
 void UObject::execFloatToInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFloatToInt);
+	guardexecSlow(UObject::execFloatToInt);
 	FLOAT F=0.f;
 	Stack.Step( Stack.Object, &F );
 	*(INT*)Result = (INT)F;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_FloatToInt, execFloatToInt );
 
 void UObject::execFloatToBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFloatToBool);
+	guardexecSlow(UObject::execFloatToBool);
 	FLOAT F=0.f;
 	Stack.Step( Stack.Object, &F );
 	*(DWORD*)Result = F!=0.f ? 1 : 0;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_FloatToBool, execFloatToBool );
 
 void UObject::execFloatToString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFloatToString);
+	guardexecSlow(UObject::execFloatToString);
 	P_GET_FLOAT(F);
 	*(FString*)Result = FString::Printf(TEXT("%.2f"),F);
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_FloatToString, execFloatToString );
 
 void UObject::execObjectToBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execObjectToBool);
+	guardexecSlow(UObject::execObjectToBool);
 	UObject* Obj=NULL;
 	Stack.Step( Stack.Object, &Obj );
 	*(DWORD*)Result = Obj!=NULL;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_ObjectToBool, execObjectToBool );
 
 void UObject::execObjectToString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execObjectToString);
+	guardexecSlow(UObject::execObjectToString);
 	P_GET_OBJECT(UObject,Obj);
 	*(FString*)Result = Obj ? Obj->GetPathName() : TEXT("None");
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_ObjectToString, execObjectToString );
 
 void UObject::execNameToBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNameToBool);
+	guardexecSlow(UObject::execNameToBool);
 	FName N=NAME_None;
 	Stack.Step( Stack.Object, &N );
 	*(DWORD*)Result = N!=NAME_None ? 1 : 0;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_NameToBool, execNameToBool );
 
 void UObject::execNameToString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNameToString);
+	guardexecSlow(UObject::execNameToString);
 	P_GET_NAME(N);
 	*(FString*)Result = *N;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_NameToString, execNameToString );
 
 void UObject::execStringToByte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStringToByte);
+	guardexecSlow(UObject::execStringToByte);
 	P_GET_STR(Str);
 	*(BYTE*)Result = appAtoi( *Str );
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_StringToByte, execStringToByte );
 
 void UObject::execStringToInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStringToInt);
+	guardexecSlow(UObject::execStringToInt);
 	P_GET_STR(Str);
 	*(INT*)Result = appAtoi( *Str );
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_StringToInt, execStringToInt );
 
 void UObject::execStringToBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStringToBool);
+	guardexecSlow(UObject::execStringToBool);
 	P_GET_STR(Str);
 	if( appStricmp(*Str,TEXT("True") )==0 || appStricmp(*Str,GTrue)==0 )
 	{
@@ -1985,16 +1981,16 @@ void UObject::execStringToBool( FFrame& Stack, RESULT_DECL )
 	{
 		*(INT*)Result = appAtoi(*Str) ? 1 : 0;
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_StringToBool, execStringToBool );
 
 void UObject::execStringToFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStringToFloat);
+	guardexecSlow(UObject::execStringToFloat);
 	P_GET_STR(Str);
 	*(FLOAT*)Result = appAtof( *Str );
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_StringToFloat, execStringToFloat );
 
@@ -2004,33 +2000,33 @@ IMPLEMENT_CAST_FUNCTION( UObject, CST_StringToFloat, execStringToFloat );
 
 void UObject::execNot_PreBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNot_PreBool);
+	guardexecSlow(UObject::execNot_PreBool);
 
 	P_GET_UBOOL(A);
 	P_FINISH;
 
 	*(DWORD*)Result = !A;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 129, execNot_PreBool );
 
 void UObject::execEqualEqual_BoolBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execEqualEqual_BoolBool);
+	guardexecSlow(UObject::execEqualEqual_BoolBool);
 
 	P_GET_UBOOL(A);
 	P_GET_UBOOL(B);
 	P_FINISH;
 
 	*(DWORD*)Result = ((!A) == (!B));
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 242, execEqualEqual_BoolBool );
 
 void UObject::execNotEqual_BoolBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNotEqual_BoolBool);
+	guardexecSlow(UObject::execNotEqual_BoolBool);
 
 	P_GET_UBOOL(A);
 	P_GET_UBOOL(B);
@@ -2038,13 +2034,13 @@ void UObject::execNotEqual_BoolBool( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = ((!A) != (!B));
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 243, execNotEqual_BoolBool );
 
 void UObject::execAndAnd_BoolBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAndAnd_BoolBool);
+	guardexecSlow(UObject::execAndAnd_BoolBool);
 
 	P_GET_UBOOL(A);
 	P_GET_SKIP_OFFSET(W);
@@ -2060,13 +2056,13 @@ void UObject::execAndAnd_BoolBool( FFrame& Stack, RESULT_DECL )
 		*(DWORD*)Result = 0;
 		Stack.Code += W;
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 130, execAndAnd_BoolBool );
 
 void UObject::execXorXor_BoolBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execXorXor_BoolBool);
+	guardexecSlow(UObject::execXorXor_BoolBool);
 
 	P_GET_UBOOL(A);
 	P_GET_UBOOL(B);
@@ -2074,13 +2070,13 @@ void UObject::execXorXor_BoolBool( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = !A ^ !B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 131, execXorXor_BoolBool );
 
 void UObject::execOrOr_BoolBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execOrOr_BoolBool);
+	guardexecSlow(UObject::execOrOr_BoolBool);
 	P_GET_UBOOL(A);
 	P_GET_SKIP_OFFSET(W);
 	if( !A )
@@ -2094,7 +2090,7 @@ void UObject::execOrOr_BoolBool( FFrame& Stack, RESULT_DECL )
 		*(DWORD*)Result = 1;
 		Stack.Code += W;
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 132, execOrOr_BoolBool );
 
@@ -2104,7 +2100,7 @@ IMPLEMENT_FUNCTION( UObject, 132, execOrOr_BoolBool );
 
 void UObject::execMultiplyEqual_ByteByte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiplyEqual_ByteByte);
+	guardexecSlow(UObject::execMultiplyEqual_ByteByte);
 
 	P_GET_BYTE_REF(A);
 	P_GET_BYTE(B);
@@ -2112,13 +2108,13 @@ void UObject::execMultiplyEqual_ByteByte( FFrame& Stack, RESULT_DECL )
 
 	*(BYTE*)Result = (*A *= B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 133, execMultiplyEqual_ByteByte );
 
 void UObject::execDivideEqual_ByteByte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDivideEqual_ByteByte);
+	guardexecSlow(UObject::execDivideEqual_ByteByte);
 
 	P_GET_BYTE_REF(A);
 	P_GET_BYTE(B);
@@ -2126,13 +2122,13 @@ void UObject::execDivideEqual_ByteByte( FFrame& Stack, RESULT_DECL )
 
 	*(BYTE*)Result = B ? (*A /= B) : 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 134, execDivideEqual_ByteByte );
 
 void UObject::execAddEqual_ByteByte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAddEqual_ByteByte);
+	guardexecSlow(UObject::execAddEqual_ByteByte);
 
 	P_GET_BYTE_REF(A);
 	P_GET_BYTE(B);
@@ -2140,13 +2136,13 @@ void UObject::execAddEqual_ByteByte( FFrame& Stack, RESULT_DECL )
 
 	*(BYTE*)Result = (*A += B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 135, execAddEqual_ByteByte );
 
 void UObject::execSubtractEqual_ByteByte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtractEqual_ByteByte);
+	guardexecSlow(UObject::execSubtractEqual_ByteByte);
 
 	P_GET_BYTE_REF(A);
 	P_GET_BYTE(B);
@@ -2154,59 +2150,59 @@ void UObject::execSubtractEqual_ByteByte( FFrame& Stack, RESULT_DECL )
 
 	*(BYTE*)Result = (*A -= B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 136, execSubtractEqual_ByteByte );
 
 void UObject::execAddAdd_PreByte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAddAdd_PreByte);
+	guardexecSlow(UObject::execAddAdd_PreByte);
 
 	P_GET_BYTE_REF(A);
 	P_FINISH;
 
 	*(BYTE*)Result = ++(*A);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 137, execAddAdd_PreByte );
 
 void UObject::execSubtractSubtract_PreByte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtractSubtract_PreByte);
+	guardexecSlow(UObject::execSubtractSubtract_PreByte);
 
 	P_GET_BYTE_REF(A);
 	P_FINISH;
 
 	*(BYTE*)Result = --(*A);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 138, execSubtractSubtract_PreByte );
 
 void UObject::execAddAdd_Byte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAddAdd_Byte);
+	guardexecSlow(UObject::execAddAdd_Byte);
 
 	P_GET_BYTE_REF(A);
 	P_FINISH;
 
 	*(BYTE*)Result = (*A)++;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 139, execAddAdd_Byte );
 
 void UObject::execSubtractSubtract_Byte( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtractSubtract_Byte);
+	guardexecSlow(UObject::execSubtractSubtract_Byte);
 
 	P_GET_BYTE_REF(A);
 	P_FINISH;
 
 	*(BYTE*)Result = (*A)--;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 140, execSubtractSubtract_Byte );
 
@@ -2216,20 +2212,20 @@ IMPLEMENT_FUNCTION( UObject, 140, execSubtractSubtract_Byte );
 
 void UObject::execComplement_PreInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execComplement_PreInt);
+	guardexecSlow(UObject::execComplement_PreInt);
 
 	P_GET_INT(A);
 	P_FINISH;
 
 	*(INT*)Result = ~A;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 141, execComplement_PreInt );
 
 void UObject::execGreaterGreaterGreater_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGreaterGreaterGreater_IntInt);
+	guardexecSlow(UObject::execGreaterGreaterGreater_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2237,26 +2233,26 @@ void UObject::execGreaterGreaterGreater_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = ((DWORD)A) >> B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 196, execGreaterGreaterGreater_IntInt );
 
 void UObject::execSubtract_PreInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtract_PreInt);
+	guardexecSlow(UObject::execSubtract_PreInt);
 
 	P_GET_INT(A);
 	P_FINISH;
 
 	*(INT*)Result = -A;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 143, execSubtract_PreInt );
 
 void UObject::execMultiply_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiply_IntInt);
+	guardexecSlow(UObject::execMultiply_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2264,13 +2260,13 @@ void UObject::execMultiply_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = A * B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 144, execMultiply_IntInt );
 
 void UObject::execDivide_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDivide_IntInt);
+	guardexecSlow(UObject::execDivide_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2278,13 +2274,13 @@ void UObject::execDivide_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = B ? A / B : 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 145, execDivide_IntInt );
 
 void UObject::execAdd_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAdd_IntInt);
+	guardexecSlow(UObject::execAdd_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2292,13 +2288,13 @@ void UObject::execAdd_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = A + B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 146, execAdd_IntInt );
 
 void UObject::execSubtract_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtract_IntInt);
+	guardexecSlow(UObject::execSubtract_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2306,13 +2302,13 @@ void UObject::execSubtract_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = A - B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 147, execSubtract_IntInt );
 
 void UObject::execLessLess_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLessLess_IntInt);
+	guardexecSlow(UObject::execLessLess_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2320,13 +2316,13 @@ void UObject::execLessLess_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = A << B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 148, execLessLess_IntInt );
 
 void UObject::execGreaterGreater_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGreaterGreater_IntInt);
+	guardexecSlow(UObject::execGreaterGreater_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2334,13 +2330,13 @@ void UObject::execGreaterGreater_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = A >> B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 149, execGreaterGreater_IntInt );
 
 void UObject::execLess_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLess_IntInt);
+	guardexecSlow(UObject::execLess_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2348,13 +2344,13 @@ void UObject::execLess_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A < B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 150, execLess_IntInt );
 
 void UObject::execGreater_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGreater_IntInt);
+	guardexecSlow(UObject::execGreater_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2362,13 +2358,13 @@ void UObject::execGreater_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A > B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 151, execGreater_IntInt );
 
 void UObject::execLessEqual_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLessEqual_IntInt);
+	guardexecSlow(UObject::execLessEqual_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2376,13 +2372,13 @@ void UObject::execLessEqual_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A <= B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 152, execLessEqual_IntInt );
 
 void UObject::execGreaterEqual_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGreaterEqual_IntInt);
+	guardexecSlow(UObject::execGreaterEqual_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2390,13 +2386,13 @@ void UObject::execGreaterEqual_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A >= B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 153, execGreaterEqual_IntInt );
 
 void UObject::execEqualEqual_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execEqualEqual_IntInt);
+	guardexecSlow(UObject::execEqualEqual_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2404,13 +2400,13 @@ void UObject::execEqualEqual_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A == B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 154, execEqualEqual_IntInt );
 
 void UObject::execNotEqual_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNotEqual_IntInt);
+	guardexecSlow(UObject::execNotEqual_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2418,13 +2414,13 @@ void UObject::execNotEqual_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A != B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 155, execNotEqual_IntInt );
 
 void UObject::execAnd_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAnd_IntInt);
+	guardexecSlow(UObject::execAnd_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2432,13 +2428,13 @@ void UObject::execAnd_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = A & B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 156, execAnd_IntInt );
 
 void UObject::execXor_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execXor_IntInt);
+	guardexecSlow(UObject::execXor_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2446,13 +2442,13 @@ void UObject::execXor_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = A ^ B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 157, execXor_IntInt );
 
 void UObject::execOr_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execOr_IntInt);
+	guardexecSlow(UObject::execOr_IntInt);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2460,13 +2456,13 @@ void UObject::execOr_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = A | B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 158, execOr_IntInt );
 
 void UObject::execMultiplyEqual_IntFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiplyEqual_IntInt);
+	guardexecSlow(UObject::execMultiplyEqual_IntInt);
 
 	P_GET_INT_REF(A);
 	P_GET_FLOAT(B);
@@ -2474,13 +2470,13 @@ void UObject::execMultiplyEqual_IntFloat( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = *A = (INT)(*A * B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 159, execMultiplyEqual_IntFloat );
 
 void UObject::execDivideEqual_IntFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDivideEqual_IntInt);
+	guardexecSlow(UObject::execDivideEqual_IntInt);
 
 	P_GET_INT_REF(A);
 	P_GET_FLOAT(B);
@@ -2488,13 +2484,13 @@ void UObject::execDivideEqual_IntFloat( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = *A = (INT)(B ? *A/B : 0.f);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 160, execDivideEqual_IntFloat );
 
 void UObject::execAddEqual_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAddEqual_IntInt);
+	guardexecSlow(UObject::execAddEqual_IntInt);
 
 	P_GET_INT_REF(A);
 	P_GET_INT(B);
@@ -2502,13 +2498,13 @@ void UObject::execAddEqual_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = (*A += B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 161, execAddEqual_IntInt );
 
 void UObject::execSubtractEqual_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtractEqual_IntInt);
+	guardexecSlow(UObject::execSubtractEqual_IntInt);
 
 	P_GET_INT_REF(A);
 	P_GET_INT(B);
@@ -2516,78 +2512,78 @@ void UObject::execSubtractEqual_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = (*A -= B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 162, execSubtractEqual_IntInt );
 
 void UObject::execAddAdd_PreInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAddAdd_PreInt);
+	guardexecSlow(UObject::execAddAdd_PreInt);
 
 	P_GET_INT_REF(A);
 	P_FINISH;
 
 	*(INT*)Result = ++(*A);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 163, execAddAdd_PreInt );
 
 void UObject::execSubtractSubtract_PreInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtractSubtract_PreInt);
+	guardexecSlow(UObject::execSubtractSubtract_PreInt);
 
 	P_GET_INT_REF(A);
 	P_FINISH;
 
 	*(INT*)Result = --(*A);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 164, execSubtractSubtract_PreInt );
 
 void UObject::execAddAdd_Int( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAddAdd_Int);
+	guardexecSlow(UObject::execAddAdd_Int);
 
 	P_GET_INT_REF(A);
 	P_FINISH;
 
 	*(INT*)Result = (*A)++;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 165, execAddAdd_Int );
 
 void UObject::execSubtractSubtract_Int( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtractSubtract_Int);
+	guardexecSlow(UObject::execSubtractSubtract_Int);
 
 	P_GET_INT_REF(A);
 	P_FINISH;
 
 	*(INT*)Result = (*A)--;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 166, execSubtractSubtract_Int );
 
 void UObject::execRand( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execRand);
+	guardexecSlow(UObject::execRand);
 
 	P_GET_INT(A);
 	P_FINISH;
 
 	*(INT*)Result = A>0 ? (appRand() % A) : 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 167, execRand );
 
 void UObject::execMin( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMin);
+	guardexecSlow(UObject::execMin);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2595,13 +2591,13 @@ void UObject::execMin( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = Min(A,B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 249, execMin );
 
 void UObject::execMax( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMax);
+	guardexecSlow(UObject::execMax);
 
 	P_GET_INT(A);
 	P_GET_INT(B);
@@ -2609,13 +2605,13 @@ void UObject::execMax( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = Max(A,B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 250, execMax );
 
 void UObject::execClamp( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execClamp);
+	guardexecSlow(UObject::execClamp);
 
 	P_GET_INT(V);
 	P_GET_INT(A);
@@ -2624,7 +2620,7 @@ void UObject::execClamp( FFrame& Stack, RESULT_DECL )
 
 	*(INT*)Result = Clamp(V,A,B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 251, execClamp );
 
@@ -2634,20 +2630,20 @@ IMPLEMENT_FUNCTION( UObject, 251, execClamp );
 
 void UObject::execSubtract_PreFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtract_PreFloat);
+	guardexecSlow(UObject::execSubtract_PreFloat);
 
 	P_GET_FLOAT(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = -A;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 169, execSubtract_PreFloat );
 
 void UObject::execMultiplyMultiply_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiplyMultiply_FloatFloat);
+	guardexecSlow(UObject::execMultiplyMultiply_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2655,13 +2651,13 @@ void UObject::execMultiplyMultiply_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = appPow(A,B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 170, execMultiplyMultiply_FloatFloat );
 
 void UObject::execMultiply_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiply_FloatFloat);
+	guardexecSlow(UObject::execMultiply_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2669,13 +2665,13 @@ void UObject::execMultiply_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = A * B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 171, execMultiply_FloatFloat );
 
 void UObject::execDivide_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDivide_FloatFloat);
+	guardexecSlow(UObject::execDivide_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2683,13 +2679,13 @@ void UObject::execDivide_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = A / B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 172, execDivide_FloatFloat );
 
 void UObject::execPercent_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execPercent_FloatFloat);
+	guardexecSlow(UObject::execPercent_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2697,13 +2693,13 @@ void UObject::execPercent_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = appFmod(A,B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 173, execPercent_FloatFloat );
 
 void UObject::execAdd_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAdd_FloatFloat);
+	guardexecSlow(UObject::execAdd_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2711,13 +2707,13 @@ void UObject::execAdd_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = A + B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 174, execAdd_FloatFloat );
 
 void UObject::execSubtract_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtract_FloatFloat);
+	guardexecSlow(UObject::execSubtract_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2725,13 +2721,13 @@ void UObject::execSubtract_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = A - B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 175, execSubtract_FloatFloat );
 
 void UObject::execLess_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLess_FloatFloat);
+	guardexecSlow(UObject::execLess_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2739,13 +2735,13 @@ void UObject::execLess_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A < B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 176, execLess_FloatFloat );
 
 void UObject::execGreater_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGreater_FloatFloat);
+	guardexecSlow(UObject::execGreater_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2753,13 +2749,13 @@ void UObject::execGreater_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A > B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 177, execGreater_FloatFloat );
 
 void UObject::execLessEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLessEqual_FloatFloat);
+	guardexecSlow(UObject::execLessEqual_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2767,13 +2763,13 @@ void UObject::execLessEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A <= B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 178, execLessEqual_FloatFloat );
 
 void UObject::execGreaterEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGreaterEqual_FloatFloat);
+	guardexecSlow(UObject::execGreaterEqual_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2781,13 +2777,13 @@ void UObject::execGreaterEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A >= B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 179, execGreaterEqual_FloatFloat );
 
 void UObject::execEqualEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execEqualEqual_FloatFloat);
+	guardexecSlow(UObject::execEqualEqual_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2795,13 +2791,13 @@ void UObject::execEqualEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A == B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 180, execEqualEqual_FloatFloat );
 
 void UObject::execNotEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNotEqual_FloatFloat);
+	guardexecSlow(UObject::execNotEqual_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2809,13 +2805,13 @@ void UObject::execNotEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A != B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 181, execNotEqual_FloatFloat );
 
 void UObject::execComplementEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execComplementEqual_FloatFloat);
+	guardexecSlow(UObject::execComplementEqual_FloatFloat);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -2823,13 +2819,13 @@ void UObject::execComplementEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = Abs(A - B) < (1.e-4);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 210, execComplementEqual_FloatFloat );
 
 void UObject::execMultiplyEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiplyEqual_FloatFloat);
+	guardexecSlow(UObject::execMultiplyEqual_FloatFloat);
 
 	P_GET_FLOAT_REF(A);
 	P_GET_FLOAT(B);
@@ -2837,13 +2833,13 @@ void UObject::execMultiplyEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = (*A *= B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 182, execMultiplyEqual_FloatFloat );
 
 void UObject::execDivideEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDivideEqual_FloatFloat);
+	guardexecSlow(UObject::execDivideEqual_FloatFloat);
 
 	P_GET_FLOAT_REF(A);
 	P_GET_FLOAT(B);
@@ -2851,13 +2847,13 @@ void UObject::execDivideEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = (*A /= B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 183, execDivideEqual_FloatFloat );
 
 void UObject::execAddEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAddEqual_FloatFloat);
+	guardexecSlow(UObject::execAddEqual_FloatFloat);
 
 	P_GET_FLOAT_REF(A);
 	P_GET_FLOAT(B);
@@ -2865,13 +2861,13 @@ void UObject::execAddEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = (*A += B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 184, execAddEqual_FloatFloat );
 
 void UObject::execSubtractEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtractEqual_FloatFloat);
+	guardexecSlow(UObject::execSubtractEqual_FloatFloat);
 
 	P_GET_FLOAT_REF(A);
 	P_GET_FLOAT(B);
@@ -2879,91 +2875,91 @@ void UObject::execSubtractEqual_FloatFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = (*A -= B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 185, execSubtractEqual_FloatFloat );
 
 void UObject::execAbs( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAbs);
+	guardexecSlow(UObject::execAbs);
 
 	P_GET_FLOAT(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = Abs(A);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 186, execAbs );
 
 void UObject::execSin( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSin);
+	guardexecSlow(UObject::execSin);
 
 	P_GET_FLOAT(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = appSin(A);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 187, execSin );
 
 void UObject::execAsin( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAsin);
+	guardexecSlow(UObject::execAsin);
 
 	P_GET_FLOAT(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = appAsin(A);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, -1, execAsin );
 
 void UObject::execCos( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execCos);
+	guardexecSlow(UObject::execCos);
 
 	P_GET_FLOAT(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = appCos(A);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 188, execCos );
 
 void UObject::execAcos( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAcos);
+	guardexecSlow(UObject::execAcos);
 
 	P_GET_FLOAT(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = appAcos(A);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, -1, execAcos );
 
 void UObject::execTan( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execTan);
+	guardexecSlow(UObject::execTan);
 
 	P_GET_FLOAT(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = appTan(A);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 189, execTan );
 
 void UObject::execAtan( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAtan);
+	guardexecSlow(UObject::execAtan);
 
 	P_GET_FLOAT(A);
     P_GET_FLOAT(B); //amb
@@ -2971,77 +2967,77 @@ void UObject::execAtan( FFrame& Stack, RESULT_DECL )
 
     *(FLOAT*)Result = appAtan2(A,B); //amb: changed to atan2
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 190, execAtan );
 
 void UObject::execExp( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execExp);
+	guardexecSlow(UObject::execExp);
 
 	P_GET_FLOAT(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = appExp(A);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 191, execExp );
 
 void UObject::execLoge( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLoge);
+	guardexecSlow(UObject::execLoge);
 
 	P_GET_FLOAT(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = appLoge(A);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 192, execLoge );
 
 void UObject::execSqrt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSqrt);
+	guardexecSlow(UObject::execSqrt);
 
 	P_GET_FLOAT(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = appSqrt(A);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 193, execSqrt );
 
 void UObject::execSquare( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSquare);
+	guardexecSlow(UObject::execSquare);
 
 	P_GET_FLOAT(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = Square(A);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 194, execSquare );
 
 void UObject::execFRand( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFRand);
+	guardexecSlow(UObject::execFRand);
 
 	P_FINISH;
 
 	*(FLOAT*)Result = appFrand();
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 195, execFRand );
 
 void UObject::execFMin( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFMin);
+	guardexecSlow(UObject::execFMin);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -3049,13 +3045,13 @@ void UObject::execFMin( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = Min(A,B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 244, execFMin );
 
 void UObject::execFMax( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFMax);
+	guardexecSlow(UObject::execFMax);
 
 	P_GET_FLOAT(A);
 	P_GET_FLOAT(B);
@@ -3063,13 +3059,13 @@ void UObject::execFMax( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = Max(A,B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 245, execFMax );
 
 void UObject::execFClamp( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFClamp);
+	guardexecSlow(UObject::execFClamp);
 
 	P_GET_FLOAT(V);
 	P_GET_FLOAT(A);
@@ -3078,13 +3074,13 @@ void UObject::execFClamp( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = Clamp(V,A,B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 246, execFClamp );
 
 void UObject::execLerp( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLerp);
+	guardexecSlow(UObject::execLerp);
 
 	P_GET_FLOAT(V);
 	P_GET_FLOAT(A);
@@ -3101,13 +3097,13 @@ void UObject::execLerp( FFrame& Stack, RESULT_DECL )
 
     *(FLOAT*)Result = f;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 247, execLerp );
 
 void UObject::execSmerp( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSmerp);
+	guardexecSlow(UObject::execSmerp);
 
 	P_GET_FLOAT(V);
 	P_GET_FLOAT(A);
@@ -3116,53 +3112,53 @@ void UObject::execSmerp( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = A + (3.f*V*V - 2.f*V*V*V)*(B-A);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 248, execSmerp );
 
 // gam ---
 void UObject::execCeil( FFrame& Stack, RESULT_DECL )
 {
-    guardSlow(UObject::execCeil);
+    guardexecSlow(UObject::execCeil);
 
     P_GET_FLOAT(A);
     P_FINISH;
 
     *(FLOAT*)Result = appCeil (A);
 
-    unguardexecSlow;
+    unguardSlow;
 }   
 IMPLEMENT_FUNCTION( UObject, 253, execCeil );
 void UObject::execRound( FFrame& Stack, RESULT_DECL )
 {
-    guardSlow(UObject::execRound);
+    guardexecSlow(UObject::execRound);
 
     P_GET_FLOAT(A);
     P_FINISH;
 
     *(FLOAT*)Result = appRound (A);
 
-    unguardexecSlow;
+    unguardSlow;
 }   
 IMPLEMENT_FUNCTION( UObject, 257, execRound );
 // --- gam
 
 void UObject::execRotationConst( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execRotationConst);
+	guardexecSlow(UObject::execRotationConst);
 	((FRotator*)Result)->Pitch = Stack.ReadInt();
 	((FRotator*)Result)->Yaw   = Stack.ReadInt();
 	((FRotator*)Result)->Roll  = Stack.ReadInt();
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_RotationConst, execRotationConst );
 
 void UObject::execVectorConst( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execVectorConst);
+	guardexecSlow(UObject::execVectorConst);
 	*(FVector*)Result = *(FVector*)Stack.Code;
 	Stack.Code += sizeof(FVector);
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_VectorConst, execVectorConst );
 
@@ -3172,7 +3168,7 @@ IMPLEMENT_FUNCTION( UObject, EX_VectorConst, execVectorConst );
 
 void UObject::execStringToVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStringToVector);
+	guardexecSlow(UObject::execStringToVector);
 	P_GET_STR(Str);
 
 	const TCHAR* Stream = *Str;
@@ -3188,13 +3184,13 @@ void UObject::execStringToVector( FFrame& Stack, RESULT_DECL )
 	}
 	*(FVector*)Result = Value;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_StringToVector, execStringToVector );
 
 void UObject::execStringToRotator( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStringToRotator);
+	guardexecSlow(UObject::execStringToRotator);
 	P_GET_STR(Str);
 
 	const TCHAR* Stream = *Str;
@@ -3210,65 +3206,65 @@ void UObject::execStringToRotator( FFrame& Stack, RESULT_DECL )
 	}
 	*(FRotator*)Result = Rotation;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_StringToRotator, execStringToRotator );
 
 void UObject::execVectorToBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execVectorToBool);
+	guardexecSlow(UObject::execVectorToBool);
 	FVector V(0,0,0);
 	Stack.Step( Stack.Object, &V );
 	*(DWORD*)Result = V.IsZero() ? 0 : 1;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_VectorToBool, execVectorToBool );
 
 void UObject::execVectorToString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execVectorToString);
+	guardexecSlow(UObject::execVectorToString);
 	P_GET_VECTOR(V);
 	*(FString*)Result = FString::Printf( TEXT("%.2f,%.2f,%.2f"), V.X, V.Y, V.Z );
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_VectorToString, execVectorToString );
 
 void UObject::execVectorToRotator( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execVectorToRotator);
+	guardexecSlow(UObject::execVectorToRotator);
 	FVector V(0,0,0);
 	Stack.Step( Stack.Object, &V );
 	*(FRotator*)Result = V.Rotation();
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_VectorToRotator, execVectorToRotator );
 
 void UObject::execRotatorToBool( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execRotatorToBool);
+	guardexecSlow(UObject::execRotatorToBool);
 	FRotator R(0,0,0);
 	Stack.Step( Stack.Object, &R );
 	*(DWORD*)Result = R.IsZero() ? 0 : 1;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_RotatorToBool, execRotatorToBool );
 
 void UObject::execRotatorToVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execRotatorToVector);
+	guardexecSlow(UObject::execRotatorToVector);
 	FRotator R(0,0,0);
 	Stack.Step( Stack.Object, &R );
 	*(FVector*)Result = R.Vector();
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_RotatorToVector, execRotatorToVector );
 
 void UObject::execRotatorToString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execRotatorToString);
+	guardexecSlow(UObject::execRotatorToString);
 	P_GET_ROTATOR(R);
 	*(FString*)Result = FString::Printf( TEXT("%i,%i,%i"), R.Pitch&65535, R.Yaw&65535, R.Roll&65535 );
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_RotatorToString, execRotatorToString );
 
@@ -3278,20 +3274,20 @@ IMPLEMENT_CAST_FUNCTION( UObject, CST_RotatorToString, execRotatorToString );
 
 void UObject::execSubtract_PreVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtract_PreVector);
+	guardexecSlow(UObject::execSubtract_PreVector);
 
 	P_GET_VECTOR(A);
 	P_FINISH;
 
 	*(FVector*)Result = -A;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 83, execSubtract_PreVector );
 
 void UObject::execMultiply_VectorFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiply_VectorFloat);
+	guardexecSlow(UObject::execMultiply_VectorFloat);
 
 	P_GET_VECTOR(A);
 	P_GET_FLOAT (B);
@@ -3299,13 +3295,13 @@ void UObject::execMultiply_VectorFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = A*B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 84, execMultiply_VectorFloat );
 
 void UObject::execMultiply_FloatVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiply_FloatVector);
+	guardexecSlow(UObject::execMultiply_FloatVector);
 
 	P_GET_FLOAT (A);
 	P_GET_VECTOR(B);
@@ -3313,13 +3309,13 @@ void UObject::execMultiply_FloatVector( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = A*B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 85, execMultiply_FloatVector );
 
 void UObject::execMultiply_VectorVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiply_VectorVector);
+	guardexecSlow(UObject::execMultiply_VectorVector);
 
 	P_GET_VECTOR(A);
 	P_GET_VECTOR(B);
@@ -3327,13 +3323,13 @@ void UObject::execMultiply_VectorVector( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = A*B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 296, execMultiply_VectorVector );
 
 void UObject::execDivide_VectorFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDivide_VectorFloat);
+	guardexecSlow(UObject::execDivide_VectorFloat);
 
 	P_GET_VECTOR(A);
 	P_GET_FLOAT (B);
@@ -3341,13 +3337,13 @@ void UObject::execDivide_VectorFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = A/B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 86, execDivide_VectorFloat );
 
 void UObject::execAdd_VectorVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAdd_VectorVector);
+	guardexecSlow(UObject::execAdd_VectorVector);
 
 	P_GET_VECTOR(A);
 	P_GET_VECTOR(B);
@@ -3355,13 +3351,13 @@ void UObject::execAdd_VectorVector( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = A+B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 87, execAdd_VectorVector );
 
 void UObject::execSubtract_VectorVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtract_VectorVector);
+	guardexecSlow(UObject::execSubtract_VectorVector);
 
 	P_GET_VECTOR(A);
 	P_GET_VECTOR(B);
@@ -3369,13 +3365,13 @@ void UObject::execSubtract_VectorVector( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = A-B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 88, execSubtract_VectorVector );
 
 void UObject::execLessLess_VectorRotator( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLessLess_VectorRotator);
+	guardexecSlow(UObject::execLessLess_VectorRotator);
 
 	P_GET_VECTOR(A);
 	P_GET_ROTATOR(B);
@@ -3383,13 +3379,13 @@ void UObject::execLessLess_VectorRotator( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = A.TransformVectorBy(GMath.UnitCoords / B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 275, execLessLess_VectorRotator );
 
 void UObject::execGreaterGreater_VectorRotator( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGreaterGreater_VectorRotator);
+	guardexecSlow(UObject::execGreaterGreater_VectorRotator);
 
 	P_GET_VECTOR(A);
 	P_GET_ROTATOR(B);
@@ -3397,13 +3393,13 @@ void UObject::execGreaterGreater_VectorRotator( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = A.TransformVectorBy(GMath.UnitCoords * B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 276, execGreaterGreater_VectorRotator );
 
 void UObject::execEqualEqual_VectorVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execEqualEqual_VectorVector);
+	guardexecSlow(UObject::execEqualEqual_VectorVector);
 
 	P_GET_VECTOR(A);
 	P_GET_VECTOR(B);
@@ -3411,13 +3407,13 @@ void UObject::execEqualEqual_VectorVector( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A.X==B.X && A.Y==B.Y && A.Z==B.Z;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 89, execEqualEqual_VectorVector );
 
 void UObject::execNotEqual_VectorVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNotEqual_VectorVector);
+	guardexecSlow(UObject::execNotEqual_VectorVector);
 
 	P_GET_VECTOR(A);
 	P_GET_VECTOR(B);
@@ -3425,13 +3421,13 @@ void UObject::execNotEqual_VectorVector( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A.X!=B.X || A.Y!=B.Y || A.Z!=B.Z;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 90, execNotEqual_VectorVector );
 
 void UObject::execDot_VectorVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDot_VectorVector);
+	guardexecSlow(UObject::execDot_VectorVector);
 
 	P_GET_VECTOR(A);
 	P_GET_VECTOR(B);
@@ -3439,13 +3435,13 @@ void UObject::execDot_VectorVector( FFrame& Stack, RESULT_DECL )
 
 	*(FLOAT*)Result = A|B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 91, execDot_VectorVector );
 
 void UObject::execCross_VectorVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execCross_VectorVector);
+	guardexecSlow(UObject::execCross_VectorVector);
 
 	P_GET_VECTOR(A);
 	P_GET_VECTOR(B);
@@ -3453,13 +3449,13 @@ void UObject::execCross_VectorVector( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = A^B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 92, execCross_VectorVector );
 
 void UObject::execMultiplyEqual_VectorFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiplyEqual_VectorFloat);
+	guardexecSlow(UObject::execMultiplyEqual_VectorFloat);
 
 	P_GET_VECTOR_REF(A);
 	P_GET_FLOAT(B);
@@ -3467,13 +3463,13 @@ void UObject::execMultiplyEqual_VectorFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = (*A *= B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 93, execMultiplyEqual_VectorFloat );
 
 void UObject::execMultiplyEqual_VectorVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiplyEqual_VectorVector);
+	guardexecSlow(UObject::execMultiplyEqual_VectorVector);
 
 	P_GET_VECTOR_REF(A);
 	P_GET_VECTOR(B);
@@ -3481,13 +3477,13 @@ void UObject::execMultiplyEqual_VectorVector( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = (*A *= B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 297, execMultiplyEqual_VectorVector );
 
 void UObject::execDivideEqual_VectorFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDivideEqual_VectorFloat);
+	guardexecSlow(UObject::execDivideEqual_VectorFloat);
 
 	P_GET_VECTOR_REF(A);
 	P_GET_FLOAT(B);
@@ -3495,13 +3491,13 @@ void UObject::execDivideEqual_VectorFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = (*A /= B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 94, execDivideEqual_VectorFloat );
 
 void UObject::execAddEqual_VectorVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAddEqual_VectorVector);
+	guardexecSlow(UObject::execAddEqual_VectorVector);
 
 	P_GET_VECTOR_REF(A);
 	P_GET_VECTOR(B);
@@ -3509,13 +3505,13 @@ void UObject::execAddEqual_VectorVector( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = (*A += B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 95, execAddEqual_VectorVector );
 
 void UObject::execSubtractEqual_VectorVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtractEqual_VectorVector);
+	guardexecSlow(UObject::execSubtractEqual_VectorVector);
 
 	P_GET_VECTOR_REF(A);
 	P_GET_VECTOR(B);
@@ -3523,39 +3519,39 @@ void UObject::execSubtractEqual_VectorVector( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = (*A -= B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 96, execSubtractEqual_VectorVector );
 
 void UObject::execVSize( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execVSize);
+	guardexecSlow(UObject::execVSize);
 
 	P_GET_VECTOR(A);
 	P_FINISH;
 
 	*(FLOAT*)Result = A.Size();
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 97, execVSize );
 
 void UObject::execNormal( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNormal);
+	guardexecSlow(UObject::execNormal);
 
 	P_GET_VECTOR(A);
 	P_FINISH;
 
 	*(FVector*)Result = A.SafeNormal();
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 0x80 + 98, execNormal );
 
 void UObject::execInvert( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execInvert);
+	guardexecSlow(UObject::execInvert);
 
 	P_GET_VECTOR_REF(X);
 	P_GET_VECTOR_REF(Y);
@@ -3567,22 +3563,22 @@ void UObject::execInvert( FFrame& Stack, RESULT_DECL )
 	*Y           = Temp.YAxis;
 	*Z           = Temp.ZAxis;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 0x80 + 99, execInvert );
 
 void UObject::execVRand( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execVRand);
+	guardexecSlow(UObject::execVRand);
 	P_FINISH;
 	*((FVector*)Result) = VRand();
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 0x80 + 124, execVRand );
 
 void UObject::execRotRand( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execRotRand);
+	guardexecSlow(UObject::execRotRand);
 	P_GET_UBOOL_OPTX(bRoll, 0);
 	P_FINISH;
 
@@ -3594,13 +3590,13 @@ void UObject::execRotRand( FFrame& Stack, RESULT_DECL )
 	else
 		RRot.Roll = 0;
 	*((FRotator*)Result) = RRot;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 320, execRotRand );
 
 void UObject::execMirrorVectorByNormal( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMirrorVectorByNormal);
+	guardexecSlow(UObject::execMirrorVectorByNormal);
 
 	P_GET_VECTOR(A);
 	P_GET_VECTOR(B);
@@ -3609,7 +3605,7 @@ void UObject::execMirrorVectorByNormal( FFrame& Stack, RESULT_DECL )
 	B = B.SafeNormal();
 	*(FVector*)Result = A - 2.f * B * (B | A);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 300, execMirrorVectorByNormal );
 
@@ -3619,7 +3615,7 @@ IMPLEMENT_FUNCTION( UObject, 300, execMirrorVectorByNormal );
 
 void UObject::execEqualEqual_RotatorRotator( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execEqualEqual_RotatorRotator);
+	guardexecSlow(UObject::execEqualEqual_RotatorRotator);
 
 	P_GET_ROTATOR(A);
 	P_GET_ROTATOR(B);
@@ -3627,13 +3623,13 @@ void UObject::execEqualEqual_RotatorRotator( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A.Pitch==B.Pitch && A.Yaw==B.Yaw && A.Roll==B.Roll;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 14, execEqualEqual_RotatorRotator );
 
 void UObject::execNotEqual_RotatorRotator( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNotEqual_RotatorRotator);
+	guardexecSlow(UObject::execNotEqual_RotatorRotator);
 
 	P_GET_ROTATOR(A);
 	P_GET_ROTATOR(B);
@@ -3641,13 +3637,13 @@ void UObject::execNotEqual_RotatorRotator( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A.Pitch!=B.Pitch || A.Yaw!=B.Yaw || A.Roll!=B.Roll;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 0x80 + 75, execNotEqual_RotatorRotator );
 
 void UObject::execMultiply_RotatorFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiply_RotatorFloat);
+	guardexecSlow(UObject::execMultiply_RotatorFloat);
 
 	P_GET_ROTATOR(A);
 	P_GET_FLOAT(B);
@@ -3655,13 +3651,13 @@ void UObject::execMultiply_RotatorFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FRotator*)Result = A * B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 287, execMultiply_RotatorFloat );
 
 void UObject::execMultiply_FloatRotator( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiply_FloatRotator);
+	guardexecSlow(UObject::execMultiply_FloatRotator);
 
 	P_GET_FLOAT(A);
 	P_GET_ROTATOR(B);
@@ -3669,13 +3665,13 @@ void UObject::execMultiply_FloatRotator( FFrame& Stack, RESULT_DECL )
 
 	*(FRotator*)Result = B * A;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 288, execMultiply_FloatRotator );
 
 void UObject::execDivide_RotatorFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDivide_RotatorFloat);
+	guardexecSlow(UObject::execDivide_RotatorFloat);
 
 	P_GET_ROTATOR(A);
 	P_GET_FLOAT(B);
@@ -3683,13 +3679,13 @@ void UObject::execDivide_RotatorFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FRotator*)Result = A * (1.f/B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 289, execDivide_RotatorFloat );
 
 void UObject::execMultiplyEqual_RotatorFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMultiplyEqual_RotatorFloat);
+	guardexecSlow(UObject::execMultiplyEqual_RotatorFloat);
 
 	P_GET_ROTATOR_REF(A);
 	P_GET_FLOAT(B);
@@ -3697,13 +3693,13 @@ void UObject::execMultiplyEqual_RotatorFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FRotator*)Result = (*A *= B);
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 290, execMultiplyEqual_RotatorFloat );
 
 void UObject::execDivideEqual_RotatorFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDivideEqual_RotatorFloat);
+	guardexecSlow(UObject::execDivideEqual_RotatorFloat);
 
 	P_GET_ROTATOR_REF(A);
 	P_GET_FLOAT(B);
@@ -3711,7 +3707,7 @@ void UObject::execDivideEqual_RotatorFloat( FFrame& Stack, RESULT_DECL )
 
 	*(FRotator*)Result = (*A *= (1.f/B));
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 IMPLEMENT_FUNCTION( UObject, 291, execDivideEqual_RotatorFloat );
 
@@ -3773,7 +3769,7 @@ IMPLEMENT_FUNCTION( UObject, 319, execSubtractEqual_RotatorRotator );
 
 void UObject::execGetAxes( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGetAxes);
+	guardexecSlow(UObject::execGetAxes);
 
 	P_GET_ROTATOR(A);
 	P_GET_VECTOR_REF(X);
@@ -3786,13 +3782,13 @@ void UObject::execGetAxes( FFrame& Stack, RESULT_DECL )
 	*Y = Coords.YAxis;
 	*Z = Coords.ZAxis;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 0x80 + 101, execGetAxes );
 
 void UObject::execGetUnAxes( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGetUnAxes);
+	guardexecSlow(UObject::execGetUnAxes);
 
 	P_GET_ROTATOR(A);
 	P_GET_VECTOR_REF(X);
@@ -3805,13 +3801,13 @@ void UObject::execGetUnAxes( FFrame& Stack, RESULT_DECL )
 	*Y = Coords.YAxis;
 	*Z = Coords.ZAxis;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 0x80 + 102, execGetUnAxes );
 
 void UObject::execOrthoRotation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execOrthoRotation);
+	guardexecSlow(UObject::execOrthoRotation);
 
 	P_GET_VECTOR(X);
 	P_GET_VECTOR(Y);
@@ -3821,13 +3817,13 @@ void UObject::execOrthoRotation( FFrame& Stack, RESULT_DECL )
 	FCoords Coords( FVector(0,0,0), X, Y, Z );
 	*(FRotator*)Result = Coords.OrthoRotation();
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execOrthoRotation );
 
 void UObject::execNormalize( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNormalize);
+	guardexecSlow(UObject::execNormalize);
 
 	P_GET_ROTATOR(Rot);
 	P_FINISH;
@@ -3837,13 +3833,13 @@ void UObject::execNormalize( FFrame& Stack, RESULT_DECL )
 	Rot.Yaw   = Rot.Yaw   & 0xFFFF; if( Rot.Yaw   > 32767 )	Rot.Yaw   -= 0x10000;
 	*(FRotator*)Result = Rot;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execNormalize );
 
 void UObject::execClockwiseFrom_IntInt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execClockwiseFrom_IntInt);
+	guardexecSlow(UObject::execClockwiseFrom_IntInt);
 
 	P_GET_INT(IntA);
 	P_GET_INT(IntB);
@@ -3854,7 +3850,7 @@ void UObject::execClockwiseFrom_IntInt( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = ( Abs(IntA - IntB) > 32768 ) ? ( IntA < IntB ) : ( IntA > IntB );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execClockwiseFrom_IntInt );
 
@@ -3940,7 +3936,7 @@ IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execInterpCurveGetOutputRange);
 
 void UObject::execQuatProduct( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execQuatProduct);
+	guardexecSlow(UObject::execQuatProduct);
 
 	P_GET_STRUCT(FQuat, A);
 	P_GET_STRUCT(FQuat, B);
@@ -3948,13 +3944,13 @@ void UObject::execQuatProduct( FFrame& Stack, RESULT_DECL )
 
 	*(FQuat*)Result = A * B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execQuatProduct);
 
 void UObject::execQuatInvert( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execQuatInvert);
+	guardexecSlow(UObject::execQuatInvert);
 
 	P_GET_STRUCT(FQuat, A);
 	P_FINISH;
@@ -3962,13 +3958,13 @@ void UObject::execQuatInvert( FFrame& Stack, RESULT_DECL )
 	FQuat invA(-A.X, -A.Y, -A.Z, A.W);
 	*(FQuat*)Result = invA;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execQuatInvert);
 
 void UObject::execQuatRotateVector( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execQuatRotateVector);
+	guardexecSlow(UObject::execQuatRotateVector);
 
 	P_GET_STRUCT(FQuat, A);
 	P_GET_VECTOR(B);
@@ -3976,14 +3972,14 @@ void UObject::execQuatRotateVector( FFrame& Stack, RESULT_DECL )
 
 	*(FVector*)Result = A.RotateVector(B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execQuatRotateVector);
 
 // Generate the 'smallest' (geodesic) rotation between these two vectors.
 void UObject::execQuatFindBetween( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execQuatFindBetween);
+	guardexecSlow(UObject::execQuatFindBetween);
 
 	P_GET_VECTOR(A);
 	P_GET_VECTOR(B);
@@ -4015,13 +4011,13 @@ void UObject::execQuatFindBetween( FFrame& Stack, RESULT_DECL )
 		sinHalfAng * axis.Z,
 		cosHalfAng );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execQuatFindBetween);
 
 void UObject::execQuatFromAxisAndAngle( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execQuatFromAxisAndAngle);
+	guardexecSlow(UObject::execQuatFromAxisAndAngle);
 
 	P_GET_VECTOR(Axis);
 	P_GET_FLOAT(Angle);
@@ -4037,13 +4033,13 @@ void UObject::execQuatFromAxisAndAngle( FFrame& Stack, RESULT_DECL )
 		sinHalfAng * normAxis.Z,
 		cosHalfAng );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execQuatFromAxisAndAngle);
 
 void UObject::execQuatFromRotator( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execQuatFromRotator);
+	guardexecSlow(UObject::execQuatFromRotator);
 
 	P_GET_ROTATOR(A);
 	P_FINISH;
@@ -4052,13 +4048,13 @@ void UObject::execQuatFromRotator( FFrame& Stack, RESULT_DECL )
 
 	*(FQuat*)Result = FCoordsQuaternion(C);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execQuatFromRotator);
 
 void UObject::execQuatToRotator( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execQuatToRotator);
+	guardexecSlow(UObject::execQuatToRotator);
 
 	P_GET_STRUCT(FQuat, A);
 	P_FINISH;
@@ -4067,13 +4063,13 @@ void UObject::execQuatToRotator( FFrame& Stack, RESULT_DECL )
 
 	*(FRotator*)Result = C.OrthoRotation();
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execQuatToRotator);
 
 void UObject::execQuatSlerp( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execQuatSlerp);
+	guardexecSlow(UObject::execQuatSlerp);
 
 	P_GET_STRUCT(FQuat, A);
 	P_GET_STRUCT(FQuat, B);
@@ -4082,7 +4078,7 @@ void UObject::execQuatSlerp( FFrame& Stack, RESULT_DECL )
 
 	*(FQuat*)Result = SlerpQuat(A, B, Slerp);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execQuatSlerp);
 
@@ -4092,7 +4088,7 @@ IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execQuatSlerp);
 
 void UObject::execEatString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execEatString);
+	guardexecSlow(UObject::execEatString);
 
 	// Call function returning a string or a dynamic array, then discard the result.
 	UStruct* Node = Stack.Node;
@@ -4103,13 +4099,13 @@ void UObject::execEatString( FFrame& Stack, RESULT_DECL )
 		if( UField** Found = Node->ScriptFields.Find( GStatementKey(At) ) )
 			((UArrayProperty*)*Found)->DestroyValue( &String );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_EatString, execEatString );
 
 void UObject::execConcat_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execConcat_StringString);
+	guardexecSlow(UObject::execConcat_StringString);
 
 	P_GET_STR(A);
 	P_GET_STR(B);
@@ -4117,13 +4113,13 @@ void UObject::execConcat_StringString( FFrame& Stack, RESULT_DECL )
 
 	*(FString*)Result = (A+B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 112, execConcat_StringString );
 
 void UObject::execConcatEqual_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execConcatEqual_StringString);
+	guardexecSlow(UObject::execConcatEqual_StringString);
 
 	P_GET_STR_REF(A);
 	P_GET_STR(B);
@@ -4131,13 +4127,13 @@ void UObject::execConcatEqual_StringString( FFrame& Stack, RESULT_DECL )
 
 	*(FString*)Result = ( *(A) += B );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 322, execConcatEqual_StringString );
 
 void UObject::execAt_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAt_StringString);
+	guardexecSlow(UObject::execAt_StringString);
 
 	P_GET_STR(A);
 	P_GET_STR(B);
@@ -4145,13 +4141,13 @@ void UObject::execAt_StringString( FFrame& Stack, RESULT_DECL )
 
 	*(FString*)Result = (A+TEXT(" ")+B);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 168, execAt_StringString );
 
 void UObject::execAtEqual_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAtEqual_StringString);
+	guardexecSlow(UObject::execAtEqual_StringString);
 
 	P_GET_STR_REF(A);
 	P_GET_STR(B);
@@ -4159,13 +4155,13 @@ void UObject::execAtEqual_StringString( FFrame& Stack, RESULT_DECL )
 
 	*(FString*)Result = (*(A) += FString::Printf(TEXT(" %s"), *B));
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 323, execAtEqual_StringString );
 
 void UObject::execLess_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLess_StringString);
+	guardexecSlow(UObject::execLess_StringString);
 
 	P_GET_STR(A);
 	P_GET_STR(B);
@@ -4173,13 +4169,13 @@ void UObject::execLess_StringString( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = appStrcmp(*A,*B)<0;;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 115, execLess_StringString );
 
 void UObject::execGreater_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGreater_StringString);
+	guardexecSlow(UObject::execGreater_StringString);
 
 	P_GET_STR(A);
 	P_GET_STR(B);
@@ -4187,13 +4183,13 @@ void UObject::execGreater_StringString( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = appStrcmp(*A,*B)>0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 116, execGreater_StringString );
 
 void UObject::execLessEqual_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLessEqual_StringString);
+	guardexecSlow(UObject::execLessEqual_StringString);
 
 	P_GET_STR(A);
 	P_GET_STR(B);
@@ -4201,13 +4197,13 @@ void UObject::execLessEqual_StringString( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = appStrcmp(*A,*B)<=0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 120, execLessEqual_StringString );
 
 void UObject::execGreaterEqual_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGreaterEqual_StringString);
+	guardexecSlow(UObject::execGreaterEqual_StringString);
 
 	P_GET_STR(A);
 	P_GET_STR(B);
@@ -4215,13 +4211,13 @@ void UObject::execGreaterEqual_StringString( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = appStrcmp(*A,*B)>=0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 121, execGreaterEqual_StringString );
 
 void UObject::execEqualEqual_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execEqualEqual_StringString);
+	guardexecSlow(UObject::execEqualEqual_StringString);
 
 	P_GET_STR(A);
 	P_GET_STR(B);
@@ -4229,13 +4225,13 @@ void UObject::execEqualEqual_StringString( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = appStrcmp(*A,*B)==0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 122, execEqualEqual_StringString );
 
 void UObject::execNotEqual_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNotEqual_StringString);
+	guardexecSlow(UObject::execNotEqual_StringString);
 
 	P_GET_STR(A);
 	P_GET_STR(B);
@@ -4243,13 +4239,13 @@ void UObject::execNotEqual_StringString( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = appStrcmp(*A,*B)!=0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 123, execNotEqual_StringString );
 
 void UObject::execComplementEqual_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execComplementEqual_StringString);
+	guardexecSlow(UObject::execComplementEqual_StringString);
 
 	P_GET_STR(A);
 	P_GET_STR(B);
@@ -4257,13 +4253,13 @@ void UObject::execComplementEqual_StringString( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = appStricmp(*A,*B)==0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 124, execComplementEqual_StringString );
 
 void UObject::execSubtractEqual_StringString( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSubtractEqual_StringString);
+	guardexecSlow(UObject::execSubtractEqual_StringString);
 
 	P_GET_STR_REF(A);
 	P_GET_STR(B);
@@ -4281,39 +4277,39 @@ void UObject::execSubtractEqual_StringString( FFrame& Stack, RESULT_DECL )
 	if (AT != TEXT("")) *A = (AT + *A);
 	*(FString*)Result = *A;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 324, execSubtractEqual_StringString );
 
 void UObject::execLen( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLen);
+	guardexecSlow(UObject::execLen);
 
 	P_GET_STR(S);
 	P_FINISH;
 
 	*(INT*)Result = S.Len();
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 125, execLen );
 
 void UObject::execInStr( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execInStr);
+	guardexecSlow(UObject::execInStr);
 
 	P_GET_STR(S);
 	P_GET_STR(A);
 	P_FINISH;
 	*(INT*)Result = S.InStr(A);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 126, execInStr );
 
 void UObject::execMid( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execMid);
+	guardexecSlow(UObject::execMid);
 
 	P_GET_STR(A);
 	P_GET_INT(I);
@@ -4322,13 +4318,13 @@ void UObject::execMid( FFrame& Stack, RESULT_DECL )
 
 	*(FString*)Result = A.Mid(I,C);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 127, execMid );
 
 void UObject::execLeft( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLeft);
+	guardexecSlow(UObject::execLeft);
 
 	P_GET_STR(A);
 	P_GET_INT(N);
@@ -4336,13 +4332,13 @@ void UObject::execLeft( FFrame& Stack, RESULT_DECL )
 
 	*(FString*)Result = A.Left(N);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 128, execLeft );
 
 void UObject::execRight( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execRight);
+	guardexecSlow(UObject::execRight);
 
 	P_GET_STR(A);
 	P_GET_INT(N);
@@ -4350,40 +4346,40 @@ void UObject::execRight( FFrame& Stack, RESULT_DECL )
 
 	*(FString*)Result = A.Right(N);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 234, execRight );
 
 void UObject::execCaps( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execCaps);
+	guardexecSlow(UObject::execCaps);
 
 	P_GET_STR(A);
 	P_FINISH;
 
 	*(FString*)Result = A.Caps();
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 235, execCaps );
 
 // rjp --
 void UObject::execLocs( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLocs);
+	guardexecSlow(UObject::execLocs);
 
 	P_GET_STR(Str);
 	P_FINISH;
 
 	*(FString*)Result = Str.Locs();
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 238, execLocs );
 
 void UObject::execStrCmp( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execStrCmp);
+	guardexecSlow(UObject::execStrCmp);
 
 	P_GET_STR(S);
 	P_GET_STR(T);
@@ -4396,13 +4392,13 @@ void UObject::execStrCmp( FFrame& Stack, RESULT_DECL )
 	else 
 		*(INT*)Result = Count == INDEX_NONE ? appStricmp(*S,*T) : appStrnicmp( *S, *T, Count );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 200, execStrCmp );
 
 void UObject::execRepl( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execRepl);
+	guardexecSlow(UObject::execRepl);
 
 	P_GET_STR(Src);
 	P_GET_STR(Match);
@@ -4422,13 +4418,13 @@ void UObject::execRepl( FFrame& Stack, RESULT_DECL )
 
 	*(FString*)Result = (NewSrc + Src);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 201, execRepl );
 
 void UObject::execEval( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execEval);
+	guardexecSlow(UObject::execEval);
 
 	P_GET_UBOOL(Condition);
 	P_GET_STR(ResultIfTrue);
@@ -4439,14 +4435,14 @@ void UObject::execEval( FFrame& Stack, RESULT_DECL )
 		*(FString*)Result = ResultIfTrue;
 	else *(FString*)Result = ResultIfFalse;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 202, execEval );
 // -- rjp
 
 void UObject::execChr( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execChr);
+	guardexecSlow(UObject::execChr);
 
 	P_GET_INT(i);
 	P_FINISH;
@@ -4456,26 +4452,26 @@ void UObject::execChr( FFrame& Stack, RESULT_DECL )
 	Temp[1] = 0;
 	*(FString*)Result = Temp;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 236, execChr );
 
 void UObject::execAsc( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAsc);
+	guardexecSlow(UObject::execAsc);
 
 	P_GET_STR(S);
 	P_FINISH;
 
 	*(INT*)Result = **S;	
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 237, execAsc );
 
 void UObject::execDivide( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDivideString);
+	guardexecSlow(UObject::execDivideString);
 
 	P_GET_STR(Src);
 	P_GET_STR(Divider);
@@ -4485,13 +4481,13 @@ void UObject::execDivide( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*) Result = Src.Split(Divider, LeftPart, RightPart);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 239, execDivide);
 
 void UObject::execSplit( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSplit);
+	guardexecSlow(UObject::execSplit);
 	P_GET_STR(Src);
 	P_GET_STR(Divider);
 	P_GET_TARRAY_REF(Parts, FString);
@@ -4500,7 +4496,7 @@ void UObject::execSplit( FFrame& Stack, RESULT_DECL )
 	Parts->Empty();
 	*(INT*) Result = Src.ParseIntoArray(*Divider, Parts);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 240, execSplit);
 
@@ -4511,7 +4507,7 @@ IMPLEMENT_FUNCTION( UObject, 240, execSplit);
 
 void UObject::execEqualEqual_NameName( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execEqualEqual_NameName);
+	guardexecSlow(UObject::execEqualEqual_NameName);
 
 	P_GET_NAME(A);
 	P_GET_NAME(B);
@@ -4519,13 +4515,13 @@ void UObject::execEqualEqual_NameName( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A == B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 254, execEqualEqual_NameName );
 
 void UObject::execNotEqual_NameName( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNotEqual_NameName);
+	guardexecSlow(UObject::execNotEqual_NameName);
 
 	P_GET_NAME(A);
 	P_GET_NAME(B);
@@ -4533,7 +4529,7 @@ void UObject::execNotEqual_NameName( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A != B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 255, execNotEqual_NameName );
 
@@ -4543,7 +4539,7 @@ IMPLEMENT_FUNCTION( UObject, 255, execNotEqual_NameName );
 
 void UObject::execEqualEqual_ObjectObject( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execEqualEqual_ObjectObject);
+	guardexecSlow(UObject::execEqualEqual_ObjectObject);
 
 	P_GET_OBJECT(UObject,A);
 	P_GET_OBJECT(UObject,B);
@@ -4558,13 +4554,13 @@ void UObject::execEqualEqual_ObjectObject( FFrame& Stack, RESULT_DECL )
     // --- amb
 	*(DWORD*)Result = A == B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 114, execEqualEqual_ObjectObject );
 
 void UObject::execNotEqual_ObjectObject( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNotEqual_ObjectObject);
+	guardexecSlow(UObject::execNotEqual_ObjectObject);
 
 	P_GET_OBJECT(UObject,A);
 	P_GET_OBJECT(UObject,B);
@@ -4580,7 +4576,7 @@ void UObject::execNotEqual_ObjectObject( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = A != B;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 119, execNotEqual_ObjectObject );
 
@@ -4597,7 +4593,7 @@ static UBOOL SandboxMayLog( const FString& S )
 
 void UObject::execLog( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLog);
+	guardexecSlow(UObject::execLog);
 
 	P_GET_STR(S);
 	P_GET_NAME_OPTX(N,NAME_ScriptLog);
@@ -4610,13 +4606,13 @@ void UObject::execLog( FFrame& Stack, RESULT_DECL )
 		debugf( (EName)N.GetIndex(), TEXT("%s"), *S.Left(len) );
 	debugf( (EName)N.GetIndex(), TEXT("%s%s"), StopWatchTimer != 0.f ? *FString::Printf(TEXT("%lf: "), (DOUBLE)(StopWatchTimer+appCycles()) * GSecondsPerCycle * 1000.f) : TEXT(""), *S );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 231, execLog );
 
 void UObject::execWarn( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execWarn);
+	guardexecSlow(UObject::execWarn);
 
 	P_GET_STR(S);
 	P_FINISH;
@@ -4625,13 +4621,13 @@ void UObject::execWarn( FFrame& Stack, RESULT_DECL )
 
     Stack.Logf( NAME_Warning, TEXT("%s"), *S ); // gam
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 232, execWarn );
 
 void UObject::execLocalize( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execLocalize);
+	guardexecSlow(UObject::execLocalize);
 
 	P_GET_STR(SectionName);
 	P_GET_STR(KeyName);
@@ -4640,7 +4636,7 @@ void UObject::execLocalize( FFrame& Stack, RESULT_DECL )
 
 	*(FString*)Result = Localize( *SectionName, *KeyName, *PackageName );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execLocalize );
 
@@ -4651,7 +4647,7 @@ IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execLocalize );
 #define HIGH_NATIVE(n) \
 void UObject::execHighNative##n( FFrame& Stack, RESULT_DECL ) \
 { \
-	guardSlow(UObject::execHighNative##n); \
+	guardexecSlow(UObject::execHighNative##n); \
 	INT iNative = n*0x100 + *Stack.Code++; \
 	if( iNative<0x100 ) \
 		(this->*GNatives[iNative])( Stack, Result ); \
@@ -4659,7 +4655,7 @@ void UObject::execHighNative##n( FFrame& Stack, RESULT_DECL ) \
 		(this->*GRawNatives[iNative])( Stack, Result ); \
 	else \
 		Stack.Logf( NAME_Critical, TEXT("Native %i called on %s"), iNative, GetFullName() ); \
-	unguardexecSlow; \
+	unguardSlow; \
 } \
 IMPLEMENT_FUNCTION( UObject, 0x60 + n, execHighNative##n );
 
@@ -4687,7 +4683,7 @@ HIGH_NATIVE(15);
 
 void UObject::execNew( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execNew);
+	guardexecSlow(UObject::execNew);
 
 	// Get parameters.
 	P_GET_OBJECT_OPTX(UObject,Outer,NULL);
@@ -4710,7 +4706,7 @@ void UObject::execNew( FFrame& Stack, RESULT_DECL )
         obj->eventCreated(); 
     // --- amb
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_New, execNew );
 
@@ -4720,7 +4716,7 @@ IMPLEMENT_FUNCTION( UObject, EX_New, execNew );
 
 void UObject::execClassIsChildOf( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execClassIsChildOf);
+	guardexecSlow(UObject::execClassIsChildOf);
 
 	P_GET_OBJECT(UClass,K);
 	P_GET_OBJECT(UClass,C);
@@ -4728,7 +4724,7 @@ void UObject::execClassIsChildOf( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = (C && K) ? K->IsChildOf(C) : 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 258, execClassIsChildOf );
 
@@ -4738,7 +4734,7 @@ IMPLEMENT_FUNCTION( UObject, 258, execClassIsChildOf );
 
 void UObject::execGotoState( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGotoState);
+	guardexecSlow(UObject::execGotoState);
 
 	// Get parameters.
 	FName CurrentStateName = (StateFrame && StateFrame->StateNode!=Class) ? StateFrame->StateNode->GetFName() : FName(NAME_None);
@@ -4775,13 +4771,13 @@ void UObject::execGotoState( FFrame& Stack, RESULT_DECL )
 	{
 		// Safely preempted by another GotoState.
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 113, execGotoState );
 
 void UObject::execEnable( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execEnable);
+	guardexecSlow(UObject::execEnable);
 
 	P_GET_NAME(N);
 	if( N.GetIndex()>=NAME_PROBEMIN && N.GetIndex()<NAME_PROBEMAX && StateFrame )
@@ -4792,13 +4788,13 @@ void UObject::execEnable( FFrame& Stack, RESULT_DECL )
     else Stack.Logf( NAME_Error, TEXT("Enable: '%s' is not a probe function"), *N ); // gam
 	P_FINISH;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 117, execEnable );
 
 void UObject::execDisable( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDiable);
+	guardexecSlow(UObject::execDiable);
 
 	P_GET_NAME(N);
 	P_FINISH;
@@ -4808,7 +4804,7 @@ void UObject::execDisable( FFrame& Stack, RESULT_DECL )
 	else
         Stack.Logf( NAME_Error, TEXT("Enable: '%s' is not a probe function"), *N ); // gam
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 118, execDisable );
 
@@ -4818,7 +4814,7 @@ IMPLEMENT_FUNCTION( UObject, 118, execDisable );
 
 void UObject::execGetPropertyText( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGetPropertyText);
+	guardexecSlow(UObject::execGetPropertyText);
 
 	P_GET_STR(PropName);
 	P_FINISH;
@@ -4837,13 +4833,13 @@ void UObject::execGetPropertyText( FFrame& Stack, RESULT_DECL )
 	}
 	else *(FString*)Result = TEXT("");
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execGetPropertyText );
 
 void UObject::execSetPropertyText( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execSetPropertyText);
+	guardexecSlow(UObject::execSetPropertyText);
 
 	P_GET_STR(PropName);
 	P_GET_STR(PropValue);
@@ -4863,7 +4859,7 @@ void UObject::execSetPropertyText( FFrame& Stack, RESULT_DECL )
     else
         *(DWORD*)Result = 0; //amb: return failure
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execSetPropertyText );
 
@@ -5004,7 +5000,7 @@ IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execGetEnum);
 
 void UObject::execDynamicLoadObject( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execDynamicLoadObject);
+	guardexecSlow(UObject::execDynamicLoadObject);
 
 	P_GET_STR(Name);
 	P_GET_OBJECT(UClass,Class);
@@ -5018,13 +5014,13 @@ void UObject::execDynamicLoadObject( FFrame& Stack, RESULT_DECL )
 	else
 		*(UObject**)Result = StaticLoadObject( Class, NULL, *Name, NULL, LOAD_NoWarn | (bMayFail?LOAD_Quiet:0), NULL );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execDynamicLoadObject );
 
 void UObject::execFindObject( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execFindObject);
+	guardexecSlow(UObject::execFindObject);
 
 	P_GET_STR(Name);
 	P_GET_OBJECT(UClass,Class);
@@ -5032,13 +5028,13 @@ void UObject::execFindObject( FFrame& Stack, RESULT_DECL )
 
 	*(UObject**)Result = StaticFindObject( Class, NULL, *Name );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execFindObject );
 
 void UObject::execIsInState( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execIsInState);
+	guardexecSlow(UObject::execIsInState);
 
 	P_GET_NAME(StateName);
 	P_FINISH;
@@ -5049,22 +5045,22 @@ void UObject::execIsInState( FFrame& Stack, RESULT_DECL )
 				{*(DWORD*)Result=1; return;}
 	*(DWORD*)Result = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 281, execIsInState );
 
 void UObject::execGetStateName( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execGetStateName);
+	guardexecSlow(UObject::execGetStateName);
 	P_FINISH;
 	*(FName*)Result = (StateFrame && StateFrame->StateNode) ? StateFrame->StateNode->GetFName() : FName(NAME_None);
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 284, execGetStateName );
 
 void UObject::execIsA( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execIsA);
+	guardexecSlow(UObject::execIsA);
 
 	P_GET_NAME(ClassName);
 	P_FINISH;
@@ -5075,7 +5071,7 @@ void UObject::execIsA( FFrame& Stack, RESULT_DECL )
 			break;
 	*(DWORD*)Result = (TempClass!=NULL);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION(UObject,303,execIsA);
 
@@ -5090,7 +5086,7 @@ CORE_API FFrame* GIteratorFrame = NULL;
 // compilers make the context skip pass the whole loop, which leaves the code right after the loop's end token.
 void UObject::execIterator( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execIterator);
+	guardexecSlow(UObject::execIterator);
 	GIteratorFrame = NULL;
 	Stack.Step( Stack.Object, NULL );
 	if( GIteratorFrame!=&Stack )
@@ -5107,7 +5103,7 @@ void UObject::execIterator( FFrame& Stack, RESULT_DECL )
 		}
 	}
 	GIteratorFrame = NULL;
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, EX_Iterator, execIterator );
 
@@ -5123,7 +5119,7 @@ static UBOOL IsInFixPackage( UObject* Obj )
 
 void UObject::execAllObjects( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UObject::execAllObjects);
+	guardexecSlow(UObject::execAllObjects);
 
 	// Get the parms.
 	P_GET_OBJECT(UClass,objClass);
@@ -5151,7 +5147,7 @@ void UObject::execAllObjects( FFrame& Stack, RESULT_DECL )
 		}
 	POST_ITERATOR;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 197, execAllObjects );
 // --- amb
@@ -5164,7 +5160,7 @@ IMPLEMENT_FUNCTION( UObject, 197, execAllObjects );
 
 void UObject::execStopWatch( FFrame& Stack, RESULT_DECL )
 {
-    guardSlow(UObject::execStopWatch);
+    guardexecSlow(UObject::execStopWatch);
     P_GET_UBOOL_OPTX(bStop,0);
     P_FINISH;
 
@@ -5176,7 +5172,7 @@ void UObject::execStopWatch( FFrame& Stack, RESULT_DECL )
     }
     else clock(StopWatchTimer);
 
-    unguardexecSlow;
+    unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 535, execStopWatch );
 // --- amb
@@ -5184,27 +5180,27 @@ IMPLEMENT_FUNCTION( UObject, 535, execStopWatch );
 // Script still declares this native, consoles are no longer supported.
 void UObject::execIsOnConsole( FFrame& Stack, RESULT_DECL )
 {
-    guardSlow(UObject::execIsOnConsole);
+    guardexecSlow(UObject::execIsOnConsole);
     P_FINISH;
     *(UBOOL*)Result = 0;
-    unguardexecSlow;
+    unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execIsOnConsole );
 
 void UObject::execPlatformIsMacOS( FFrame& Stack, RESULT_DECL )
 {
-    guardSlow(UObject::execPlatformIsMacOS);
+    guardexecSlow(UObject::execPlatformIsMacOS);
     P_FINISH;
     
     *(UBOOL*)Result = 0;
 
-    unguardexecSlow;
+    unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execPlatformIsMacOS );
 
 void UObject::execPlatformIsUnix( FFrame& Stack, RESULT_DECL )
 {
-    guardSlow(UObject::execPlatformIsUnix);
+    guardexecSlow(UObject::execPlatformIsUnix);
     P_FINISH;
     
     #if __UNIX__
@@ -5213,13 +5209,13 @@ void UObject::execPlatformIsUnix( FFrame& Stack, RESULT_DECL )
     *(UBOOL*)Result = 0;
     #endif
 
-    unguardexecSlow;
+    unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execPlatformIsUnix );
 
 void UObject::execPlatformIsWindows( FFrame& Stack, RESULT_DECL )
 {
-    guardSlow(UObject::execPlatformIsWindows);
+    guardexecSlow(UObject::execPlatformIsWindows);
     P_FINISH;
     
     #if _WIN32
@@ -5228,13 +5224,13 @@ void UObject::execPlatformIsWindows( FFrame& Stack, RESULT_DECL )
     *(UBOOL*)Result = 0;
     #endif
 
-    unguardexecSlow;
+    unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execPlatformIsWindows );
 
 void UObject::execPlatformIs64Bit( FFrame& Stack, RESULT_DECL )
 {
-    guardSlow(UObject::execPlatformIs64Bit);
+    guardexecSlow(UObject::execPlatformIs64Bit);
     P_FINISH;
     
     #if PLATFORM_64BITS
@@ -5243,7 +5239,7 @@ void UObject::execPlatformIs64Bit( FFrame& Stack, RESULT_DECL )
     *(UBOOL*)Result = 0;
     #endif
 
-    unguardexecSlow;
+    unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execPlatformIs64Bit );
 
@@ -5251,12 +5247,12 @@ IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execPlatformIs64Bit );
 // gam ---
 void UObject::execIsSoaking( FFrame& Stack, RESULT_DECL )
 {
-    guardSlow(UObject::execIsSoaking);
+    guardexecSlow(UObject::execIsSoaking);
     P_FINISH;
 
 	*(UBOOL*)Result = GIsSoaking;
         
-    unguardexecSlow;
+    unguardSlow;
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execIsSoaking );
 // --- gam
@@ -5592,7 +5588,7 @@ void UObject::ProcessInternal( FFrame& Stack, RESULT_DECL )
 //
 void UObject::ProcessEvent( UFunction* Function, void* Parms, void* UnusedResult )
 {
-	guard(UObject::ProcessEvent);
+	TGuard Guard(TEXT("UObject::ProcessEvent"), [&]{ return FString::Printf( TEXT("(%s, %s)"), GetFullName(), Function->GetFullName() ); });
 
 	// Reject.
 	if
@@ -5634,7 +5630,6 @@ void UObject::ProcessEvent( UFunction* Function, void* Parms, void* UnusedResult
 	{
 		unclock(GScriptCycles);
 	}
-	unguardf(( TEXT("(%s, %s)"), GetFullName(), Function->GetFullName() ));
 }
 
 void UObject::ProcessDelegate( FName DelegateName, FScriptDelegate* Delegate, void* Parms, void* UnusedResult )

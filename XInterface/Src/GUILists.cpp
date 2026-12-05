@@ -37,7 +37,7 @@ IMPLEMENT_CLASS(UGUIVertImageList);
 
 void UGUIListBoxBase::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUIListBoxBase::PreDraw);
+	FGuardObj Guard(TEXT("UGUIListBoxBase::PreDraw"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -68,16 +68,13 @@ void UGUIListBoxBase::PreDraw(UCanvas* Canvas)
 	MyScrollBar->SetAdjustedDims( MyScrollBar->ActualWidth(), ActualHeight(), ActualLeft() + MyList->ActualWidth(), ActualTop() );
 
 	PreDrawControls(Canvas);	
-	unguardobj;
 }
 
 void UGUIListBoxBase::Draw(UCanvas* Canvas)
 {
-	guard(UGUListBox::Draw);
+	FGuardObj Guard(TEXT("UGUListBox::Draw"), this);
 
 	Super::Draw(Canvas);
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -88,7 +85,7 @@ void UGUIListBoxBase::Draw(UCanvas* Canvas)
 
 void UGUIVertList::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUIVertList::PreDraw);
+	FGuardObj Guard(TEXT("UGUIVertList::PreDraw"), this);
 	if ( INVALIDRENDER )
 		return;
 
@@ -107,13 +104,11 @@ void UGUIVertList::PreDraw(UCanvas* Canvas)
 
 	ItemHeight = YL;
 	ItemsPerPage = appFloor( (ClientBounds[3] - ClientBounds[1]) / ItemHeight );
-
-	unguardobj;
 }
 
 void UGUIVertList::Draw(UCanvas* Canvas)
 {
-	guard(UGUIVertList::Draw);
+	FGuardObj Guard(TEXT("UGUIVertList::Draw"), this);
 
 	Super::Draw(Canvas);
 
@@ -208,8 +203,6 @@ void UGUIVertList::Draw(UCanvas* Canvas)
 
 		Y+=ItemHeight;
 	}
-
-	unguardobj;
 }
 
 
@@ -221,7 +214,7 @@ void UGUIVertList::Draw(UCanvas* Canvas)
 
 void UGUIHorzList::Draw(UCanvas* Canvas)
 {
-	guard(UGUIHorzList::Draw);
+	FGuardObj Guard(TEXT("UGUIHorzList::Draw"), this);
 
 	Super::Draw(Canvas);
 
@@ -315,8 +308,6 @@ void UGUIHorzList::Draw(UCanvas* Canvas)
 		MenuState=TempMenuState;
 		X+=ItemWidth;
 	}
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -327,7 +318,7 @@ void UGUIHorzList::Draw(UCanvas* Canvas)
 
 void UGUICircularList::Draw(UCanvas* Canvas)
 {
-	guard(UGUICircularList::Draw);
+	FGuardObj Guard(TEXT("UGUICircularList::Draw"), this);
 
 	Super::Draw(Canvas);
 
@@ -419,8 +410,6 @@ void UGUICircularList::Draw(UCanvas* Canvas)
 		else
 			X+=ItemWidth+xMod;
 	}
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -431,7 +420,7 @@ void UGUICircularList::Draw(UCanvas* Canvas)
 
 void UGUICharacterList::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUICharacterList::PreDraw);
+	FGuardObj Guard(TEXT("UGUICharacterList::PreDraw"), this);
 
 	Super::PreDraw(Canvas);
 
@@ -445,13 +434,11 @@ void UGUICharacterList::PreDraw(UCanvas* Canvas)
 		SetAdjustedDims( Max<FLOAT>(ActualWidth() - (MyScrollBar->bVisible ? MyScrollBar->ActualWidth() : 0), 2.f), ActualHeight(), ActualLeft(), ActualTop() );
 		UpdateBounds();
 	}
-
-	unguardobj;
 }
 
 void UGUICharacterList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT XL, FLOAT YL, UBOOL bSelected, UBOOL bPending)
 {
-	guard(UGUICharacterList::DrawItem);
+	FGuardObj Guard(TEXT("UGUICharacterList::DrawItem"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -481,8 +468,6 @@ void UGUICharacterList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FL
 				OutlineStyle->Draw(Canvas, MenuState, Controller->MouseX - MouseOffset[0] + NewX - ClientBounds[0], Controller->MouseY - MouseOffset[1] + NewY - ClientBounds[1], ItemWidth - 2, ItemHeight - 2);
 		}
 	}
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -493,7 +478,7 @@ void UGUICharacterList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FL
 
 void UGUICircularImageList::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUICircularImageList::PreDraw);
+	FGuardObj Guard(TEXT("UGUICircularImageList::PreDraw"), this);
 
 	Super::PreDraw(Canvas);
 
@@ -507,13 +492,11 @@ void UGUICircularImageList::PreDraw(UCanvas* Canvas)
 		SetAdjustedDims( Max<FLOAT>(ActualWidth() - (MyScrollBar->bVisible ? MyScrollBar->ActualWidth() : 0), 2.f), ActualHeight(), ActualLeft(), ActualTop() );
 		UpdateBounds();
 	}
-
-	unguardobj;
 }
 
 void UGUICircularImageList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT W, FLOAT HT, UBOOL bSelected, UBOOL bPending)
 {
-	guard(UGUICircularImageList::DrawItem);
+	FGuardObj Guard(TEXT("UGUICircularImageList::DrawItem"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -546,8 +529,6 @@ void UGUICircularImageList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y
 		}
 	}
 
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -557,7 +538,7 @@ void UGUICircularImageList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y
 // =======================================================================================================================================================
 void UGUIVertImageList::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUIVertImageList::PreDraw);
+	FGuardObj Guard(TEXT("UGUIVertImageList::PreDraw"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -612,13 +593,11 @@ void UGUIVertImageList::PreDraw(UCanvas* Canvas)
 		ItemWidth  = appFloor( Max<FLOAT>(0.f, (ClientBounds[2] - ClientBounds[0]) / NoVisibleCols) );
 		ItemHeight = appFloor( Max<FLOAT>(0.f, (ClientBounds[3] - ClientBounds[1]) / NoVisibleRows) );
 	}
-
-	unguardobj;
 }
 
 void UGUIVertImageList::Draw(UCanvas* Canvas)
 {
-	guard(UGUIVertImageList::Draw);
+	FGuardObj Guard(TEXT("UGUIVertImageList::Draw"), this);
 
 	if ( !bVisible || (ItemCount == 0 && !bVisibleWhenEmpty) || INVALIDRENDER )
 		return;
@@ -700,13 +679,11 @@ void UGUIVertImageList::Draw(UCanvas* Canvas)
 			}
 		}
 	}
-
-	unguardobj;
 }
 
 void UGUIVertImageList::DrawItem( UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT XL, FLOAT YL, UBOOL bSelected, UBOOL bPending )
 {
-	guard(UGUIVertImageList::DrawItem);
+	FGuardObj Guard(TEXT("UGUIVertImageList::DrawItem"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -741,8 +718,6 @@ void UGUIVertImageList::DrawItem( UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, F
 				OutlineStyle->Draw(Canvas, MenuState, Controller->MouseX - MouseOffset[0] + NewX - ClientBounds[0], Controller->MouseY - MouseOffset[1] + NewY - ClientBounds[1], ItemWidth - 2, ItemHeight - 2);
 		}
 	}
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -752,7 +727,7 @@ void UGUIVertImageList::DrawItem( UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, F
 // =======================================================================================================================================================
 void UGUIList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT WT, FLOAT HT, UBOOL bSelected, UBOOL bPending)
 {
-	guard(UGUIList::DrawItem);
+	FGuardObj Guard(TEXT("UGUIList::DrawItem"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -782,8 +757,6 @@ void UGUIList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT WT, F
 		SelectedStyle->DrawText(Canvas, MenuState, X,Y,WT,HT, TextAlign, *(Elements(Item).Item), FontScale);
 	else
 		Style->DrawText(Canvas, MenuState, X,Y,WT,HT, TextAlign, *(Elements(Item).Item), FontScale);
-	
-	unguardobj;
 }
 
 // EEEUUUCCHHH!!!
@@ -799,7 +772,7 @@ static INT Compare( FGUIListElem& A, FGUIListElem& B )
 
 void UGUIList::execSortList( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIList::SortList);
+	FGuardExec Guard(TEXT("UGUIList::SortList"), Stack);
 
 	P_FINISH;
 
@@ -812,8 +785,6 @@ void UGUIList::execSortList( FFrame& Stack, RESULT_DECL )
 
 	
 	Sort( Elements.GetTypedData(), Elements.Num() );
-
-	unguardexec;
 }
 
 
@@ -892,18 +863,17 @@ INT UGUIMultiOptionList::CalculateIndex( UBOOL bRequireValidIndex )
 
 UGUIComponent* UGUIMultiOptionList::GetFocused() const
 {
-	guard(UGUIComponent::GetFocused);
+	FGuardObj Guard(TEXT("UGUIComponent::GetFocused"), this);
 
 	if ( bHotTrack )
 		return FocusInstead;
 
 	return Index >= 0 && Index < Elements.Num() ? Elements(Index) : NULL;
-	unguardobj;
 }
 
 UBOOL UGUIMultiOptionList::NativeKeyEvent(BYTE &iKey, BYTE &State, FLOAT Delta)
 {
-	guard(UGUIMultiOptionList::NativeKeyEvent);
+	FGuardObj Guard(TEXT("UGUIMultiOptionList::NativeKeyEvent"), this);
 
 	if ( INVALIDMENU )
 		return false;
@@ -924,35 +894,31 @@ UBOOL UGUIMultiOptionList::NativeKeyEvent(BYTE &iKey, BYTE &State, FLOAT Delta)
 
 		return Super::NativeKeyEvent(iKey,State,Delta);
 	}
-
-	unguardobj;
 }
 
 UBOOL UGUIMultiOptionList::NativeKeyType(BYTE &iKey, TCHAR Unicode)
 {
-	guard(UGUIMultiOptionList::NativeKeyType);
+	FGuardObj Guard(TEXT("UGUIMultiOptionList::NativeKeyType"), this);
 
 	if (Super::NativeKeyType(iKey,Unicode))
 		return true;
 
 	return FocusInstead && FocusInstead->NativeKeyType(iKey, Unicode);
-	unguardobj;
 }
 
 void UGUIMultiOptionList::NativeInvalidate(UGUIComponent* Who)
 {
-	guard(UGUIMultiOptionList::NativeInvalidate);
+	FGuardObj Guard(TEXT("UGUIMultiOptionList::NativeInvalidate"), this);
 
 	if (FocusInstead)
 		FocusInstead->NativeInvalidate(Who);
 
 	Super::NativeInvalidate(Who);
-	unguardobj;
 }
 
 UBOOL UGUIMultiOptionList::SpecialHit(UBOOL bForce)
 {
-	guard(UGUIMultiOptionList::SpecialHit);
+	FGuardObj Guard(TEXT("UGUIMultiOptionList::SpecialHit"), this);
 
 	if (Super::SpecialHit(bForce))
 		return true;
@@ -964,13 +930,11 @@ UBOOL UGUIMultiOptionList::SpecialHit(UBOOL bForce)
 	if ( Elements.IsValidIndex(i) && Elements(i) != FocusInstead && Elements(i)->SpecialHit(bForce) )
 		return true;
 	return false;
-
-	unguardobj;
 }
 
 UGUIComponent* UGUIMultiOptionList::UnderCursor( FLOAT MouseX, FLOAT MouseY )
 {
-	guard(UGUIMultiOptionList::UnderCursor);
+	FGuardObj Guard(TEXT("UGUIMultiOptionList::UnderCursor"), this);
 
 	UGUIComponent* Comp = GetFocused(), *Under = NULL;
 	if ( Comp )
@@ -988,13 +952,11 @@ UGUIComponent* UGUIMultiOptionList::UnderCursor( FLOAT MouseX, FLOAT MouseY )
 
 	// Must return Super::UnderCursor() (rather than 'this'), or scrollbar can never become the controller's active control
 	return Super::UnderCursor(MouseX,MouseY);
-
-	unguardobj;
 }
 
 void UGUIMultiOptionList::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUIMultiOptionList::PreDraw);
+	FGuardObj Guard(TEXT("UGUIMultiOptionList::PreDraw"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -1084,13 +1046,11 @@ void UGUIMultiOptionList::PreDraw(UCanvas* Canvas)
 			col++;
 		}
 	}
-
-	unguardobj;
 }
 
 void UGUIMultiOptionList::Draw(UCanvas* Canvas)
 {
-	guard(UGUIMultiOptionList::Draw);
+	FGuardObj Guard(TEXT("UGUIMultiOptionList::Draw"), this);
 
 	if ( !bVisible || (ItemCount == 0 && !bVisibleWhenEmpty) || INVALIDRENDER )
 		return;
@@ -1212,12 +1172,11 @@ void UGUIMultiOptionList::Draw(UCanvas* Canvas)
 		if (FocusedStyle)
 			FocusedElem->MyLabel->Style = FocusedStyle;
 	}
-	unguardobj;
 }
 
 void UGUIMultiOptionList::DrawItem( UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT W, FLOAT HT, UBOOL bSelected, UBOOL bPending )
 {
-	guard(UGUIMultiOptionList::DrawItem);
+	FGuardObj Guard(TEXT("UGUIMultiOptionList::DrawItem"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -1262,13 +1221,11 @@ void UGUIMultiOptionList::DrawItem( UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y,
 		Elem->Draw(Canvas);
 		Elem->MyLabel->Style = TempStyle;
 	}
-
-	unguardobj;
 }
 
 UBOOL UGUIMultiOptionList::MousePressed(UBOOL IsRepeat)	
 {
-	guard(GUIMultiOptionList::MousePressed);
+	FGuardObj Guard(TEXT("GUIMultiOptionList::MousePressed"), this);
 
 	if (FocusInstead && FocusInstead->MousePressed(IsRepeat))
 		return true;
@@ -1313,12 +1270,11 @@ UBOOL UGUIMultiOptionList::MousePressed(UBOOL IsRepeat)
 	}
 
 	return Super::MousePressed(IsRepeat);
-	unguardobj;
 }
 
 UBOOL UGUIMultiOptionList::MouseReleased()
 {
-	guard(GUIMultiOptionList::MouseReleased);
+	FGuardObj Guard(TEXT("GUIMultiOptionList::MouseReleased"), this);
 
 	if (FocusInstead && FocusInstead->MouseReleased())
 		return true;
@@ -1363,7 +1319,6 @@ UBOOL UGUIMultiOptionList::MouseReleased()
 	}
 
 	return Super::MouseReleased();
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -1390,7 +1345,7 @@ void UGUIMultiColumnListBox::Draw(UCanvas* Canvas)
 void UGUIMultiColumnListBox::PreDraw(UCanvas* Canvas)
 {
 
-	guard(UGUIMultiColumnListBox::PreDraw);
+	FGuardObj Guard(TEXT("UGUIMultiColumnListBox::PreDraw"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -1447,7 +1402,6 @@ void UGUIMultiColumnListBox::PreDraw(UCanvas* Canvas)
 		}
 	}
 	PreDrawControls(Canvas);	
-	unguardobj;
 }
 // =======================================================================================================================================================
 // =======================================================================================================================================================
@@ -1456,7 +1410,7 @@ void UGUIMultiColumnListBox::PreDraw(UCanvas* Canvas)
 // =======================================================================================================================================================
 UBOOL UGUIMultiColumnListHeader::MousePressed(UBOOL IsRepeat)
 {
-	guard(UGUIMultiColumnListHeader::MousePressed);
+	FGuardObj Guard(TEXT("UGUIMultiColumnListHeader::MousePressed"), this);
 	
 	if ( !MyList || INVALIDMENU )
 		return false;
@@ -1516,12 +1470,11 @@ UBOOL UGUIMultiColumnListHeader::MousePressed(UBOOL IsRepeat)
 		}
 	}
 	return true;
-	unguardobj;
 }
 
 UBOOL UGUIMultiColumnListHeader::MouseReleased()
 {
-	guard(UGUIMultiColumnListHeader::MouseReleased);
+	FGuardObj Guard(TEXT("UGUIMultiColumnListHeader::MouseReleased"), this);
 
 	if ( !MyList || INVALIDMENU )
 		return false;
@@ -1534,12 +1487,11 @@ UBOOL UGUIMultiColumnListHeader::MouseReleased()
 	ClickingCol = -1;
 	SizingCol = -1;
 	return true;
-	unguardobj;
 }
 
 UBOOL UGUIMultiColumnListHeader::MouseMove(INT XDelta, INT YDelta)
 {
-	guard(UGUIMultiColumnListHeader::MouseMove);
+	FGuardObj Guard(TEXT("UGUIMultiColumnListHeader::MouseMove"), this);
 
 	if ( !MyList || INVALIDMENU )
 		return false;
@@ -1579,12 +1531,11 @@ UBOOL UGUIMultiColumnListHeader::MouseMove(INT XDelta, INT YDelta)
 		SizingCol = -1;
 	}
 	return false;
-	unguardobj;
 }
 
 UBOOL UGUIMultiColumnListHeader::MouseHover()
 {
-	guard(UGUIMultiColumnListHeader::MouseHover);
+	FGuardObj Guard(TEXT("UGUIMultiColumnListHeader::MouseHover"), this);
 
 	if (!MyList || INVALIDMENU )
 		return false;
@@ -1619,14 +1570,12 @@ UBOOL UGUIMultiColumnListHeader::MouseHover()
 		MouseCursorIndex = 0;
 
 	return false;
-
-	unguardobj;
 }
 
 
 void UGUIMultiColumnListHeader::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUIMultiColumnListHeader::PreDraw);
+	FGuardObj Guard(TEXT("UGUIMultiColumnListHeader::PreDraw"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -1636,13 +1585,11 @@ void UGUIMultiColumnListHeader::PreDraw(UCanvas* Canvas)
 	WinHeight = YL * 1.2;
 
 	Super::PreDraw(Canvas);
-
-	unguardobj;
 }
 
 void UGUIMultiColumnListHeader::Draw(UCanvas* Canvas)
 {
-	guard(UGUIMultiColumnListHeader::Draw);
+	FGuardObj Guard(TEXT("UGUIMultiColumnListHeader::Draw"), this);
 
 	if ( !bVisible || !MyList || INVALIDRENDER )
 		return;
@@ -1697,7 +1644,6 @@ void UGUIMultiColumnListHeader::Draw(UCanvas* Canvas)
 			x += w;
 		}
     }
-	unguardobj;
 }
 // =======================================================================================================================================================
 // =======================================================================================================================================================
@@ -1717,13 +1663,12 @@ static INT Compare( FMultiColumnSortData& A, FMultiColumnSortData& B )
 
 void UGUIMultiColumnList::execGetListIndex( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIMultiColumnList::execGetListIndex);
+	FGuardExec Guard(TEXT("UGUIMultiColumnList::execGetListIndex"), Stack);
 
 	P_GET_INT(YourArrayIndex);
 	P_FINISH;
 
 	*(INT*)Result = FindSortIndex(YourArrayIndex);
-	unguardexec;
 }
 
 INT UGUIMultiColumnList::FindSortIndex( INT SortItem ) const
@@ -1741,7 +1686,7 @@ INT UGUIMultiColumnList::FindSortIndex( INT SortItem ) const
 
 void UGUIMultiColumnList::execAddedItem(FFrame& Stack, RESULT_DECL )
 {
-    guard(UGUIMultiColumnList::execAddedItem);
+    FGuardExec Guard(TEXT("UGUIMultiColumnList::execAddedItem"), Stack);
 
 	P_GET_INT_OPTX(YourArrayIndex,INDEX_NONE);
 	P_FINISH;
@@ -1756,13 +1701,11 @@ void UGUIMultiColumnList::execAddedItem(FFrame& Stack, RESULT_DECL )
 	new(SortData) FMultiColumnSortData(YourArrayIndex, *SortString);
 	InvSortData.AddItem(InvSortData.Num());
 	ItemCount++;
-
-	unguardexec;
 }
 
 void UGUIMultiColumnList::execRemovedItem( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIMultiColumnList::execRemovedItem);
+	FGuardExec Guard(TEXT("UGUIMultiColumnList::execRemovedItem"), Stack);
 
 	P_GET_INT(YourArrayIndex);
 	P_FINISH;
@@ -1779,13 +1722,11 @@ void UGUIMultiColumnList::execRemovedItem( FFrame& Stack, RESULT_DECL )
 				SortData(x).SortItem--;
 
 	}
-
-	unguardexec;
 }
 
 void UGUIMultiColumnList::execUpdatedItem(FFrame& Stack, RESULT_DECL )
 {
-    guard(UGUIMultiColumnList::execUpdatedItem);
+    FGuardExec Guard(TEXT("UGUIMultiColumnList::execUpdatedItem"), Stack);
 	P_GET_INT(YourArrayIndex);
 	P_FINISH;
 
@@ -1796,13 +1737,11 @@ void UGUIMultiColumnList::execUpdatedItem(FFrame& Stack, RESULT_DECL )
 		if ( !SortData(i).SortString.IsNumeric() )
 			SortData(i).SortString += appItoa(SortData(i).SortItem);
 	}
-
-	unguardexec;
 }
 
 void UGUIMultiColumnList::execChangeSortOrder(FFrame& Stack, RESULT_DECL )
 {
-    guard(UGUIMultiColumnList::execChangeSortOrder);
+    FGuardExec Guard(TEXT("UGUIMultiColumnList::execChangeSortOrder"), Stack);
 	P_FINISH;
 
 	for( INT i=0;i<SortData.Num();i++ )
@@ -1811,13 +1750,11 @@ void UGUIMultiColumnList::execChangeSortOrder(FFrame& Stack, RESULT_DECL )
 		if ( !SortData(i).SortString.IsNumeric() )
 			SortData(i).SortString += appItoa(SortData(i).SortItem);
 	}
-
-	unguardexec;
 }
 
 void UGUIMultiColumnList::execSortList(FFrame& Stack, RESULT_DECL )
 {
-    guard(UGUIMultiColumnList::execSortList);
+    FGuardExec Guard(TEXT("UGUIMultiColumnList::execSortList"), Stack);
 	P_FINISH;
 
 	if( SortColumn == -1 )
@@ -1844,7 +1781,6 @@ void UGUIMultiColumnList::execSortList(FFrame& Stack, RESULT_DECL )
 	}
 
 	NeedsSorting = 0;
-	unguardexec;
 }
 
 
@@ -1875,7 +1811,7 @@ static inline void GetCharSize( UFont* Font, TCHAR InCh, INT& Width, INT& Height
 
 void UGUIScrollText::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUIScrollText::PreDraw);
+	FGuardObj Guard(TEXT("UGUIScrollText::PreDraw"), this);
 
 	if ( !MyScrollBar || INVALIDRENDER || !Style->Fonts[MSAT_Blurry + (5*FontScale)])
 		return;
@@ -1952,13 +1888,11 @@ void UGUIScrollText::PreDraw(UCanvas* Canvas)
 		// Empty 'NewText'
 		NewText = TEXT("");
 	}
-	
-	unguardobj;
 }
 
 void UGUIScrollText::Draw(UCanvas *Canvas)
 {
-	guard(UGUIScrollText::Draw);
+	FGuardObj Guard(TEXT("UGUIScrollText::Draw"), this);
 
 	if ( !bVisible || (ItemCount == 0 && !bVisibleWhenEmpty) || INVALIDRENDER )
 		return;
@@ -1989,13 +1923,11 @@ void UGUIScrollText::Draw(UCanvas *Canvas)
 		Super::Draw(Canvas);
 	}
 
-
-	unguardobj;
 }
 
 void UGUIScrollText::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT W, FLOAT HT, UBOOL bSelected, UBOOL bPending)
 {
-	guard(UGUIScrollText::DrawItem);
+	FGuardObj Guard(TEXT("UGUIScrollText::DrawItem"), this);
 
 	if ( INVALIDRENDER )
 		return;
@@ -2021,14 +1953,12 @@ void UGUIScrollText::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT
 	else
 		Style->DrawText(Canvas, MenuState, X,Y,W,HT, TextAlign, *(StringElements(Item)), FontScale);
 
-	unguardobj;
-
 }
 
 // Find current word under cursor.
 void UGUIScrollText::execGetWordUnderCursor( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIScrollText::execGetWordUnderCursor);
+	FGuardExec Guard(TEXT("UGUIScrollText::execGetWordUnderCursor"), Stack);
 
 	P_FINISH;
 
@@ -2163,8 +2093,6 @@ void UGUIScrollText::execGetWordUnderCursor( FFrame& Stack, RESULT_DECL )
 		}
 	}
 
-
-	unguardexec;
 }
 
 UBOOL UGUIScrollText::WrapURL( FString& Text ) const
@@ -2218,7 +2146,7 @@ UBOOL UGUIScrollText::WrapURL( FString& Text ) const
 // =======================================================================================================================================================
 void UGUITreeListBox::PreDraw(UCanvas* Canvas)
 {
-	guard(UGUITreeListBox::PreDraw);
+	FGuardObj Guard(TEXT("UGUITreeListBox::PreDraw"), this);
 	
 	if ( !MyList || !MyScrollBar || INVALIDRENDER )
 		return;
@@ -2248,7 +2176,6 @@ void UGUITreeListBox::PreDraw(UCanvas* Canvas)
 	MyScrollBar->SetAdjustedDims( MyScrollBar->ActualWidth(), ActualHeight(), ActualLeft() + List->ActualWidth(), ActualTop() );
 
 	PreDrawControls(Canvas);	
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -2335,7 +2262,7 @@ static INT Compare( FGUITreeNode& A, FGUITreeNode& B )
 
 void UGUITreeList::execSortList( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUIList::SortList);
+	FGuardExec Guard(TEXT("UGUIList::SortList"), Stack);
 
 	P_FINISH;
 	return;
@@ -2351,23 +2278,20 @@ void UGUITreeList::execSortList( FFrame& Stack, RESULT_DECL )
 	STreeList = this;
 	Sort( Elements.GetTypedData(), Elements.Num() );
 	STreeList = NULL;
-
-	unguardexec;
 }
 
 void UGUITreeList::execUpdateVisibleCount( FFrame& Stack, RESULT_DECL )
 {
-	guard(UGUITreeList::execUpdateVisibleCount);
+	FGuardExec Guard(TEXT("UGUITreeList::execUpdateVisibleCount"), Stack);
 
 	P_FINISH;
 
 	UpdateVisibleCount();
-	unguardexec;
 }
 
 void UGUITreeList::UpdateVisibleCount()
 {
-	guard(UGUITreeList::UpdateVisibleCount);
+	FGuardObj Guard(TEXT("UGUITreeList::UpdateVisibleCount"), this);
 
 	VisibleCount = 0;
 	for ( INT i = 0; i < ItemCount; i++ )
@@ -2378,13 +2302,11 @@ void UGUITreeList::UpdateVisibleCount()
 		if ( Elements(i).bEnabled )
 			VisibleCount++;
 	}
-
-	unguardobj;
 }
 
 void UGUITreeList::Draw(UCanvas* Canvas)
 {
-	guard(UGUITreeList::Draw);
+	FGuardObj Guard(TEXT("UGUITreeList::Draw"), this);
 
 	if ( !bVisible || (ItemCount == 0 && !bVisibleWhenEmpty) || INVALIDRENDER )
 		return;
@@ -2490,13 +2412,11 @@ void UGUITreeList::Draw(UCanvas* Canvas)
 
 		Y += ItemHeight;
 	}
-
-	unguardobj;
 }
 
 void UGUITreeList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT W, FLOAT HT, UBOOL bSelected, UBOOL bPending)
 {
-	guard(UGUITreeList::DrawItem);
+	FGuardObj Guard(TEXT("UGUITreeList::DrawItem"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -2532,8 +2452,6 @@ void UGUITreeList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT W
 
 	DrawStyle->DrawText( Canvas, MenuState, X + PrefixOffset, Y, W - PrefixOffset, HT, TextAlign, Prefix, FontScale );
 	DrawStyle->DrawText( Canvas, MenuState, X + CaptionOffset, Y, W - CaptionOffset, HT, TextAlign, *Elem.Caption, FontScale );
-
-	unguardobj;
 }
 
 // =======================================================================================================================================================
@@ -2543,7 +2461,7 @@ void UGUITreeList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT W
 // =======================================================================================================================================================
 void UMultiSelectList::Draw(UCanvas* Canvas)
 {
-	guard(UMultiSelectList::Draw);
+	FGuardObj Guard(TEXT("UMultiSelectList::Draw"), this);
 
 	if ( !bVisible || (ItemCount == 0 && !bVisibleWhenEmpty) || INVALIDRENDER )
 		return;
@@ -2631,14 +2549,12 @@ void UMultiSelectList::Draw(UCanvas* Canvas)
 		}
 		Y+=ItemHeight;
 	}
-
-	unguardobj;
 }
 
 
 void UMultiSelectList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLOAT WT, FLOAT HT, UBOOL bSelected, UBOOL bPending)
 {
-	guard(UMultiSelectList::DrawItem);
+	FGuardObj Guard(TEXT("UMultiSelectList::DrawItem"), this);
 
 	if ( !bVisible || INVALIDRENDER )
 		return;
@@ -2647,7 +2563,5 @@ void UMultiSelectList::DrawItem(UCanvas* Canvas, INT Item, FLOAT X, FLOAT Y, FLO
 		SelectedStyle->DrawText(Canvas, MenuState, X,Y,WT,HT, TextAlign, *(MElements(Item).Item), FontScale);
 	else
 		Style->DrawText(Canvas, MenuState, X,Y,WT,HT, TextAlign, *(MElements(Item).Item), FontScale);
-	
-	unguardobj;
 }
 

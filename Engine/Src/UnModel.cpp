@@ -735,7 +735,7 @@ void BoxLeavesRecurse(UModel* Model,INT iNode,FVector Origin,FVector Extent,TArr
 
 TArray<INT> UModel::BoxLeaves(FBox Box)
 {
-	guard(UModel::BoxLeaves);
+	TGuard Guard(TEXT("UModel::BoxLeaves"), [&]{ return FString::Printf( TEXT("%s (%f %f %f) (%f %f %f)"),GetPathName(),Box.Min.X,Box.Min.Y,Box.Min.Z,Box.Max.X,Box.Max.Y,Box.Max.Z ); });
 
 	TArray<INT>	Result;
 	FVector		Origin, Extent;
@@ -745,8 +745,6 @@ TArray<INT> UModel::BoxLeaves(FBox Box)
 		BoxLeavesRecurse(this,0,Origin,Extent,Result);
 
 	return Result;
-
-	unguardf((TEXT("%s (%f %f %f) (%f %f %f)"),GetPathName(),Box.Min.X,Box.Min.Y,Box.Min.Z,Box.Max.X,Box.Max.Y,Box.Max.Z));
 }
 
 //

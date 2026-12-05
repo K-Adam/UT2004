@@ -61,7 +61,7 @@ FBox UStaticMesh::GetCollisionBoundingBox(const AActor* Owner) const
 //
 UBOOL UStaticMesh::LineCheck(FCheckResult& Result,AActor* Owner,const FVector& End,const FVector& Start,const FVector& Extent,DWORD ExtraNodeFlags,DWORD TraceFlags)
 {
-	guard(UStaticMesh::LineCheck);
+	TGuard Guard(TEXT("UStaticMesh::LineCheck"), [&]{ return FString::Printf( TEXT("%s"), GetFullName() ); });
 
 	clock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_CollisionCycles));
 	UBOOL	Hit = 0,
@@ -138,8 +138,6 @@ UBOOL UStaticMesh::LineCheck(FCheckResult& Result,AActor* Owner,const FVector& E
 
 	unclock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_CollisionCycles));
 	return !Hit;
-
-	unguardf((TEXT("%s"), GetFullName()));
 }
 
 //

@@ -25,7 +25,7 @@ IMPLEMENT_CLASS(UVertMesh);
 
 void UVertMeshInstance::Serialize( FArchive& Ar )
 {
-	guard(UVertMeshInstance::Serialize);
+	FGuardObj Guard(TEXT("UVertMeshInstance::Serialize"), this);
 
 	Super::Serialize(Ar);
 	if( !Ar.IsPersistent() )
@@ -39,8 +39,6 @@ void UVertMeshInstance::Serialize( FArchive& Ar )
 		Ar << TweenIndicator;
 		Ar << MeshScaleMax;
 	}
-
-	unguardobj;
 }
 
 void UVertMesh::PostLoad()
@@ -461,7 +459,7 @@ UBOOL UVertMeshInstance::AnimForcePose( FName SeqName, FLOAT AnimFrame, FLOAT De
 //
 void UVertMesh::Serialize( FArchive& Ar )
 {
-	guard(UVertMesh::Serialize);
+	FGuardObj Guard(TEXT("UVertMesh::Serialize"), this);
 
 	// Serialize parent's variables
 	Super::Serialize(Ar);
@@ -503,8 +501,6 @@ void UVertMesh::Serialize( FArchive& Ar )
 			AnimSeqs.Empty();
 			GRepairedAsset( this, Rule );
 		}
-
-	unguardobj;
 }
 
 // The rules follow what GetFrame, the bounds and Render read without checking.

@@ -19,7 +19,7 @@ IMPLEMENT_CLASS(UMeshInstance);
 
 void UMesh::Serialize( FArchive& Ar )
 {
-	guard(UMesh::Serialize);
+	FGuardObj Guard(TEXT("UMesh::Serialize"), this);
 
 	// Serialize parent's variables
 	Super::Serialize(Ar);
@@ -29,8 +29,6 @@ void UMesh::Serialize( FArchive& Ar )
 	{
 		Ar << DefMeshInstance;
 	}
-	
-	unguardobj;
 }
 
 

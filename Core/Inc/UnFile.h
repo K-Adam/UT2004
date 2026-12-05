@@ -100,76 +100,84 @@ CORE_API extern FString (*GClipboardPaste)();
 CORE_API extern UBOOL (*GLaunchURL)( const TCHAR* URL );
 
 /*-----------------------------------------------------------------------------
-	Guard macros for call stack display.
+	Guards for call stack display.
 -----------------------------------------------------------------------------*/
 
 //
-// guard/unguardf/unguard macros.
-// For showing calling stack when errors occur in major functions.
-// Meant to be enabled in release builds.
+// A guard links itself into a list of the thread's guarded frames. The list is
+// read where a failure is noticed (appErrorf, a crash, terminate) while every
+// frame on it is still alive, and becomes the error history.
 //
+class FString;
+struct FGuardFrame
+{
+	const TCHAR* Name;
+	FString (*Describe)( const void* Context );
+	const void* Context;
+	FGuardFrame* Prev;
+};
 
-#if ((UT_DEBUG) && (!DO_PORTABLE_GUARD_BLOCKS)) || !DO_GUARD
-  #if __UNIX__
-    #define guard(func)			{
-  #else
-    #define guard(func)			{static const TCHAR __FUNC_NAME__[]=TEXT(#func);
-  #endif
-  #define unguard				}
-  #define unguardf(msg)		}
+// The current thread's innermost frame. An exported function, as thread_local data cannot be exported.
+CORE_API FGuardFrame*& appGuardTop();
 
-#elif DO_PORTABLE_GUARD_BLOCKS
-  #define MAX_PORTABLE_GUARD_BLOCKS 8192
+// Adds the current thread's frames to the error history, once per run. Descriptions
+// read objects that may be what broke, only Windows survives a fault in one.
+CORE_API void appGuardHistory( UBOOL WithDescriptions=1 );
 
-  class FString;
+// Runs Func where a crash is seen before the stack unwinds, so appGuardHistory can read the frames.
+CORE_API void appGuardedCall( void (*Func)( void* ), void* Arg );
+template<class F> void appGuarded( const F& Func )
+{
+	appGuardedCall( []( void* Arg ){ (*(const F*)Arg)(); }, (void*)&Func );
+}
 
-  class CORE_API UnGuardBlock
-  {
-  public:
-      UnGuardBlock(const char *text)
-      {
-          if (++GuardIndex < MAX_PORTABLE_GUARD_BLOCKS)
-              GuardTexts[GuardIndex] = text;
-      }
-
-      ~UnGuardBlock(void)
-      {
-          GuardIndex--;
-      }
-
-      static void GetBackTrace(FString &str);
-
-  private:
-      static INT GuardIndex;
-      static const char *GuardTexts[MAX_PORTABLE_GUARD_BLOCKS];
-  };
-
-  #define guard(func)   { UnGuardBlock __FUNC_NAME__(#func);
-  #define unguard       }
-  #define unguardf(msg) }
-
+#if DO_GUARD && !UT_DEBUG
+	#define UT_GUARDS 1
 #else
-  #define guard(func)			{static const TCHAR __FUNC_NAME__[]=TEXT(#func); try{
-  #define unguard				}catch(TCHAR*Err){throw Err;}catch(...){appUnwindf(TEXT("%s"),__FUNC_NAME__); throw;}}
-  #define unguardf(msg)			}catch(TCHAR*Err){throw Err;}catch(...){appUnwindf(TEXT("%s"),__FUNC_NAME__); appUnwindf msg; throw;}}
+	#define UT_GUARDS 0
 #endif
 
+#if UT_GUARDS
+	class FGuard : protected FGuardFrame
+	{
+	public:
+		explicit FGuard( const TCHAR* InName, FString (*InDescribe)( const void* )=NULL, const void* InContext=NULL )
+		: FGuardFrame{ InName, InDescribe, InContext, NULL }
+		, Top( appGuardTop() )
+		{
+			Prev = Top;
+			Top  = this;
+		}
+		~FGuard()
+		{
+			Top = Prev;
+		}
+		FGuard( const FGuard& ) = delete;
+		FGuard& operator=( const FGuard& ) = delete;
+	private:
+		FGuardFrame*& Top;
+	};
+	#define guard(func)		{ FGuard Guard( TEXT(#func) );
+#else
+	class FGuard
+	{
+	public:
+		explicit FGuard( const TCHAR*, FString (*)( const void* )=NULL, const void* =NULL )
+		{}
+	};
+	#define guard(func)		{
+#endif
+#define unguard				}
 
 //
-// guardSlow/unguardfSlow/unguardSlow macros.
-// For showing calling stack when errors occur in performance-critical functions.
-// Meant to be disabled in release builds.
+// guardSlow/unguardSlow for performance-critical functions, disabled in release builds.
 //
-#if defined(UT_DEBUG) || !DO_GUARD || !DO_GUARD_SLOW
-	#define guardSlow(func)		{
-	#define unguardfSlow(msg)	}
-	#define unguardSlow			}
-	#define unguardfSlow(msg)	}
+#if UT_GUARDS && DO_GUARD_SLOW
+	#define guardSlow(func)	guard(func)
 #else
-	#define guardSlow(func)		guard(func)
-	#define unguardSlow			unguard
-	#define unguardfSlow(msg)	unguardf(msg)
+	#define guardSlow(func)	{
 #endif
+#define unguardSlow			}
 
 //
 // For throwing string-exceptions which safely propagate through guard/unguard.

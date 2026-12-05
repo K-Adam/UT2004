@@ -17,17 +17,15 @@ static BYTE StatsIdentifierForActors = GRegisterNative( INDEX_NONE, (Native)&AGa
 
 void AGameStats::execGetMapFileName( FFrame& Stack, RESULT_DECL )
 {
-	guard(AGameStats::execGetMapFileName);
+	FGuardExec Guard(TEXT("AGameStats::execGetMapFileName"), Stack);
 	P_FINISH;
 
 	*(FString*)Result = XLevel->URL.Map;
-
-	unguardexec;
 }
 
 void AGameStats::execGetStatsIdentifier( FFrame& Stack, RESULT_DECL )
 {
-	guard(AGameStats::GetStatsIdentifier);
+	FGuardExec Guard(TEXT("AGameStats::GetStatsIdentifier"), Stack);
 	P_GET_OBJECT( AController, Controller );
 	P_FINISH;
   
@@ -55,7 +53,5 @@ void AGameStats::execGetStatsIdentifier( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(FString*)Result = TEXT("\t\t");
-
-	unguardexec;
 }
 

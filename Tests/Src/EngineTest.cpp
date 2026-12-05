@@ -237,6 +237,40 @@ TEST( Core, Timing )
 		EXPECT_TRUE( Pattern[i]=='9' ? appIsDigit((*Stamp)[i]) : (*Stamp)[i]==Pattern[i] ) << i;
 }
 
+// The history is taken once per run, so this is its only test.
+TEST( Core, GuardHistory )
+{
+	TCHAR SavedHist[ARRAY_COUNT(GErrorHist)];
+	appStrcpy( SavedHist, GErrorHist );
+	UBOOL SavedCriticalError = GIsCriticalError;
+	GErrorHist[0] = 0;
+
+	// An error string that gets caught is not a crash.
+	try
+	{
+		FGuard Thrower( TEXT("Thrower") );
+		throw (const TCHAR*)TEXT("Caught");
+	}
+	catch( const TCHAR* )
+	{}
+	EXPECT_TRUE( GErrorHist[0]==0 );
+	EXPECT_EQ( GIsCriticalError, SavedCriticalError );
+
+	{
+		FGuardObj Outer( TEXT("Outer"), UObject::StaticClass() );
+		INT Count = 1;
+		TGuard Inner( TEXT("Inner"), [&]{ return FString::Printf( TEXT("(Count %i)"), Count ); } );
+		Count = 7;
+		appGuardHistory();
+	}
+	FString History = GErrorHist;
+	appStrcpy( GErrorHist, SavedHist );
+	GIsCriticalError = SavedCriticalError;
+#if UT_GUARDS
+	EXPECT_NE( History.InStr( TEXT("Inner <- (Count 7) <- Outer <- (Class Core.Object)") ), -1 ) << TCHAR_TO_ANSI(*History);
+#endif
+}
+
 TEST( Core, SharedSystemCommands )
 {
 	FStringOutputDevice Out;

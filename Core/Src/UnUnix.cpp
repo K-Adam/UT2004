@@ -1239,11 +1239,12 @@ static void HandleSignal( int Signal )
 					debugf(TEXT("[%2.i]  %s"), i+1, appFromAnsi(tString[i]));
 			#endif
 
-			#if DO_PORTABLE_GUARD_BLOCKS
-				FString GuardBackTrace;
-				UnGuardBlock::GetBackTrace(GuardBackTrace);
-				debugf(TEXT("Unreal Call Stack: %s"), *GuardBackTrace);
-			#endif
+			if( SignalCritical )
+			{
+				// A second fault in here ends the process, the lines above must be in the log by then.
+				GLog->Flush();
+				appGuardHistory( 0 );
+			}
 
 			// As HandleError does. It stops the static classes destroyed at exit from logging through the freed name table.
 			GIsCriticalError = 1;
@@ -1535,10 +1536,18 @@ void appPlatformInit()
 
 	debugf( NAME_Init, TEXT("OS Type=%s"), GMachineOS );
 
+	// A stack overflow leaves no stack for the handler to run on.
+	static BYTE SignalStack[256*1024];
+	stack_t AltStack;
+	AltStack.ss_sp    = SignalStack;
+	AltStack.ss_size  = sizeof(SignalStack);
+	AltStack.ss_flags = 0;
+	sigaltstack( &AltStack, NULL );
+
 	struct sigaction SigAction;
 
 	// Only try once.
-	INT DefaultFlag			= SA_RESETHAND;
+	INT DefaultFlag			= SA_RESETHAND | SA_ONSTACK;
 
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;

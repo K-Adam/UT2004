@@ -16,13 +16,11 @@ IMPLEMENT_CLASS(ASceneSubtitles);
 
 void ASceneSubtitles::execProcessEvent( FFrame& Stack, RESULT_DECL )
 {
-	guard(ASceneSubtitles::execProcessEvent);
+	FGuardExec Guard(TEXT("ASceneSubtitles::execProcessEvent"), Stack);
 	P_GET_BYTE( Mode )
 	P_FINISH;
 
 	ProcessEvent( ESST_Mode(Mode) );
-
-	unguardexec;
 }
 
 void ASceneSubtitles::ProcessEvent( ESST_Mode Mode )

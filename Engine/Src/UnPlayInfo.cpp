@@ -105,7 +105,7 @@ static inline INT Compare(FPlayInfoData& SettingA, FPlayInfoData& SettingB)
 //native(709) final function Sort(byte SortingMethod);
 void UPlayInfo::execSort( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UPlayInfo::execSort);
+	guardexecSlow(UPlayInfo::execSort);
 
 	P_GET_BYTE(SortingMethod);
 	P_FINISH;
@@ -117,7 +117,7 @@ void UPlayInfo::execSort( FFrame& Stack, RESULT_DECL )
 
 	SortType = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 static void SplitIntoArray( FString Value, TArray<FString>& Parts )
@@ -204,7 +204,7 @@ static void SplitIntoArray( FString Value, TArray<FString>& Parts )
 // native(700) final function bool Clear();
 void UPlayInfo::execClear( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UPlayInfo::execClear);
+	guardexecSlow(UPlayInfo::execClear);
 
 	P_FINISH;
 
@@ -214,13 +214,13 @@ void UPlayInfo::execClear( FFrame& Stack, RESULT_DECL )
 	InfoClasses.Empty();
 	*(UBOOL*)Result = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // native(701) final function bool AddClass(class<Info> Class);
 void UPlayInfo::execAddClass( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UPlayInfo::execAddClass);
+	guardexecSlow(UPlayInfo::execAddClass);
 
 	P_GET_OBJECT(UClass,Class);
 	P_FINISH;
@@ -248,14 +248,14 @@ void UPlayInfo::execAddClass( FFrame& Stack, RESULT_DECL )
 	ClassStack.AddItem( InfoClasses.AddItem(Class) );
 	*(UBOOL*)Result = 1;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 
 // native(702) final function bool RemoveClass(class<Info> Class);
 void UPlayInfo::execRemoveClass( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UPlayInfo::execRemoveClassSettings);
+	guardexecSlow(UPlayInfo::execRemoveClassSettings);
 	P_GET_OBJECT(UClass, Class);
 	P_FINISH;
 
@@ -321,7 +321,7 @@ void UPlayInfo::execRemoveClass( FFrame& Stack, RESULT_DECL )
 		Groups.Remove(TaggedGroups(i));
 	}
 	
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // PopClass is used after a different class has been added and we need
@@ -329,7 +329,7 @@ void UPlayInfo::execRemoveClass( FFrame& Stack, RESULT_DECL )
 // native(703) final function bool PopClass();
 void UPlayInfo::execPopClass( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UPlayInfo::execPopClass);
+	guardexecSlow(UPlayInfo::execPopClass);
 	P_FINISH;
 
 	if ( ClassStack.Num() )
@@ -342,14 +342,14 @@ void UPlayInfo::execPopClass( FFrame& Stack, RESULT_DECL )
 	PLAYINFOERROR(PopClass,TEXT(""),TEXT("Class stack is empty!"));
 	*(UBOOL*)Result = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 
 // native(704) final function bool AddSetting(string Group, string PropertyName, string Description, byte SecLevel, byte Weight, string RenderType, optional string Extras, optional string ExtraPrivs, optional bool bMultiPlayerOnly, optional bool bAdvanced);
 void UPlayInfo::execAddSetting( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UPlayInfo::execAddSetting);
+	guardexecSlow(UPlayInfo::execAddSetting);
 	P_GET_STR(Group);
 	P_GET_STR(PropertyName);
 	P_GET_STR(DisplayName);
@@ -530,13 +530,13 @@ void UPlayInfo::execAddSetting( FFrame& Stack, RESULT_DECL )
 	Settings(i) = PID;
 	bResult = 1;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // native(705) final function bool SaveSettings();	// Saves stored settings to ini file
 void UPlayInfo::execSaveSettings( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UPlayInfo::execSaveSettings);
+	guardexecSlow(UPlayInfo::execSaveSettings);
 	P_FINISH;
 
 	INT i;
@@ -569,13 +569,13 @@ void UPlayInfo::execSaveSettings( FFrame& Stack, RESULT_DECL )
 		Classes(i)->GetDefaultObject()->SaveConfig();
 
 	*(UBOOL *)Result = Settings.Num()>0;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // native(706) final function bool StoreSetting(int index, coerce string NewVal, optional string RangeData);	// Only validates and sets Settins[index].Value to passed value
 void UPlayInfo::execStoreSetting( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UPlayInfo::execStoreSetting);
+	guardexecSlow(UPlayInfo::execStoreSetting);
 	P_GET_INT(Index);
 	P_GET_STR(NewVal);
 	P_GET_STR_OPTX(DataRange, TEXT(""));
@@ -624,13 +624,13 @@ void UPlayInfo::execStoreSetting( FFrame& Stack, RESULT_DECL )
 	else
 		PLAYINFOERROR(StoreSetting,TEXT(""),TEXT("Invalid Setting Index"));
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // native(707) final function bool GetSettings(string GroupName, out array<PlayInfoData> GroupSettings);	// rjp
 void UPlayInfo::execGetSettings( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UPlayInfo::execGetSettings);
+	guardexecSlow(UPlayInfo::execGetSettings);
 
 	P_GET_STR(GroupName);
 	P_GET_TARRAY_REF(GroupSettings, FPlayInfoData);
@@ -639,13 +639,13 @@ void UPlayInfo::execGetSettings( FFrame& Stack, RESULT_DECL )
 	ReturnFilteredSettings(*GroupSettings, GroupName);
 	*(UBOOL*)Result = 1;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // native(708) final function int  FindIndex(string SettingName);
 void UPlayInfo::execFindIndex( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UPlayInfo::execFindIndex);
+	guardexecSlow(UPlayInfo::execFindIndex);
 
 	P_GET_STR(SettingName);
 	P_FINISH;
@@ -670,7 +670,7 @@ void UPlayInfo::execFindIndex( FFrame& Stack, RESULT_DECL )
 	}
 
 	i = INDEX_NONE;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void UPlayInfo::ReturnFilteredSettings( TArray<FPlayInfoData>& PIData, const FString& GroupName )

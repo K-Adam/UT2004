@@ -714,10 +714,9 @@ void ULinkerLoad::VerifyImport( INT i )
 // Load all objects; all errors here are fatal.
 void ULinkerLoad::LoadAllObjects()
 {
-	guard(ULinkerLoad::LoadAllObjects);
+	FGuardObj Guard(TEXT("ULinkerLoad::LoadAllObjects"), this);
 	for( INT i=0; i<Summary.ExportCount; i++ )
 		CreateExport( i );
-	unguardobj;
 }
 
 // Find the index of a specified object.
@@ -797,7 +796,7 @@ void ULinkerLoad::Preload( UObject* Object )
 					Preload( ((UStruct*)Object)->SuperField );
 
 			// Load the local object now.
-			guard(LoadObject);
+			{ TGuard Guard(TEXT("LoadObject"), [&]{ return FString::Printf( TEXT("(%s %i==%i/%i %i %i)"), Object->GetFullName(), Loader->Tell(), Loader->Tell(), Loader->TotalSize(), ExportMap( Object->_LinkerIndex ).SerialOffset, ExportMap( Object->_LinkerIndex ).SerialSize ); });
 			FObjectExport& Export = ExportMap( Object->_LinkerIndex );
 			check(Export._Object==Object);
 			INT SavedPos = Loader->Tell();
@@ -814,7 +813,7 @@ void ULinkerLoad::Preload( UObject* Object )
 			if( Tell()-Export.SerialOffset != Export.SerialSize )
 				appErrorf( LocalizeError(TEXT("SerialSize"),TEXT("Core")), Object->GetFullName(), Tell()-Export.SerialOffset, Export.SerialSize );
 			Loader->Seek( SavedPos );
-			unguardf(( TEXT("(%s %i==%i/%i %i %i)"), Object->GetFullName(), Loader->Tell(), Loader->Tell(), Loader->TotalSize(), ExportMap( Object->_LinkerIndex ).SerialOffset, ExportMap( Object->_LinkerIndex ).SerialSize ));
+			}
 		}
 	}
 	else if( Object->GetLinker() )
@@ -827,7 +826,7 @@ void ULinkerLoad::Preload( UObject* Object )
 
 UObject* ULinkerLoad::CreateExport( INT Index )
 {
-	guard(ULinkerLoad::CreateExport);
+	TGuard Guard(TEXT("ULinkerLoad::CreateExport"), [&]{ return FString::Printf( TEXT("(%s %i)"), *ExportMap(Index).ObjectName, Tell() ); });
 	FCreateExportDepth Depth;
 
 	// Map the object into our table.
@@ -888,7 +887,6 @@ UObject* ULinkerLoad::CreateExport( INT Index )
 			((UClass*)Export._Object)->Bind();
 	}
 	return Export._Object;
-	unguardf(( TEXT("(%s %i)"), *ExportMap(Index).ObjectName, Tell() ));
 }
 
 // Return the loaded object corresponding to an import index; any errors are fatal.
@@ -963,7 +961,7 @@ void ULinkerLoad::Serialize( FArchive& Ar )
 
 void ULinkerLoad::Destroy()
 {
-	guard(ULinkerLoad::Destroy);
+	FGuardObj Guard(TEXT("ULinkerLoad::Destroy"), this);
 	debugf( NAME_DevLoad, TEXT("%1.1fms Unloading: %s"), appSeconds() * 1000.0, LinkerRoot->GetFullName() );
 
 	// Detach all lazy loaders.
@@ -981,7 +979,6 @@ void ULinkerLoad::Destroy()
 	Loader = NULL;
 
 	Super::Destroy();
-	unguardobj;
 }
 
 // FArchive interface.
@@ -1128,16 +1125,16 @@ void ULinkerSave::Destroy()
 // FArchive interface.
 INT ULinkerSave::MapName( FName* Name )
 {
-	guardSlow(ULinkerSave::MapName);
+	guardobjSlow(ULinkerSave::MapName);
 	return NameIndices(Name->GetIndex());
-	unguardobjSlow;
+	unguardSlow;
 }
 
 INT ULinkerSave::MapObject( UObject* Object )
 {
-	guardSlow(ULinkerSave::MapObject);
+	guardobjSlow(ULinkerSave::MapObject);
 	return Object ? ObjectIndices(Object->GetIndex()) : 0;
-	unguardobjSlow;
+	unguardSlow;
 }
 
 void ULinkerSave::Seek( INT InPos )

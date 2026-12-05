@@ -104,6 +104,8 @@ int main( int argc, char* argv[] )
 	try
 #endif
 	{
+	appGuarded( [&]
+	{
 		GIsGuarded = 1;
 
 		strcpy( GModule, "ucc" );
@@ -285,6 +287,7 @@ int main( int argc, char* argv[] )
 		}
 		appPreExit();
 		GIsGuarded = 0;
+	} );
 	}
 #ifndef UT_DEBUG
 	catch( ... )

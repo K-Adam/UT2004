@@ -65,20 +65,18 @@ UCacheManager* UCacheManager::GetCache()
 // UnrealScript stubs
 void UCacheManager::execInitCache( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execInitCache);
+	FGuardExec Guard(TEXT("UCacheManager::execInitCache"), Stack);
 
 	P_FINISH;
 	DOUBLE Time = appSeconds();
 
 	GetCache()->InitCache();
 	PROFILELOG(Full,Time);
-
-	unguardexec;
 }
 
 void UCacheManager::execGetGameTypeList( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetGameTypeList);
+	FGuardExec Guard(TEXT("UCacheManager::execGetGameTypeList"), Stack);
 
 	P_GET_TARRAY_REF( GameRecords, FGameRecord );
 	// Unused, but a caller's filter argument must be read or the script runs on inside it.
@@ -98,13 +96,11 @@ void UCacheManager::execGetGameTypeList( FFrame& Stack, RESULT_DECL )
 	PROFILELOG(Game,Time);
 
 	*GameRecords = C->CacheGameTypes;
-
-	unguardexec;
 }
 
 void UCacheManager::execGetMutatorList( FFrame& Stack, RESULT_DECL )
 {
-    guard(UCacheManager::execGetMutatorList);
+    FGuardExec Guard(TEXT("UCacheManager::execGetMutatorList"), Stack);
 
     P_GET_TARRAY_REF( MutatorRecords, FMutatorRecord );
     P_FINISH;
@@ -122,13 +118,11 @@ void UCacheManager::execGetMutatorList( FFrame& Stack, RESULT_DECL )
 
 	PROFILELOG(Mutator,Time);
 	*MutatorRecords = C->CacheMutators;
-
-    unguardexec;
 }
 
 void UCacheManager::execGetMapList( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetMapList);
+	FGuardExec Guard(TEXT("UCacheManager::execGetMapList"), Stack);
 
 	P_GET_TARRAY_REF( MapRecords, FMapRecord );
 	P_GET_STR_OPTX( Acronym, TEXT("") );
@@ -157,13 +151,11 @@ void UCacheManager::execGetMapList( FFrame& Stack, RESULT_DECL )
 	}
 	else *MapRecords = C->CacheMaps;
 	PROFILELOG(Map,Time);
-
-	unguardexec;
 }
 
 void UCacheManager::execGetWeaponList( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetWeaponList);
+	FGuardExec Guard(TEXT("UCacheManager::execGetWeaponList"), Stack);
 
 	P_GET_TARRAY_REF( WeaponRecords, FWeaponRecord );
 	P_FINISH;
@@ -181,12 +173,11 @@ void UCacheManager::execGetWeaponList( FFrame& Stack, RESULT_DECL )
 
 	*WeaponRecords = C->CacheWeapons;
 	PROFILELOG(Weapon,Time);
-	unguardexec;
 }
 
 void UCacheManager::execGetVehicleList( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetVehicleList);
+	FGuardExec Guard(TEXT("UCacheManager::execGetVehicleList"), Stack);
 
 	P_GET_TARRAY_REF( VehicleRecords, FVehicleRecord );
 	P_FINISH;
@@ -205,12 +196,11 @@ void UCacheManager::execGetVehicleList( FFrame& Stack, RESULT_DECL )
 
 	*VehicleRecords = C->CacheVehicles;
 	PROFILELOG(Vehicle,Time);
-	unguardexec;
 }
 
 void UCacheManager::execGetCrosshairList( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetCrosshairList);
+	FGuardExec Guard(TEXT("UCacheManager::execGetCrosshairList"), Stack);
 
 	P_GET_TARRAY_REF( CrosshairRecords, FCrosshairRecord );
 	P_FINISH;
@@ -229,12 +219,11 @@ void UCacheManager::execGetCrosshairList( FFrame& Stack, RESULT_DECL )
 
 	*CrosshairRecords = C->CacheCrosshairs;
 	PROFILELOG(Crosshair,Time);
-	unguardexec;
 }
 
 void UCacheManager::execGetAnnouncerList( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetCrosshairList);
+	FGuardExec Guard(TEXT("UCacheManager::execGetCrosshairList"), Stack);
 
 	P_GET_TARRAY_REF( AnnouncerRecords, FAnnouncerRecord );
 	P_FINISH;
@@ -253,75 +242,66 @@ void UCacheManager::execGetAnnouncerList( FFrame& Stack, RESULT_DECL )
 
 	*AnnouncerRecords = C->CacheAnnouncers;
 	PROFILELOG(Crosshair,Time);
-
-	unguardexec;
 }
 
 void UCacheManager::execGetGameRecord( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetGameRecord);
+	FGuardExec Guard(TEXT("UCacheManager::execGetGameRecord"), Stack);
 
 	P_GET_STR(Str);
 	P_FINISH;
 
 	GetCache()->GetGameRecord(*Str, *(FGameRecord*)Result);
-	unguardexec;
 }
 
 void UCacheManager::execGetMapRecord( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetMapRecord);
+	FGuardExec Guard(TEXT("UCacheManager::execGetMapRecord"), Stack);
 
 	P_GET_STR( Str );
 	P_FINISH;
 
 	GetCache()->GetMapRecord(*Str,*(FMapRecord*)Result);
-	unguardexec;
 }
 
 void UCacheManager::execGetMutatorRecord( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetMutatorRecord);
+	FGuardExec Guard(TEXT("UCacheManager::execGetMutatorRecord"), Stack);
 
 	P_GET_STR(Str);
 	P_FINISH;
 
 	GetCache()->GetMutatorRecord(*Str,*(FMutatorRecord*)Result);
-
-	unguardexec;
 }
 
 void UCacheManager::execGetVehicleRecord( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetVehicleRecord);
+	FGuardExec Guard(TEXT("UCacheManager::execGetVehicleRecord"), Stack);
 
 	P_GET_STR(Str);
 	P_FINISH;
 
 	GetCache()->GetVehicleRecord(*Str,*(FVehicleRecord*)Result);
-	unguardexec;
 }
 
 void UCacheManager::execGetWeaponRecord( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetWeaponRecord);
+	FGuardExec Guard(TEXT("UCacheManager::execGetWeaponRecord"), Stack);
 
 	P_GET_STR(Str);
 	P_FINISH;
 
 	GetCache()->GetWeaponRecord(*Str,*(FWeaponRecord*)Result);
-	unguardexec;
 }
 
 void UCacheManager::execGetAnnouncerRecord( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetAnnouncerRecord);
+	FGuardExec Guard(TEXT("UCacheManager::execGetAnnouncerRecord"), Stack);
 
 	P_GET_STR(Str);
 	P_FINISH;
 
 	GetCache()->GetAnnouncerRecord(*Str,*(FAnnouncerRecord*)Result);
-	unguardexec;
 }
 
 UBOOL UCacheManager::GetGameRecord( const TCHAR* ClassName, FGameRecord& Record )
@@ -481,7 +461,7 @@ UBOOL UCacheManager::GetAnnouncerRecord( const TCHAR* ClassName, FAnnouncerRecor
 
 void UCacheManager::execIs2003Content( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execIs2003Content);
+	FGuardExec Guard(TEXT("UCacheManager::execIs2003Content"), Stack);
 
 	P_GET_STR(Item);
 	P_FINISH;
@@ -502,12 +482,11 @@ void UCacheManager::execIs2003Content( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(DWORD*)Result = 0;
-	unguardexec;
 }
 
 void UCacheManager::execIsBPContent( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execIsBPContent);
+	FGuardExec Guard(TEXT("UCacheManager::execIsBPContent"), Stack);
 
 	P_GET_STR(Item);
 	P_FINISH;
@@ -528,12 +507,11 @@ void UCacheManager::execIsBPContent( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(DWORD*)Result = 0;
-	unguardexec;
 }
 
 void UCacheManager::execIs2004Content( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execIs2004Content);
+	FGuardExec Guard(TEXT("UCacheManager::execIs2004Content"), Stack);
 
 	P_GET_STR(Item);
 	P_FINISH;
@@ -557,24 +535,21 @@ void UCacheManager::execIs2004Content( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(DWORD*)Result = 0;
-
-	unguardexec;
 }
 
 void UCacheManager::execIsDefaultContent( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execIsDefaultContent);
+	FGuardExec Guard(TEXT("UCacheManager::execIsDefaultContent"), Stack);
 
 	P_GET_STR(Item);
 	P_FINISH;
 
 	*(UBOOL*)Result = IsDefaultMap(*Item) || IsDefaultPackage(*Item);
-	unguardexec;
 }
 
 void UCacheManager::execGetTeamSymbolList(FFrame& Stack, RESULT_DECL )
 {
-	guard(UCacheManager::execGetTeamSymbolList);
+	FGuardExec Guard(TEXT("UCacheManager::execGetTeamSymbolList"), Stack);
 
 	P_GET_TARRAY_REF(SymbolNames, FString);
 	P_GET_UBOOL_OPTX(bNoSinglePlayer, 0);
@@ -605,8 +580,6 @@ void UCacheManager::execGetTeamSymbolList(FFrame& Stack, RESULT_DECL )
 		}
 		else new(*SymbolNames) FString(Info->Object);
 	}
-
-	unguardexec;
 }
 
 void UCacheManager::InitCacheManager( DWORD Flags )

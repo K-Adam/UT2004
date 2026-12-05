@@ -391,20 +391,18 @@ void UxUtil::GetPlayerList()
 
 void UxUtil::execGetPlayerList( FFrame& Stack, RESULT_DECL )
 {
-    guard(UxUtil::execGetPlayerList);
+    FGuardExec Guard(TEXT("UxUtil::execGetPlayerList"), Stack);
 
     P_GET_TARRAY_REF( PlayerRecords, FPlayerRecord );
     P_FINISH;
 
     GetPlayerList();
     *PlayerRecords = CachedPlayerList->Records;
-
-    unguardexec;
 }
 
 void UxUtil::execGetPlayerRecord( FFrame& Stack, RESULT_DECL )
 {
-    guard(UxUtil::execGetPlayerRecord);
+    FGuardExec Guard(TEXT("UxUtil::execGetPlayerRecord"), Stack);
 
     P_GET_INT(prIdx);
     P_FINISH;
@@ -419,13 +417,11 @@ void UxUtil::execGetPlayerRecord( FFrame& Stack, RESULT_DECL )
     }
 
     *(FPlayerRecord*)Result = CachedPlayerList->Records(prIdx);
-
-    unguardexec;
 }
 
 void UxUtil::execFindUPLPlayerRecord( FFrame& Stack, RESULT_DECL )
 {
-    guard(UxUtil::execFindUPLPlayerRecord);
+    FGuardExec Guard(TEXT("UxUtil::execFindUPLPlayerRecord"), Stack);
     P_GET_STR(charName);
     P_FINISH;
 
@@ -442,13 +438,11 @@ void UxUtil::execFindUPLPlayerRecord( FFrame& Stack, RESULT_DECL )
     FPlayerRecord empty;
 	appMemzero( &empty, sizeof(FPlayerRecord) );
     *(FPlayerRecord*)Result = empty;
-
-    unguardexec;
 }
 
 void UxUtil::execLoadDecoText( FFrame& Stack, RESULT_DECL )
 {
-	guard(UxUtil::execLoadDecoText);
+	FGuardExec Guard(TEXT("UxUtil::execLoadDecoText"), Stack);
 
 	P_GET_STR(PackageName);
 	P_GET_STR(DecoTextName);
@@ -456,5 +450,4 @@ void UxUtil::execLoadDecoText( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	*(UDecoText**)Result = LoadDecoText(*(PackageName + TEXT(".") + DecoTextName), ColumnCount);
-	unguardexec;
 }

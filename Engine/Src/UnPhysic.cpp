@@ -49,7 +49,7 @@ void AActor::execAutonomousPhysics( FFrame& Stack, RESULT_DECL )
 
 void AActor::execMoveSmooth( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execMoveSmooth);
+	guardexecSlow(AActor::execMoveSmooth);
 
 	P_GET_VECTOR(Delta);
 	P_FINISH;
@@ -58,7 +58,7 @@ void AActor::execMoveSmooth( FFrame& Stack, RESULT_DECL )
 	int didHit = moveSmooth(Delta);
 
 	*(DWORD*)Result = didHit;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 UBOOL AActor::moveSmooth(FVector Delta)
@@ -1115,7 +1115,7 @@ void APawn::calcVelocity(FVector AccelDir, FLOAT deltaTime, FLOAT maxSpeed, FLOA
 
 void APawn::stepUp(FVector GravDir, FVector DesiredDir, FVector Delta, FCheckResult &Hit)
 {
-	guard(APawn::stepUp);
+	TGuard Guard(TEXT("APawn::stepUp"), [&]{ return FString::Printf( TEXT("(controller %d)"), Controller!=NULL ); });
 
 	FVector Down = GravDir * (UCONST_MAXSTEPHEIGHT + 2.f);
 	UBOOL bStepDown = true;
@@ -1182,8 +1182,6 @@ void APawn::stepUp(FVector GravDir, FVector DesiredDir, FVector Delta, FCheckRes
 	}
 	if ( bStepDown )
 		GetLevel()->MoveActor(this, Down, Rotation, Hit);
-
-	unguardf(( TEXT("(controller %d)"), Controller!=NULL ));
 }
 
 /* AActor::stepUp() used by MoveSmooth() to move smoothly up steps

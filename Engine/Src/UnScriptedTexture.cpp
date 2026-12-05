@@ -192,7 +192,7 @@ void UScriptedTexture::execSetSize(FFrame& Stack,RESULT_DECL)
 
 void UScriptedTexture::execDrawText(FFrame& Stack,RESULT_DECL)
 {
-	guard(UScriptedTexture::execDrawText);
+	FGuardExec Guard(TEXT("UScriptedTexture::execDrawText"), Stack);
 
 	P_GET_INT(StartX);
 	P_GET_INT(StartY);
@@ -218,8 +218,6 @@ void UScriptedTexture::execDrawText(FFrame& Stack,RESULT_DECL)
 			1
 			);
 	}
-
-	unguardexec;
 }
 
 //
@@ -263,7 +261,7 @@ void UScriptedTexture::execTextSize(FFrame& Stack,RESULT_DECL)
 
 void UScriptedTexture::execDrawTile(FFrame& Stack,RESULT_DECL)
 {
-	guard(UScriptedTexture::execDrawTile);
+	FGuardExec Guard(TEXT("UScriptedTexture::execDrawTile"), Stack);
 
 	P_GET_FLOAT(X);
 	P_GET_FLOAT(Y);
@@ -299,8 +297,6 @@ void UScriptedTexture::execDrawTile(FFrame& Stack,RESULT_DECL)
 			Color
 			);
 	}
-
-	unguardexec;
 }
 
 //
@@ -331,7 +327,7 @@ public:
 
 void UScriptedTexture::execDrawPortal(FFrame& Stack,RESULT_DECL)
 {
-	guard(UScriptedTexture::execDrawPortal);
+	FGuardExec Guard(TEXT("UScriptedTexture::execDrawPortal"), Stack);
 
 	P_GET_INT(X);
 	P_GET_INT(Y);
@@ -403,7 +399,5 @@ void UScriptedTexture::execDrawPortal(FFrame& Stack,RESULT_DECL)
 	}
 
 	clock(GScriptCycles);
-
-	unguardexec;
 }
 

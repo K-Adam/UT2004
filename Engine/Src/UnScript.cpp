@@ -25,17 +25,16 @@ void AActor::execDebugClock( FFrame& Stack, RESULT_DECL )
 
 void AActor::execResetStaticFilterState(FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execResetStaticFilterState);
+	FGuardExec Guard(TEXT("AActor::execResetStaticFilterState"), Stack);
 
 	P_FINISH;
 
 	GetLevel()->ResetStaticFilterState(this);
-	unguardexec;
 }
 
 void AActor::execAddToPackageMap(FFrame& Stack, RESULT_DECL)
 {
-	guard(AActor::execAddToPackageMap);
+	FGuardExec Guard(TEXT("AActor::execAddToPackageMap"), Stack);
 
 	P_GET_STR_OPTX(PackageName, TEXT(""));
 	P_FINISH;
@@ -69,13 +68,11 @@ void AActor::execAddToPackageMap(FFrame& Stack, RESULT_DECL)
 		}
 		EndLoad();
 	}
-
-	unguardexec;
 }
 
 void AActor::execShouldBeHidden(FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execShouldBeHidden);
+	FGuardExec Guard(TEXT("AActor::execShouldBeHidden"), Stack);
 
 	P_FINISH;
 
@@ -83,7 +80,6 @@ void AActor::execShouldBeHidden(FFrame& Stack, RESULT_DECL )
 
 	if( GetClass()->ClassFlags & CLASS_HideDropDown )
 		*(UBOOL*)Result = true;
-	unguardexec;
 }
 void AActor::execDebugUnclock( FFrame& Stack, RESULT_DECL )
 {
@@ -223,7 +219,7 @@ void AMover::physMovingBrush( FLOAT DeltaTime )
 //
 void AActor::InitExecution()
 {
-	guard(AActor::InitExecution);
+	FGuardObj Guard(TEXT("AActor::InitExecution"), this);
 
 	UObject::InitExecution();
 
@@ -233,8 +229,6 @@ void AActor::InitExecution()
 	checkSlow(GetLevel()->Actors(0)!=NULL);
 	checkSlow(GetLevel()->Actors(0)==Level);
 	checkSlow(Level!=NULL);
-
-	unguardobj;
 }
 
 /*-----------------------------------------------------------------------------
@@ -352,7 +346,7 @@ void AActor::execTextToSpeech( FFrame& Stack, RESULT_DECL )
 
 void AActor::execError( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execError);
+	guardexecSlow(AActor::execError);
 
 	P_GET_STR(S);
 	P_FINISH;
@@ -360,7 +354,7 @@ void AActor::execError( FFrame& Stack, RESULT_DECL )
 	Stack.Log( *S );
 	GetLevel()->DestroyActor( this );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 //////////////////////////
@@ -369,7 +363,7 @@ void AActor::execError( FFrame& Stack, RESULT_DECL )
 
 void APlayerController::execClientTravel( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(APlayerController::execClientTravel);
+	guardexecSlow(APlayerController::execClientTravel);
 
 	P_GET_STR(URL);
 	P_GET_BYTE(TravelType);
@@ -385,7 +379,7 @@ void APlayerController::execClientTravel( FFrame& Stack, RESULT_DECL )
 		GetLevel()->Engine->SetClientTravel( Player, *URL, bItems, (ETravelType)TravelType );
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void APlayerController::execGetPlayerNetworkAddress( FFrame& Stack, RESULT_DECL )
@@ -479,49 +473,49 @@ void ALevelInfo::execForceLoadTexture( FFrame& Stack, RESULT_DECL )
 
 void ALevelInfo::execGetLocalURL( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(ALevelInfo::execGetLocalURL);
+	guardexecSlow(ALevelInfo::execGetLocalURL);
 
 	P_FINISH;
 
 	*(FString*)Result = GetLevel()->URL.String();
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void ALevelInfo::execIsDemoBuild( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(ALevelInfo::execIsDemoBuild);
+	guardexecSlow(ALevelInfo::execIsDemoBuild);
 	P_FINISH;
 
 	*(UBOOL*)Result = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void ALevelInfo::execIsSoftwareRendering( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(ALevelInfo::execIsSoftwareRendering);
+	guardexecSlow(ALevelInfo::execIsSoftwareRendering);
 	P_FINISH;
 
 	// Script still declares this native, there is no software renderer anymore.
 	*(UBOOL*)Result = 0;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void ALevelInfo::execGetAddressURL( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(ALevelInfo::execGetAddressURL);
+	guardexecSlow(ALevelInfo::execGetAddressURL);
 
 	P_FINISH;
 
 	*(FString*)Result = FString::Printf( TEXT("%s:%i"), *GetLevel()->URL.Host, GetLevel()->URL.Port );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void ALevelInfo::execIsEntry( FFrame& Stack, RESULT_DECL )
 {
-	guard(ALevelInfo::execIsEntry);
+	FGuardExec Guard(TEXT("ALevelInfo::execIsEntry"), Stack);
 	P_FINISH;
 
 	*(UBOOL*)Result = 0;
@@ -533,13 +527,11 @@ void ALevelInfo::execIsEntry( FFrame& Stack, RESULT_DECL )
 
 	if( GameEngine &&  ( GameEngine->GLevel == GameEngine->GEntry ) )
 		*(UBOOL*)Result = 1;
-
-	unguardexec;
 }
 
 void ALevelInfo::execIsPendingConnection( FFrame& Stack, RESULT_DECL )
 {
-	guard(ALevelInfo::execIsPendingConnection);
+	FGuardExec Guard(TEXT("ALevelInfo::execIsPendingConnection"), Stack);
 
 	P_FINISH;
 
@@ -547,19 +539,17 @@ void ALevelInfo::execIsPendingConnection( FFrame& Stack, RESULT_DECL )
 	if ( GameEngine && GameEngine->GPendingLevel )
         *(UBOOL*)Result = 1;
 	else *(UBOOL*)Result = 0;
-
-	unguardexec;
 }
 
 void ALevelInfo::execGetPhysicsVolume( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(APlayerController::execGetPhysicsVolume);
+	guardexecSlow(APlayerController::execGetPhysicsVolume);
 
 	P_GET_VECTOR(Loc);
 	P_FINISH;
 
 	*(APhysicsVolume**)Result = GetPhysicsVolume(Loc, NULL, false);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 ///////////////////////////
@@ -568,7 +558,7 @@ void ALevelInfo::execGetPhysicsVolume( FFrame& Stack, RESULT_DECL )
 
 void APlayerController::execClientHearSound( FFrame& Stack, RESULT_DECL )
 {
-	guard(APlayerController::execClientHearSound);
+	FGuardExec Guard(TEXT("APlayerController::execClientHearSound"), Stack);
 
 	P_GET_OBJECT(AActor,Actor);
 	P_GET_INT(Id);
@@ -598,7 +588,6 @@ void APlayerController::execClientHearSound( FFrame& Stack, RESULT_DECL )
 		}
 		GetLevel()->Engine->Audio->PlaySound( Actor, Id, Sound, SoundLocation, Volume, Radius ? Radius : Sound->GetRadius(), Pitch, Flags, 0.f ); // sjs
 	}
-	unguardexec;
 }
 
 ////////////////////////////////
@@ -607,7 +596,7 @@ void APlayerController::execClientHearSound( FFrame& Stack, RESULT_DECL )
 
 void AActor::execSleep( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSleep);
+	guardexecSlow(AActor::execSleep);
 
 	P_GET_FLOAT(Seconds);
 	P_FINISH;
@@ -615,19 +604,19 @@ void AActor::execSleep( FFrame& Stack, RESULT_DECL )
 	GetStateFrame()->LatentAction = EPOLL_Sleep;
 	LatentFloat  = Seconds;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execFinishAnim( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execFinishAnim);
+	guardexecSlow(AActor::execFinishAnim);
 
 	P_GET_INT_OPTX(Channel, 0);
 	P_FINISH;
 
 	LatentFloat = Channel;
 	StartAnimPoll();
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::StartAnimPoll()
@@ -681,13 +670,13 @@ UBOOL AController::CheckAnimFinished(INT Channel)
 
 void AActor::execFinishInterpolation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execFinishInterpolation);
+	guardexecSlow(AActor::execFinishInterpolation);
 
 	P_FINISH;
 
 	GetStateFrame()->LatentAction = EPOLL_FinishInterpolation;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 ///////////////////////////
@@ -696,7 +685,7 @@ void AActor::execFinishInterpolation( FFrame& Stack, RESULT_DECL )
 
 void AActor::execPollSleep( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execPollSleep);
+	guardexecSlow(AActor::execPollSleep);
 
 	FLOAT DeltaSeconds = *(FLOAT*)Result;
 	if( (LatentFloat-=DeltaSeconds) < 0.5 * DeltaSeconds )
@@ -704,29 +693,29 @@ void AActor::execPollSleep( FFrame& Stack, RESULT_DECL )
 		// Awaken.
 		GetStateFrame()->LatentAction = 0;
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_LATENT_FUNCTION( AActor, EPOLL_Sleep, execPollSleep );
 
 void AActor::execPollFinishAnim( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execPollFinishAnim);
+	guardexecSlow(AActor::execPollFinishAnim);
 
 	if( CheckAnimFinished(LatentFloat) )
 		GetStateFrame()->LatentAction = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_LATENT_FUNCTION( AActor, EPOLL_FinishAnim, execPollFinishAnim );
 
 void AActor::execPollFinishInterpolation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execPollFinishInterpolation);
+	guardexecSlow(AActor::execPollFinishInterpolation);
 
 	if( !bInterpolating )
 		GetStateFrame()->LatentAction = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 IMPLEMENT_LATENT_FUNCTION( AActor, EPOLL_FinishInterpolation, execPollFinishInterpolation );
 
@@ -764,7 +753,7 @@ UBOOL AActor::PlayAnim(INT Channel,FName SequenceName, FLOAT PlayAnimRate, FLOAT
 
 void AActor::execPlayAnim( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execPlayAnim);
+	guardexecSlow(AActor::execPlayAnim);
 
 	P_GET_NAME(SequenceName);
 	P_GET_FLOAT_OPTX(PlayAnimRate,1.f);
@@ -774,12 +763,12 @@ void AActor::execPlayAnim( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = PlayAnim(Channel,SequenceName, PlayAnimRate, TweenTime,0);
 	
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execPlayLIPSincAnim( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execPlayLIPSincAnim);
+	FGuardExec Guard(TEXT("AActor::execPlayLIPSincAnim"), Stack);
 
 	P_GET_NAME(LIPSincAnimName);
 	P_GET_FLOAT_OPTX(Volume,1.f);
@@ -797,13 +786,11 @@ void AActor::execPlayLIPSincAnim( FFrame& Stack, RESULT_DECL )
 		debugf(TEXT("%s is not a USkeletalMesh: PlayLIPSicAnim"),GetName());
 	}
 #endif	
-
-	unguardexec;
 }
 
 void AActor::execIsPlayingLIPSincAnim( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execIsPlayingLIPSincAnim);
+	FGuardExec Guard(TEXT("AActor::execIsPlayingLIPSincAnim"), Stack);
 
 	P_FINISH;
 
@@ -817,13 +804,11 @@ void AActor::execIsPlayingLIPSincAnim( FFrame& Stack, RESULT_DECL )
 		debugf(TEXT("%s is not a USkeletalMesh: IsPlayingLIPSincAnim"),GetName());
 	}
 #endif
-
-	unguardexec;
 }
 
 void AActor::execCurrentLIPSincAnim( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execCurrentLIPSincAnim);
+	FGuardExec Guard(TEXT("AActor::execCurrentLIPSincAnim"), Stack);
 
 	P_FINISH;
 
@@ -837,13 +822,11 @@ void AActor::execCurrentLIPSincAnim( FFrame& Stack, RESULT_DECL )
 		debugf(TEXT("%s is not a USkeletalMesh: CurrentLIPSincAnim"),GetName());
 	}
 #endif
-
-	unguardexec;
 }
 
 void AActor::execHasLIPSincAnim( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execHasLIPSincAnim);
+	FGuardExec Guard(TEXT("AActor::execHasLIPSincAnim"), Stack);
 
 	P_GET_NAME(LIPSincAnimName);
 	P_FINISH;
@@ -858,13 +841,11 @@ void AActor::execHasLIPSincAnim( FFrame& Stack, RESULT_DECL )
 		debugf(TEXT("%s is not a USkeletalMesh: HasLIPSincAnim"),GetName());
 	}
 #endif
-
-	unguardexec;
 }
 
 void AActor::execStopLIPSincAnim( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execStopLIPSincAnim);
+	FGuardExec Guard(TEXT("AActor::execStopLIPSincAnim"), Stack);
 
 	P_FINISH;
 
@@ -878,13 +859,11 @@ void AActor::execStopLIPSincAnim( FFrame& Stack, RESULT_DECL )
 		debugf(TEXT("%s is not a USkeletalMesh: StopLIPSincAnim"),GetName());
 	}
 #endif
-
-	unguardexec;
 }
 
 void AActor::execLoopAnim( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execLoopAnim);
+	guardexecSlow(AActor::execLoopAnim);
 
 	P_GET_NAME(SequenceName);
 	P_GET_FLOAT_OPTX(PlayAnimRate,1.f);
@@ -894,12 +873,12 @@ void AActor::execLoopAnim( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = PlayAnim(Channel,SequenceName,PlayAnimRate,TweenTime,1);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execTweenAnim( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execTweenAnim);
+	guardexecSlow(AActor::execTweenAnim);
 
 	P_GET_NAME(SequenceName);
 	P_GET_FLOAT(TweenTime);
@@ -908,24 +887,24 @@ void AActor::execTweenAnim( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = PlayAnim(Channel,SequenceName,0.f,TweenTime,0);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execIsAnimating( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execIsAnimating);
+	guardexecSlow(AActor::execIsAnimating);
 
 	P_GET_INT_OPTX(Channel, 0);
 	P_FINISH;
 
 	*(DWORD*)Result = IsAnimating(Channel);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execStopAnimating( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execStopAnimating);
+	guardexecSlow(AActor::execStopAnimating);
 
 	P_GET_UBOOL_OPTX(ClearAllButBase, 0);
 	P_FINISH;
@@ -942,13 +921,13 @@ void AActor::execStopAnimating( FFrame& Stack, RESULT_DECL )
 			MeshInstance->StopAnimating();
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // jjs -
 void AActor::execAnimStopLooping( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execAnimStopLooping);
+	guardexecSlow(AActor::execAnimStopLooping);
 
 	P_GET_INT_OPTX(Channel, 0);
 	P_FINISH;
@@ -959,14 +938,14 @@ void AActor::execAnimStopLooping( FFrame& Stack, RESULT_DECL )
 		MeshInstance->AnimStopLooping(Channel);
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 // - jjs
 
 // GDC-hackish..
 void AActor::execFreezeAnimAt( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow( AActor::execFreezeAtAnimFrame);
+	guardexecSlow(AActor::execFreezeAtAnimFrame);
 	P_GET_FLOAT( Time );
 	P_GET_INT_OPTX( Channel, 0 )
 	P_FINISH;
@@ -977,12 +956,12 @@ void AActor::execFreezeAnimAt( FFrame& Stack, RESULT_DECL )
 		MeshInstance->FreezeAnimAt( Time, Channel );
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetAnimFrame( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow( AActor::execSetAnimFrame);
+	guardexecSlow(AActor::execSetAnimFrame);
 	P_GET_FLOAT( Frame );
 	P_GET_INT_OPTX( Channel, 0 )
 	P_GET_INT_OPTX( UnitFlag, 0 )
@@ -994,13 +973,13 @@ void AActor::execSetAnimFrame( FFrame& Stack, RESULT_DECL )
 		MeshInstance->SetAnimFrame( Channel, Frame, UnitFlag );
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // return true if than channel is animating, and animframe < 0
 void AActor::execIsTweening( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execIsTweening);
+	guardexecSlow(AActor::execIsTweening);
 
 	P_GET_INT(Channel);
 	P_FINISH;
@@ -1013,12 +992,12 @@ void AActor::execIsTweening( FFrame& Stack, RESULT_DECL )
 	*(DWORD*)Result = ( MeshInstance->IsAnimTweening( Channel ) ) ? 1 : 0;
 	}
 	
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execHasAnim( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execHasAnim);
+	guardexecSlow(AActor::execHasAnim);
 
 	P_GET_NAME(SequenceName);
 	P_FINISH;
@@ -1034,12 +1013,12 @@ void AActor::execHasAnim( FFrame& Stack, RESULT_DECL )
 		} else
 			*(DWORD*)Result = 0;
 	} else Stack.Logf( TEXT("HasAnim: No mesh") );
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execLinkSkelAnim( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execLinkSkelAnim);
+	guardexecSlow(AActor::execLinkSkelAnim);
 	P_GET_OBJECT(UMeshAnimation, NewAnim);
 	P_GET_OBJECT_OPTX(USkeletalMesh, NewMesh, NULL);
 	P_FINISH;	
@@ -1050,7 +1029,7 @@ void AActor::execLinkSkelAnim( FFrame& Stack, RESULT_DECL )
 		if(! ((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->SetSkelAnim( NewAnim, NewMesh ) ) 
 			debugf(TEXT("Trying to assign invalid animation object or into a bad channel for MeshInstance [%s]"), Mesh->MeshGetInstance(this)->GetName());
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 static UBOOL MeshIsCompatible(UMesh* Mesh, UMesh* newMesh)
@@ -1084,7 +1063,7 @@ static UBOOL MeshIsCompatible(UMesh* Mesh, UMesh* newMesh)
 
 void AActor::execLinkMesh( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execLinkMesh);	
+	guardexecSlow(AActor::execLinkMesh);	
 	P_GET_OBJECT(UMesh, NewMesh);
 	P_GET_UBOOL_OPTX( bKeepAnim, 0);
 	P_FINISH;	
@@ -1118,12 +1097,12 @@ void AActor::execLinkMesh( FFrame& Stack, RESULT_DECL )
 		if ( P && (P->HeadScale != 1.f) )
 			P->eventSetHeadScale(P->HeadScale);
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execBoneRefresh( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execBoneRefresh);	
+	guardexecSlow(AActor::execBoneRefresh);	
 	P_FINISH;		
 	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
 	{
@@ -1133,12 +1112,12 @@ void AActor::execBoneRefresh( FFrame& Stack, RESULT_DECL )
 	{
 		debugf(TEXT("Actor %s has no valid skeletal mesh yet !!!"),this->GetName()); //#SKEL
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execGetBoneCoords( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execGetBoneCoords);
+	guardexecSlow(AActor::execGetBoneCoords);
 	P_GET_NAME(BoneName);
 	P_FINISH;
 
@@ -1180,12 +1159,12 @@ void AActor::execGetBoneCoords( FFrame& Stack, RESULT_DECL )
 		}
 	}
     // --- sjs
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execGetClosestBone( FFrame& Stack, RESULT_DECL )
 {
-    guardSlow(AActor::execGetBoneCoords);
+    guardexecSlow(AActor::execGetBoneCoords);
     P_GET_VECTOR(loc);
     P_GET_VECTOR(ray);
     P_GET_FLOAT_REF(outboneDist);
@@ -1309,13 +1288,13 @@ void AActor::execGetClosestBone( FFrame& Stack, RESULT_DECL )
             *(FName*)Result = bestName;
         }
     }    
-    unguardexecSlow;
+    unguardSlow;
 }
 // --- sjs
 
 void AActor::execGetBoneRotation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execGetBoneRotation);
+	guardexecSlow(AActor::execGetBoneRotation);
 	P_GET_NAME(BoneName);
 	P_GET_INT_OPTX( Space, 0 ); // 0 local, 1 global, 2 relative reference pose (?) 
 	P_FINISH;
@@ -1333,62 +1312,62 @@ void AActor::execGetBoneRotation( FFrame& Stack, RESULT_DECL )
 			*(FRotator*)Result = FRotator(0,0,0);
 		}
 	}	
-	unguardexecSlow;
+	unguardSlow;
 }
 
 
 void AActor::execGetRootLocation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execGetRootLocation);
+	guardexecSlow(AActor::execGetRootLocation);
 	P_FINISH;
 	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
 	{				
 		Mesh->MeshGetInstance(this);
 		*(FVector*)Result = ((USkeletalMeshInstance*)MeshInstance)->GetRootLocation();
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execGetRootRotation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execGetRootRotation);
+	guardexecSlow(AActor::execGetRootRotation);
 	P_FINISH;
 	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
 	{				
 		Mesh->MeshGetInstance(this);
 		*(FRotator*)Result = ((USkeletalMeshInstance*)MeshInstance)->GetRootRotation();
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execGetRootLocationDelta( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execGetRootLocationDelta);
+	guardexecSlow(AActor::execGetRootLocationDelta);
 	P_FINISH;
 	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
 	{				
 		Mesh->MeshGetInstance(this);
 		*(FVector*)Result = ((USkeletalMeshInstance*)MeshInstance)->GetRootLocationDelta();
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execGetRootRotationDelta( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execGetRootRotationDelta);
+	guardexecSlow(AActor::execGetRootRotationDelta);
 	P_FINISH;
 	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
 	{				
 		Mesh->MeshGetInstance(this);
 		*(FRotator*)Result = ((USkeletalMeshInstance*)MeshInstance)->GetRootRotationDelta();
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 
 void AActor::execLockRootMotion( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execLockRootRotation);
+	guardexecSlow(AActor::execLockRootRotation);
 	P_GET_INT_OPTX(Lock,1);	
 	P_FINISH;
 
@@ -1397,12 +1376,12 @@ void AActor::execLockRootMotion( FFrame& Stack, RESULT_DECL )
 		Mesh->MeshGetInstance(this);
 		((USkeletalMeshInstance*)MeshInstance)->LockRootMotion(Lock);
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execAnimBlendParams( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execAnimBlendParams);
+	guardexecSlow(AActor::execAnimBlendParams);
 	P_GET_INT(Channel);
 	P_GET_FLOAT_OPTX(BlendAlpha,0.0f); 
 	P_GET_FLOAT_OPTX(InRate,0.0f);
@@ -1417,12 +1396,12 @@ void AActor::execAnimBlendParams( FFrame& Stack, RESULT_DECL )
 		// Assign the blend parameters to the current AnimStage channel.
 		MeshInstance->SetBlendParams( Channel, BlendAlpha, InRate, OutRate, StartBoneName, bGlobalPose ); // jjs
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execAnimBlendToAlpha( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execAnimBlendToAlpha);
+	guardexecSlow(AActor::execAnimBlendToAlpha);
 	P_GET_INT(Channel);
 	P_GET_FLOAT(TargetAlpha); 
 	P_GET_FLOAT(TimeInterval);	
@@ -1434,12 +1413,12 @@ void AActor::execAnimBlendToAlpha( FFrame& Stack, RESULT_DECL )
 		// Assign the blend parameters to the current AnimStage channel.
 		((USkeletalMeshInstance*)MeshInstance)->BlendToAlpha( Channel, TargetAlpha, TimeInterval);		
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execGetNotifyChannel( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execGetNotifyChannel);
+	guardexecSlow(AActor::execGetNotifyChannel);
 	P_FINISH;
 
 	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
@@ -1449,12 +1428,12 @@ void AActor::execGetNotifyChannel( FFrame& Stack, RESULT_DECL )
 	else
 	*(DWORD*)Result = 0; //Default stage.
 
-	unguardexecSlow;	
+	unguardSlow;	
 }
 
 void AActor::execEnableChannelNotify( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execEnableChannelNotify);
+	guardexecSlow(AActor::execEnableChannelNotify);
 	P_GET_INT(Channel);	
 	P_GET_INT_OPTX(Switch,1);	
 	P_FINISH;
@@ -1463,12 +1442,12 @@ void AActor::execEnableChannelNotify( FFrame& Stack, RESULT_DECL )
 	{				
 		((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->EnableChannelNotify(Channel,Switch);
 	}
-	unguardexecSlow;	
+	unguardSlow;	
 }
 
 void AActor::execSetBoneScale( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetBoneScale);
+	guardexecSlow(AActor::execSetBoneScale);
 	P_GET_INT(Slot);
 	P_GET_FLOAT_OPTX(BoneScale, 1.0f);
 	P_GET_NAME_OPTX(BoneName,NAME_None);	
@@ -1478,12 +1457,12 @@ void AActor::execSetBoneScale( FFrame& Stack, RESULT_DECL )
 	{
 		Mesh->MeshGetInstance(this)->SetBoneScale( Slot, BoneScale, BoneName);
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetBoneLocation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetBoneLocation);
+	guardexecSlow(AActor::execSetBoneLocation);
 	P_GET_NAME( BoneName );	
 	P_GET_VECTOR_OPTX( BoneTrans, FVector(0.0f,0.0f,0.0f) );
 	P_GET_FLOAT_OPTX( Alpha, 1.0f ); 
@@ -1494,12 +1473,12 @@ void AActor::execSetBoneLocation( FFrame& Stack, RESULT_DECL )
 	{
 		Mesh->MeshGetInstance(this)->SetBoneLocation( BoneName, BoneTrans, Alpha );
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetBoneRotation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetBoneRotation);
+	guardexecSlow(AActor::execSetBoneRotation);
 	P_GET_NAME( BoneName );	
 	P_GET_ROTATOR_OPTX( BoneTurn, FRotator(0,0,0) );
 	P_GET_INT_OPTX( Space, 0 );   // 0 local, 1 global
@@ -1511,7 +1490,7 @@ void AActor::execSetBoneRotation( FFrame& Stack, RESULT_DECL )
 	{
 		Mesh->MeshGetInstance(this)->SetBoneRotation( BoneName, BoneTurn, Space, Alpha );
 	}
-	unguardexecSlow;	
+	unguardSlow;	
 }
 
 
@@ -1520,7 +1499,7 @@ void AActor::execSetBoneRotation( FFrame& Stack, RESULT_DECL )
 // 'Bend' bone direction (axis-angle style?) in world coordinates...
 void AActor::execSetBoneDirection( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetBoneDirection);
+	guardexecSlow(AActor::execSetBoneDirection);
 	P_GET_NAME( BoneName );	
 	P_GET_ROTATOR( BoneTurn );
 	P_GET_VECTOR_OPTX( BoneTrans, FVector(0.0f,0.0f,0.0f) );
@@ -1533,14 +1512,14 @@ void AActor::execSetBoneDirection( FFrame& Stack, RESULT_DECL )
 	{
 		((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->SetBoneDirection( BoneName, BoneTurn, BoneTrans, Alpha, Space);
 	}
-	unguardexecSlow;	
+	unguardSlow;	
 }
 
 // native final function GetAnimParams( int Channel, out name Sequence, out float AnimFrame, out float AnimRate );
 
 void AActor::execGetAnimParams( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execGetAnimParams);
+	guardexecSlow(AActor::execGetAnimParams);
 	P_GET_INT(Channel);
 	P_GET_NAME_REF( OutSeqName );
 	P_GET_FLOAT_REF( OutAnimFrame );
@@ -1561,7 +1540,7 @@ void AActor::execGetAnimParams( FFrame& Stack, RESULT_DECL )
 	}
 
 
-	unguardexecSlow;	
+	unguardSlow;	
 }
 
 
@@ -1570,7 +1549,7 @@ void AActor::execGetAnimParams( FFrame& Stack, RESULT_DECL )
 
 void AActor::execAnimIsInGroup( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow( AActor::execAnimIsInGroup );
+	guardexecSlow(AActor::execAnimIsInGroup);
 	P_GET_INT( Channel );
 	P_GET_NAME( GroupName )
 	P_FINISH;	
@@ -1597,7 +1576,7 @@ void AActor::execAnimIsInGroup( FFrame& Stack, RESULT_DECL )
 		}
 	}
 	}
-	unguardexecSlow;	
+	unguardSlow;	
 }
 
 ///////////////
@@ -1606,7 +1585,7 @@ void AActor::execAnimIsInGroup( FFrame& Stack, RESULT_DECL )
 
 void AActor::execSetCollision( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetCollision);
+	guardexecSlow(AActor::execSetCollision);
 
 	P_GET_UBOOL_OPTX(NewCollideActors,bCollideActors);
 	P_GET_UBOOL_OPTX(NewBlockActors,  bBlockActors  );
@@ -1615,12 +1594,12 @@ void AActor::execSetCollision( FFrame& Stack, RESULT_DECL )
 
 	SetCollision( NewCollideActors, NewBlockActors );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execOnlyAffectPawns( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execOnlyAffectPawns);
+	guardexecSlow(AActor::execOnlyAffectPawns);
 
 	P_GET_UBOOL(bNewAffectPawns);
 	P_FINISH;
@@ -1632,12 +1611,12 @@ void AActor::execOnlyAffectPawns( FFrame& Stack, RESULT_DECL )
 		SetCollision(true, bBlockActors);
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetCollisionSize( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetCollisionSize);
+	guardexecSlow(AActor::execSetCollisionSize);
 
 	P_GET_FLOAT(NewRadius);
 	P_GET_FLOAT(NewHeight);
@@ -1648,12 +1627,12 @@ void AActor::execSetCollisionSize( FFrame& Stack, RESULT_DECL )
 	// Return boolean success or failure.
 	*(DWORD*)Result = 1;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetBase( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetFloor);
+	guardexecSlow(AActor::execSetFloor);
 
 	P_GET_OBJECT(AActor,NewBase);
 	P_GET_VECTOR_OPTX(NewFloor, FVector(0,0,1) );
@@ -1661,67 +1640,67 @@ void AActor::execSetBase( FFrame& Stack, RESULT_DECL )
 
 	SetBase( NewBase,NewFloor );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execIsJoinedTo( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execIsJoinedTo);
+	guardexecSlow(AActor::execIsJoinedTo);
 
 	P_GET_OBJECT(AActor,Other);
 	P_FINISH;
 
 	*(DWORD*)Result	= IsJoinedTo( Other );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetDrawScale( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetDrawScale);
+	guardexecSlow(AActor::execSetDrawScale);
 
 	P_GET_FLOAT(NewScale);
 	P_FINISH;
 
 	SetDrawScale(NewScale);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetStaticMesh( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetStaticMesh);
+	guardexecSlow(AActor::execSetStaticMesh);
 
 	P_GET_OBJECT(UStaticMesh,NewStaticMesh);
 	P_FINISH;
 
 	SetStaticMesh(NewStaticMesh);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetDrawType( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetDrawType);
+	guardexecSlow(AActor::execSetDrawType);
 
 	P_GET_BYTE(NewDrawType);
 	P_FINISH;
 
 	SetDrawType(EDrawType(NewDrawType));
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetDrawScale3D( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetCollisionSize3D);
+	guardexecSlow(AActor::execSetCollisionSize3D);
 
 	P_GET_VECTOR(NewScale3D);
 	P_FINISH;
 
 	SetDrawScale3D(NewScale3D);
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 ///////////
@@ -1782,7 +1761,7 @@ void APlayerController::CheckHearSound(AActor* SoundMaker, INT Id, USound* Sound
 
 void AActor::execDemoPlaySound( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execDemoPlaySound);
+	guardexecSlow(AActor::execDemoPlaySound);
 
 	// Get parameters.
 	P_GET_OBJECT(USound,Sound);
@@ -1817,24 +1796,24 @@ void AActor::execDemoPlaySound( FFrame& Stack, RESULT_DECL )
 				Hearer->CheckHearSound(this, Id, Sound, Parameters, Radius ? Radius : Sound->GetRadius(), Attenuate ); // sjs
 		}
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execAllowMusicPlayback( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execAllowMusicPlayback);
+	guardexecSlow(AActor::execAllowMusicPlayback);
 	P_GET_UBOOL(Allow);
 	P_FINISH;
 
 	if( GetLevel()->Engine->Audio )
 		GetLevel()->Engine->Audio->AllowMusicPlayback( Allow );	
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execPlayStream( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execPlayStream);
+	guardexecSlow(AActor::execPlayStream);
 	P_GET_STR(Song);
 	P_GET_UBOOL_OPTX(UseMusicVolume,1);
 	P_GET_FLOAT_OPTX(Volume,1);
@@ -1847,12 +1826,12 @@ void AActor::execPlayStream( FFrame& Stack, RESULT_DECL )
 	else
 		*(INT*)Result = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSeekStream( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execPlayStream);
+	guardexecSlow(AActor::execPlayStream);
 	P_GET_INT(SongHandle);
 	P_GET_FLOAT(Time);
 	P_FINISH;
@@ -1862,12 +1841,12 @@ void AActor::execSeekStream( FFrame& Stack, RESULT_DECL )
 	else
 		*(INT*)Result = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execPlayMusic( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execPlayMusic);
+	guardexecSlow(AActor::execPlayMusic);
 	P_GET_STR(Song);
 	P_GET_FLOAT_OPTX(FadeInTime,0.f);
 	P_FINISH;
@@ -1883,12 +1862,12 @@ void AActor::execPlayMusic( FFrame& Stack, RESULT_DECL )
 	else
 		*(INT*)Result = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execStopMusic( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execStopMusic);
+	guardexecSlow(AActor::execStopMusic);
 	P_GET_INT( SongHandle );
 	P_GET_FLOAT_OPTX( FadeOutTime, 0.f );
 	P_FINISH;	
@@ -1896,12 +1875,12 @@ void AActor::execStopMusic( FFrame& Stack, RESULT_DECL )
 	if( GetLevel()->Engine->Audio )
 		GetLevel()->Engine->Audio->StopStream( SongHandle, FadeOutTime );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execStopStream( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execStopStream);
+	guardexecSlow(AActor::execStopStream);
 	P_GET_INT( SongHandle );
 	P_GET_FLOAT_OPTX( FadeOutTime,0.f );
 	P_FINISH;	
@@ -1909,25 +1888,25 @@ void AActor::execStopStream( FFrame& Stack, RESULT_DECL )
 	if( GetLevel()->Engine->Audio )
 		GetLevel()->Engine->Audio->StopStream( SongHandle, FadeOutTime );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execStopAllMusic( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execStopAllMusic);
+	guardexecSlow(AActor::execStopAllMusic);
 	P_GET_FLOAT_OPTX( FadeOutTime, 0.f );
 	P_FINISH;	
 
 	if( GetLevel()->Engine->Audio )
 		GetLevel()->Engine->Audio->StopAllMusic( FadeOutTime );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // rjp --
 void AActor::execPauseStream( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execPauseStream);
+	guardexecSlow(AActor::execPauseStream);
 
 	P_GET_INT(SongHandle);
 	P_FINISH;
@@ -1937,12 +1916,12 @@ void AActor::execPauseStream( FFrame& Stack, RESULT_DECL )
 	else
 		*(UBOOL*)Result = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execAdjustVolume( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execAdjustVolume);
+	guardexecSlow(AActor::execAdjustVolume);
 	
 	P_GET_INT(Handle);
 	P_GET_FLOAT(NewVolume);
@@ -1953,12 +1932,12 @@ void AActor::execAdjustVolume( FFrame& Stack, RESULT_DECL )
 	else
 		*(UBOOL*)Result = 0;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execPlaySound( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execPlaySound);
+	guardexecSlow(AActor::execPlaySound);
 
 	// Get parameters.
 	P_GET_OBJECT(USound,Sound);
@@ -2013,12 +1992,12 @@ void AActor::execPlaySound( FFrame& Stack, RESULT_DECL )
 				Hearer->CheckHearSound(this, Id, Sound, Parameters, Radius ? Radius : Sound->GetRadius(), Attenuate ); // sjs
 		}
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execPlayOwnedSound( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execPlayOwnedSound);
+	guardexecSlow(AActor::execPlayOwnedSound);
 
 	// Get parameters.
 	P_GET_OBJECT(USound,Sound);
@@ -2078,12 +2057,12 @@ void AActor::execPlayOwnedSound( FFrame& Stack, RESULT_DECL )
 				Hearer->CheckHearSound(this, Id, Sound, Parameters, Radius ? Radius : Sound->GetRadius(), Attenuate ); // sjs
 		}
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execGetSoundDuration( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execGetSoundDuration);
+	FGuardExec Guard(TEXT("AActor::execGetSoundDuration"), Stack);
 
 	// Get parameters.
 	P_GET_OBJECT(USound,Sound);
@@ -2093,7 +2072,6 @@ void AActor::execGetSoundDuration( FFrame& Stack, RESULT_DECL )
 		*(FLOAT*)Result = Sound->GetDuration();
 	else
 		*(FLOAT*)Result = 0.f;
-	unguardexec;
 }
 
 //////////////
@@ -2102,7 +2080,7 @@ void AActor::execGetSoundDuration( FFrame& Stack, RESULT_DECL )
 
 void AActor::execMove( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execMove);
+	guardexecSlow(AActor::execMove);
 
 	P_GET_VECTOR(Delta);
 	P_FINISH;
@@ -2110,23 +2088,23 @@ void AActor::execMove( FFrame& Stack, RESULT_DECL )
 	FCheckResult Hit(1.0f);
 	*(DWORD*)Result = GetLevel()->MoveActor( this, Delta, Rotation, Hit );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetLocation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetLocation);
+	guardexecSlow(AActor::execSetLocation);
 
 	P_GET_VECTOR(NewLocation);
 	P_FINISH;
 
 	*(DWORD*)Result = GetLevel()->FarMoveActor( this, NewLocation );
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetRelativeLocation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetLocation);
+	guardexecSlow(AActor::execSetLocation);
 
 	P_GET_VECTOR(NewLocation);
 	P_FINISH;
@@ -2145,12 +2123,12 @@ void AActor::execSetRelativeLocation( FFrame& Stack, RESULT_DECL )
 			RelativeLocation = Location - Base->Location;
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetRotation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetRotation);
+	guardexecSlow(AActor::execSetRotation);
 
 	P_GET_ROTATOR(NewRotation);
 	P_FINISH;
@@ -2158,12 +2136,12 @@ void AActor::execSetRotation( FFrame& Stack, RESULT_DECL )
 	FCheckResult Hit(1.0f);
 	*(DWORD*)Result = GetLevel()->MoveActor( this, FVector(0,0,0), NewRotation, Hit );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSetRelativeRotation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetRelativeRotation);
+	guardexecSlow(AActor::execSetRelativeRotation);
 
 	P_GET_ROTATOR(NewRotation);
 	P_FINISH;
@@ -2203,7 +2181,7 @@ void AActor::execSetRelativeRotation( FFrame& Stack, RESULT_DECL )
 		FCheckResult Hit(1.0f);
 		*(DWORD*)Result = GetLevel()->MoveActor( this, FVector(0,0,0), NewRotation, Hit );
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 
@@ -2213,7 +2191,7 @@ void AActor::execSetRelativeRotation( FFrame& Stack, RESULT_DECL )
 void AActor::execAttachToBone( FFrame& Stack, RESULT_DECL )
 {
 	//native final function bool AttachToBone( actor Attachment, name BoneName );
-	guardSlow(AActor::execAttachToActorBone);	
+	guardexecSlow(AActor::execAttachToActorBone);	
 	P_GET_OBJECT(AActor,Attachment);
 	P_GET_NAME(BoneName);
 	P_FINISH;
@@ -2227,19 +2205,19 @@ void AActor::execAttachToBone( FFrame& Stack, RESULT_DECL )
 	else
 		*(DWORD*)Result = AttachToBone( Attachment, BoneName );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execDetachFromBone( FFrame& Stack, RESULT_DECL )
 {
 	//native final function bool DetachFromBone( actor Attachment );
-	guardSlow(AActor::execDetachFromBone);
+	guardexecSlow(AActor::execDetachFromBone);
 	P_GET_OBJECT(AActor,Attachment);
 	P_FINISH;
 
 	*(DWORD*)Result = DetachFromBone( Attachment );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 
@@ -2250,14 +2228,14 @@ void AActor::execDetachFromBone( FFrame& Stack, RESULT_DECL )
 
 void AActor::execSetOwner( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetOwner);
+	guardexecSlow(AActor::execSetOwner);
 
 	P_GET_ACTOR(NewOwner);
 	P_FINISH;
 
 	SetOwner( NewOwner );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 //////////////////
@@ -2266,7 +2244,7 @@ void AActor::execSetOwner( FFrame& Stack, RESULT_DECL )
 
 void AActor::execTrace( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execTrace);
+	guardexecSlow(AActor::execTrace);
 
 	P_GET_VECTOR_REF(HitLocation);
 	P_GET_VECTOR_REF(HitNormal);
@@ -2299,12 +2277,12 @@ void AActor::execTrace( FFrame& Stack, RESULT_DECL )
 	*HitNormal        = Hit.Normal;
 	if( Material )
 		*Material = Hit.Material && Hit.Material->IsA(MaterialClass) ? Hit.Material : NULL;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execFastTrace( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execTrace);
+	guardexecSlow(AActor::execTrace);
 
 	P_GET_VECTOR(TraceEnd);
 	P_GET_VECTOR_OPTX(TraceStart,Location);
@@ -2316,7 +2294,7 @@ void AActor::execFastTrace( FFrame& Stack, RESULT_DECL )
 
 	*(DWORD*)Result = !Hit.Actor;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execTraceThisActor( FFrame& Stack, RESULT_DECL )
@@ -2354,7 +2332,7 @@ void AActor::execTraceThisActor( FFrame& Stack, RESULT_DECL )
 
 void AActor::execSpawn( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSpawn);
+	guardexecSlow(AActor::execSpawn);
 
 	P_GET_OBJECT(UClass,SpawnClass);
 	P_GET_OBJECT_OPTX(AActor,SpawnOwner,NULL); 
@@ -2381,18 +2359,18 @@ void AActor::execSpawn( FFrame& Stack, RESULT_DECL )
 		Spawned->Tag = SpawnName;
 	*(AActor**)Result = Spawned;
 	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_SpawningCycles));
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execDestroy( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execDestroy);
+	guardexecSlow(AActor::execDestroy);
 
 	P_FINISH;
 	
 	*(DWORD*)Result = GetLevel()->DestroyActor( this );
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 ////////////
@@ -2401,7 +2379,7 @@ void AActor::execDestroy( FFrame& Stack, RESULT_DECL )
 
 void AActor::execSetTimer( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSetTimer);
+	guardexecSlow(AActor::execSetTimer);
 
 	P_GET_FLOAT(NewTimerRate);
 	P_GET_UBOOL(bLoop);
@@ -2411,7 +2389,7 @@ void AActor::execSetTimer( FFrame& Stack, RESULT_DECL )
 	TimerRate    = NewTimerRate;
 	bTimerLoop   = bLoop;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 ////////////////
@@ -2420,7 +2398,7 @@ void AActor::execSetTimer( FFrame& Stack, RESULT_DECL )
 
 void AWarpZoneInfo::execWarp( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AWarpZoneInfo::execWarp);
+	guardexecSlow(AWarpZoneInfo::execWarp);
 
 	P_GET_VECTOR_REF(WarpLocation);
 	P_GET_VECTOR_REF(WarpVelocity);
@@ -2432,12 +2410,12 @@ void AWarpZoneInfo::execWarp( FFrame& Stack, RESULT_DECL )
 	*WarpVelocity = (*WarpVelocity).TransformVectorBy( WarpCoords.Transpose() );
 	*WarpRotation = (GMath.UnitCoords / *WarpRotation * WarpCoords.Transpose()).OrthoRotation();
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AWarpZoneInfo::execUnWarp( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AWarpZoneInfo::execUnWarp);
+	guardexecSlow(AWarpZoneInfo::execUnWarp);
 
 	P_GET_VECTOR_REF(WarpLocation);
 	P_GET_VECTOR_REF(WarpVelocity);
@@ -2449,7 +2427,7 @@ void AWarpZoneInfo::execUnWarp( FFrame& Stack, RESULT_DECL )
 	*WarpVelocity = (*WarpVelocity).TransformVectorBy( WarpCoords );
 	*WarpRotation = (GMath.UnitCoords / *WarpRotation * WarpCoords).OrthoRotation();
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /*-----------------------------------------------------------------------------
@@ -2458,7 +2436,7 @@ void AWarpZoneInfo::execUnWarp( FFrame& Stack, RESULT_DECL )
 
 void AActor::execAllActors( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execAllActors);
+	guardexecSlow(AActor::execAllActors);
 
 	// Get the parms.
 	P_GET_OBJECT(UClass,BaseClass);
@@ -2488,12 +2466,12 @@ void AActor::execAllActors( FFrame& Stack, RESULT_DECL )
 		}
 	POST_ITERATOR;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execDynamicActors( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execDynamicActors);
+	guardexecSlow(AActor::execDynamicActors);
 
 	// Get the parms.
 	P_GET_OBJECT(UClass,BaseClass);
@@ -2523,12 +2501,12 @@ void AActor::execDynamicActors( FFrame& Stack, RESULT_DECL )
 		}
 	POST_ITERATOR;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execChildActors( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execChildActors);
+	guardexecSlow(AActor::execChildActors);
 
 	P_GET_OBJECT(UClass,BaseClass);
 	P_GET_ACTOR_OUT(OutActor,OutClass);
@@ -2556,12 +2534,12 @@ void AActor::execChildActors( FFrame& Stack, RESULT_DECL )
 		}
 	POST_ITERATOR;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execBasedActors( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execBasedActors);
+	guardexecSlow(AActor::execBasedActors);
 
 	P_GET_OBJECT(UClass,BaseClass);
 	P_GET_ACTOR_OUT(OutActor,OutClass);
@@ -2588,12 +2566,12 @@ void AActor::execBasedActors( FFrame& Stack, RESULT_DECL )
 		}
 	POST_ITERATOR;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execTouchingActors( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execTouchingActors);
+	guardexecSlow(AActor::execTouchingActors);
 
 	P_GET_OBJECT(UClass,BaseClass);
 	P_GET_ACTOR_OUT(OutActor,OutClass);
@@ -2620,12 +2598,12 @@ void AActor::execTouchingActors( FFrame& Stack, RESULT_DECL )
 		}
 	POST_ITERATOR;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execTraceActors( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execTraceActors);
+	guardexecSlow(AActor::execTraceActors);
 
 	P_GET_OBJECT(UClass,BaseClass);
 	P_GET_ACTOR_OUT(OutActor,OutClass);
@@ -2662,12 +2640,12 @@ void AActor::execTraceActors( FFrame& Stack, RESULT_DECL )
 	POST_ITERATOR;
 	Mark.Pop();
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execRadiusActors( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execRadiusActors);
+	guardexecSlow(AActor::execRadiusActors);
 
 	P_GET_OBJECT(UClass,BaseClass);
 	P_GET_ACTOR_OUT(OutActor,OutClass);
@@ -2698,12 +2676,12 @@ void AActor::execRadiusActors( FFrame& Stack, RESULT_DECL )
 		}
 	POST_ITERATOR;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execVisibleActors( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execVisibleActors);
+	guardexecSlow(AActor::execVisibleActors);
 
 	P_GET_OBJECT(UClass,BaseClass);
 	P_GET_ACTOR_OUT(OutActor,OutClass);
@@ -2740,12 +2718,12 @@ void AActor::execVisibleActors( FFrame& Stack, RESULT_DECL )
 		}
 	POST_ITERATOR;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execVisibleCollidingActors( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execVisibleCollidingActors);
+	guardexecSlow(AActor::execVisibleCollidingActors);
 
 	P_GET_OBJECT(UClass,BaseClass);
 	P_GET_ACTOR_OUT(OutActor,OutClass);
@@ -2797,12 +2775,12 @@ void AActor::execVisibleCollidingActors( FFrame& Stack, RESULT_DECL )
 	POST_ITERATOR;
 
 	Mark.Pop();
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execCollidingActors( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execCollidingActors);
+	guardexecSlow(AActor::execCollidingActors);
 
 	P_GET_OBJECT(UClass,BaseClass);
 	P_GET_ACTOR_OUT(OutActor,OutClass);
@@ -2846,12 +2824,12 @@ void AActor::execCollidingActors( FFrame& Stack, RESULT_DECL )
 	POST_ITERATOR;
 
 	Mark.Pop();
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AZoneInfo::execZoneActors( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AZoneInfo::execZoneActors);
+	guardexecSlow(AZoneInfo::execZoneActors);
 
 	P_GET_OBJECT(UClass,BaseClass);
 	P_GET_ACTOR_OUT(OutActor,OutClass);
@@ -2880,7 +2858,7 @@ void AZoneInfo::execZoneActors( FFrame& Stack, RESULT_DECL )
 		}
 	POST_ITERATOR;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /*-----------------------------------------------------------------------------
@@ -2911,7 +2889,7 @@ void AActor::ProcessState( FLOAT DeltaSeconds )
 	{
 		UState* StartStateNode = GetStateFrame()->StateNode;
 		UState* OldStateNode = GetStateFrame()->StateNode;
-		guard(AActor::ProcessState);
+		{ TGuard Guard(TEXT("AActor::ProcessState"), [&]{ return FString::Printf( TEXT("Object %s, Old State %s, New State %s"), GetFullName(), StartStateNode->GetFullName(), GetStateFrame()->StateNode->GetFullName() ); });
 		// An actor only enters states of its own class and the classes it extends.
 		FSandboxScope Sandbox( GetClass()->Downloaded );
 		if( ++GScriptEntryTag==1 )
@@ -2960,7 +2938,7 @@ void AActor::ProcessState( FLOAT DeltaSeconds )
 		{
 			unclock(GScriptCycles);
 		}
-		unguardf(( TEXT("Object %s, Old State %s, New State %s"), GetFullName(), StartStateNode->GetFullName(), GetStateFrame()->StateNode->GetFullName() ));
+		}
 	}
 }
 
@@ -3062,7 +3040,7 @@ static inline void InternalProcessRemoteFunction
 //
 UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* Stack )
 {
-	guard(AActor::ProcessRemoteFunction);
+	TGuard Guard(TEXT("AActor::ProcessRemoteFunction"), [&]{ return FString::Printf( TEXT("(%s)"), Function->GetFullName() ); });
 
 	// Quick reject.
 	if( (Function->FunctionFlags & FUNC_Static) || bDeleteMe )
@@ -3108,14 +3086,12 @@ UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* S
 	// Send function data to remote.
 	InternalProcessRemoteFunction( this, Connection, Function, Parms, Stack, IsServer );
 	return 1;
-
-	unguardf(( TEXT("(%s)"), Function->GetFullName() ));
 }
 
 // Replicate a function call to a demo recording file
 void AActor::ProcessDemoRecFunction( UFunction* Function, void* Parms, FFrame* Stack )
 {
-	guard(AActor::ProcessDemoRecFunction);
+	TGuard Guard(TEXT("AActor::ProcessDemoRecFunction"), [&]{ return FString::Printf( TEXT("(%s/%s)"), GetName(), Function->GetFullName() ); });
 
 	// Check if the function is replicatable
 	if( (Function->FunctionFlags & (FUNC_Static|FUNC_Net))!=FUNC_Net || bNetTemporary )
@@ -3157,8 +3133,6 @@ void AActor::ProcessDemoRecFunction( UFunction* Function, void* Parms, FFrame* S
 	InternalProcessRemoteFunction( this, Connection, Function, Parms, Stack, 1 );
 	if( Stack )
 		Stack->Code = SavedCode;
-
-	unguardf(( TEXT("(%s/%s)"), GetName(), Function->GetFullName() ));
 }
 
 /*-----------------------------------------------------------------------------
@@ -3170,12 +3144,10 @@ void AActor::ProcessDemoRecFunction( UFunction* Function, void* Parms, FFrame* S
 //
 void AGameInfo::execGetNetworkNumber( FFrame& Stack, RESULT_DECL )
 {
-	guard(AGameInfo::execNetworkNumber);
+	FGuardExec Guard(TEXT("AGameInfo::execNetworkNumber"), Stack);
 	P_FINISH;
 
 	*(FString*)Result = XLevel->NetDriver ? XLevel->NetDriver->LowLevelGetNetworkNumber() : FString(TEXT(""));
-
-	unguardexec;
 }
 
 //
@@ -3183,7 +3155,7 @@ void AGameInfo::execGetNetworkNumber( FFrame& Stack, RESULT_DECL )
 //
 void AGameInfo::execParseKillMessage( FFrame& Stack, RESULT_DECL )
 {
-	guard(AGameInfo::execParseKillMessage);
+	FGuardExec Guard(TEXT("AGameInfo::execParseKillMessage"), Stack);
 	P_GET_STR(KillerName);
 	P_GET_STR(VictimName);
 	P_GET_STR(KillMessage);
@@ -3212,8 +3184,6 @@ void AGameInfo::execParseKillMessage( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(FString*)Result = Message;
-
-	unguardexec;
 }
 
 void AGameInfo::execLoadSRGrammar( FFrame& Stack, RESULT_DECL )
@@ -3234,7 +3204,7 @@ void AGameInfo::execLoadSRGrammar( FFrame& Stack, RESULT_DECL )
 
 void AActor::execMultiply_ColorFloat( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execMultiply_ColorFloat);
+	guardexecSlow(AActor::execMultiply_ColorFloat);
 
 	P_GET_COLOR(A);
 	P_GET_FLOAT(B);
@@ -3245,12 +3215,12 @@ void AActor::execMultiply_ColorFloat( FFrame& Stack, RESULT_DECL )
 	A.B = (BYTE) (A.B * B);
 	*(FColor*)Result = A;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 
 void AActor::execMultiply_FloatColor( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execMultiply_FloatColor);
+	guardexecSlow(AActor::execMultiply_FloatColor);
 
 	P_GET_FLOAT (A);
 	P_GET_COLOR(B);
@@ -3261,12 +3231,12 @@ void AActor::execMultiply_FloatColor( FFrame& Stack, RESULT_DECL )
 	B.B = (BYTE) (B.B * A);
 	*(FColor*)Result = B;
 
-	unguardexecSlow;
+	unguardSlow;
 }	
 
 void AActor::execAdd_ColorColor( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execAdd_ColorColor);
+	guardexecSlow(AActor::execAdd_ColorColor);
 
 	P_GET_COLOR(A);
 	P_GET_COLOR(B);
@@ -3277,12 +3247,12 @@ void AActor::execAdd_ColorColor( FFrame& Stack, RESULT_DECL )
 	A.B = A.B + B.B;
 	*(FColor*)Result = A;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSubtract_ColorColor( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSubtract_ColorColor);
+	guardexecSlow(AActor::execSubtract_ColorColor);
 
 	P_GET_COLOR(A);
 	P_GET_COLOR(B);
@@ -3293,7 +3263,7 @@ void AActor::execSubtract_ColorColor( FFrame& Stack, RESULT_DECL )
 	A.B = A.B - B.B;
 	*(FColor*)Result = A;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 // gam ---
@@ -3333,18 +3303,18 @@ void AActor::execGetUrlOption( FFrame& Stack, RESULT_DECL )
 
 void AVolume::execEncompasses( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execEncompasses);
+	guardexecSlow(AActor::execEncompasses);
 
 	P_GET_ACTOR(InActor);
 	P_FINISH;
 
 	*(DWORD*)Result = Encompasses(InActor->Location);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AHUD::execDraw3DLine( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AHUD::execDraw3DLine);
+	guardexecSlow(AHUD::execDraw3DLine);
 
 	P_GET_VECTOR(Start);
 	P_GET_VECTOR(End);
@@ -3360,12 +3330,12 @@ void AHUD::execDraw3DLine( FFrame& Stack, RESULT_DECL )
 			LineBatcher.DrawLine(Start,End,LineColor);
 		}
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AHUD::execDrawCanvasLine( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AHUD::execDrawCanvasLine);
+	guardexecSlow(AHUD::execDrawCanvasLine);
 
 	P_GET_FLOAT(X1);
 	P_GET_FLOAT(Y1);
@@ -3384,12 +3354,12 @@ void AHUD::execDrawCanvasLine( FFrame& Stack, RESULT_DECL )
 			CanvasUtil.DrawLine(X1, Y1, X2, Y2, LineColor);	
 		}
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AHUD::execStaticDrawCanvasLine( FFrame& Stack, RESULT_DECL )
 {
-	guard(AHUD::StaticDrawCanvasLine);
+	FGuardExec Guard(TEXT("AHUD::StaticDrawCanvasLine"), Stack);
 
 	P_GET_OBJECT(UCanvas,C);
 	P_GET_FLOAT(X1);
@@ -3407,8 +3377,6 @@ void AHUD::execStaticDrawCanvasLine( FFrame& Stack, RESULT_DECL )
 	}
 	else debugf(TEXT("StaticDrawCanvasLine: None value specified for Canvas parameter"));
 
-
-	unguardexec;
 }
 
 /*---------------------------------------------------------------------------------------
@@ -3454,7 +3422,7 @@ AActor* AActor::GetProjectorBase()
 
 void AActor::execGetRenderBoundingSphere(FFrame& Stack,RESULT_DECL)
 {
-	guard(AActor::execGetRenderBoundingSphere);
+	FGuardExec Guard(TEXT("AActor::execGetRenderBoundingSphere"), Stack);
 
 	P_FINISH;
 
@@ -3466,8 +3434,6 @@ void AActor::execGetRenderBoundingSphere(FFrame& Stack,RESULT_DECL)
 		_LocalToWorld = LocalToWorld();
 
 	*(FSphere*)Result = GetPrimitive()->GetRenderBoundingSphere(this).TransformBy(_LocalToWorld);
-
-	unguardexec;
 }
 
 //

@@ -207,12 +207,10 @@ void UEngine::SetProgress( const TCHAR* CmdStr,  const TCHAR* Str1, const TCHAR*
 //
 void UEngine::Serialize( FArchive& Ar )
 {
-	guard(UGameEngine::Serialize);
+	FGuardObj Guard(TEXT("UGameEngine::Serialize"), this);
 
 	Super::Serialize( Ar );
 	Ar << Cylinder << Client << Audio << GRenDev;
-
-	unguardobj;
 }
 
 INT UEngine::AnotherDummyFunctionToBreakCompatibility( INT i )

@@ -67,9 +67,7 @@ INT MotionChunk::CalculateMemFootprint( UBOOL RenderDataOnly )
 
 UMeshAnimation::UMeshAnimation()
 {
-	guard(UMeshAnimation::UMeshAnimation);
-	
-	unguardobj;
+	FGuardObj Guard(TEXT("UMeshAnimation::UMeshAnimation"), this);
 }
 
 void UMeshAnimation::PostLoad()
@@ -288,7 +286,7 @@ void UMeshAnimation::ConformBones( UMeshAnimation* DestAnimObject, USkeletalMesh
 
 void UMeshAnimation::Serialize( FArchive& Ar )
 {
-	guard(UMeshAnimation::Serialize);
+	FGuardObj Guard(TEXT("UMeshAnimation::Serialize"), this);
 	Super::Serialize(Ar);
 	Ar << InternalVersion;
 	Ar << RefBones;	
@@ -305,7 +303,6 @@ void UMeshAnimation::Serialize( FArchive& Ar )
 			AnimSeqs.Empty();
 			GRepairedAsset( this, Rule );
 		}
-	unguardobj;
 }
 
 // GetTrackRotPos reads the key a time falls on, and the first key when there is one or none.
@@ -327,8 +324,7 @@ IMPLEMENT_CLASS(UMeshAnimation);
 // Stub legacy object
 void UAnimation::Serialize( FArchive& Ar )
 {
-	guard(UAnimation::Serialize);
-	unguardobj;
+	FGuardObj Guard(TEXT("UAnimation::Serialize"), this);
 }
 IMPLEMENT_CLASS(UAnimation);
 
@@ -432,7 +428,7 @@ void ComputeSkinVerts( USkeletalMesh* Mesh, USkeletalMeshInstance* MInst, void* 
 
 void USkeletalMesh::Serialize( FArchive& Ar )
 {
-	guard(USkeletalMesh::Serialize);
+	FGuardObj Guard(TEXT("USkeletalMesh::Serialize"), this);
 	Super::Serialize(Ar);
 
 	// On saving, LOD mesh's Serialize (our Super::Serialize) will have stamped the object witht he current internal mesh version number.
@@ -531,8 +527,6 @@ void USkeletalMesh::Serialize( FArchive& Ar )
 			RawFaceLevel.Detach();
 			GRepairedAsset( this, Rule );
 		}
-
-	unguardobj;
 }
 
 // The rules follow what skinning, drawing, attachment and bone collision read without checking.

@@ -308,7 +308,7 @@ UBOOL AUdpLink::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 //
 void AUdpLink::execReadText( FFrame& Stack, RESULT_DECL )
 {
-	guard(AUdpLink::execReadText);
+	FGuardExec Guard(TEXT("AUdpLink::execReadText"), Stack);
 	P_GET_STRUCT_REF( FIpAddr, Addr );
 	P_GET_STR_REF( Str );
 	P_FINISH;
@@ -337,8 +337,6 @@ void AUdpLink::execReadText( FFrame& Stack, RESULT_DECL )
 		return;
 	}
 	*(DWORD*)Result = 0;
-
-	unguardexec;
 }
 
 //
@@ -346,7 +344,7 @@ void AUdpLink::execReadText( FFrame& Stack, RESULT_DECL )
 //
 void AUdpLink::execReadBinary( FFrame& Stack, RESULT_DECL )
 {
-	guard(AUdpLink::execReadBinary);
+	FGuardExec Guard(TEXT("AUdpLink::execReadBinary"), Stack);
 	P_GET_STRUCT_REF(FIpAddr, Addr);
 	P_GET_INT(Count);
 	P_GET_ARRAY_REF(BYTE,B);
@@ -372,8 +370,6 @@ void AUdpLink::execReadBinary( FFrame& Stack, RESULT_DECL )
 		return;
 	}
 	*(DWORD*)Result = 0;
-
-	unguardexec;
 }
 
 //

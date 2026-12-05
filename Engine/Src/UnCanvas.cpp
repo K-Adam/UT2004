@@ -455,7 +455,7 @@ void UCanvas::WrapStringToArray( const TCHAR *Text, TArray<FString> *OutArray, f
 
 void UCanvas::execWrapStringToArray( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execWrapStringToArray);
+	FGuardExec Guard(TEXT("UCanvas::execWrapStringToArray"), Stack);
 	P_GET_STR(InText);
 	P_GET_TARRAY_REF(OutArray, FString);
 	P_GET_FLOAT(Width);
@@ -463,8 +463,6 @@ void UCanvas::execWrapStringToArray( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	WrapStringToArray(*InText, OutArray, Width, NULL, EOL[0]);
-
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execWrapStringToArray );
 
@@ -474,7 +472,7 @@ IMPLEMENT_FUNCTION( UCanvas, -1, execWrapStringToArray );
 //
 void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, FLOAT ScaleX, FLOAT ScaleY, UBOOL Center, const TCHAR* Text ) // gam
 {
-	guard(UCanvas::WrappedPrint);
+	TGuard Guard(TEXT("UCanvas::WrappedPrint"), [&]{ return FString::Printf( TEXT("(%s)"), Text ); });
 
 	if( ClipX<0 || ClipY<0 || !Font )
 		return;
@@ -534,8 +532,6 @@ void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, F
 			Text++;
 	}
 	while( *Text );
-
-	unguardf(( TEXT("(%s)"), Text ));
 }
 
 /*-----------------------------------------------------------------------------
@@ -739,7 +735,7 @@ void UCanvas::Destroy()
 
 void UCanvas::execStrLen( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execStrLen);
+	FGuardExec Guard(TEXT("UCanvas::execStrLen"), Stack);
 
 	P_GET_STR(InText);
 	P_GET_FLOAT_REF(XL);
@@ -757,14 +753,12 @@ void UCanvas::execStrLen( FFrame& Stack, RESULT_DECL )
 	CurX = OldCurX;
 	*XL = XLi;
 	*YL = YLi;
-
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 464, execStrLen );
 
 void UCanvas::execDrawText( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawText);
+	FGuardExec Guard(TEXT("UCanvas::execDrawText"), Stack);
 	P_GET_STR(InText);
 	P_GET_UBOOL_OPTX(CR,1);
 	P_FINISH;
@@ -789,14 +783,12 @@ void UCanvas::execDrawText( FFrame& Stack, RESULT_DECL )
 		CurY += CurYL;
 		CurYL = 0;
 	}
-
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 465, execDrawText );
 
 void UCanvas::execDrawTile( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawTile);
+	FGuardExec Guard(TEXT("UCanvas::execDrawTile"), Stack);
 	P_GET_OBJECT(UMaterial,Mat);
 	P_GET_FLOAT(XL);
 	P_GET_FLOAT(YL);
@@ -827,7 +819,6 @@ void UCanvas::execDrawTile( FFrame& Stack, RESULT_DECL )
 	);
 	CurX += XL + SpaceX;
 	CurYL = Max(CurYL,YL);
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 466, execDrawTile );
 
@@ -860,7 +851,7 @@ void UCanvas::DrawActor( AActor* Actor, UBOOL WireFrame, UBOOL ClearZ, FLOAT Dis
 
 void UCanvas::execDrawActor( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawActor);
+	FGuardExec Guard(TEXT("UCanvas::execDrawActor"), Stack);
 
 	P_GET_OBJECT(AActor, Actor);
 	P_GET_UBOOL(WireFrame);
@@ -869,8 +860,6 @@ void UCanvas::execDrawActor( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
     DrawActor( Actor, WireFrame, ClearZ, DisplayFOV ); // gam
-
-	unguardexec;
 }
 
 IMPLEMENT_FUNCTION( UCanvas, 467, execDrawActor );
@@ -879,7 +868,7 @@ IMPLEMENT_FUNCTION( UCanvas, 467, execDrawActor );
 
 void UCanvas::execDrawActorClipped( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawActorClipped);
+	FGuardExec Guard(TEXT("UCanvas::execDrawActorClipped"), Stack);
 
 	P_GET_OBJECT(AActor, Actor);
 	P_GET_UBOOL(WireFrame);
@@ -917,15 +906,13 @@ void UCanvas::execDrawActorClipped( FFrame& Stack, RESULT_DECL )
 	Viewport->Actor->RendMap = OldRendMap;
 
 	Viewport->RI->SetViewport(0,0,Viewport->SizeX, Viewport->SizeY);
-
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execDrawActorClipped );
 
 
 void UCanvas::execDrawTileClipped( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawTileClipped);
+	FGuardExec Guard(TEXT("UCanvas::execDrawTileClipped"), Stack);
 	P_GET_OBJECT(UMaterial,Mat);
 	P_GET_FLOAT(XL);
 	P_GET_FLOAT(YL);
@@ -974,14 +961,12 @@ void UCanvas::execDrawTileClipped( FFrame& Stack, RESULT_DECL )
 		CurX += XL + SpaceX;
 		CurYL = Max(CurYL,YL);
 	}
-
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 468, execDrawTileClipped );
 
 void UCanvas::execDrawTextClipped( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawTextClipped);
+	FGuardExec Guard(TEXT("UCanvas::execDrawTextClipped"), Stack);
 	P_GET_STR(InText);
 	P_GET_UBOOL_OPTX(CheckHotKey, 0);
 	P_FINISH;
@@ -996,14 +981,12 @@ void UCanvas::execDrawTextClipped( FFrame& Stack, RESULT_DECL )
 
 	FPlane DrawColor = Color.Plane();
 	DrawString( this, Font, FontScaleX, FontScaleY, (INT) CurX, (INT) CurY, *InText, DrawColor, 1, CheckHotKey ); // gam
-
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 469, execDrawTextClipped );
 
 void UCanvas::execTextSize( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execTextSize);
+	FGuardExec Guard(TEXT("UCanvas::execTextSize"), Stack);
 	P_GET_STR(InText);
 	P_GET_FLOAT_REF(XL);
 	P_GET_FLOAT_REF(YL);
@@ -1016,8 +999,6 @@ void UCanvas::execTextSize( FFrame& Stack, RESULT_DECL )
 	}
 
 	ClippedStrLen( Font, FontScaleX, FontScaleY, *XL, *YL, *InText );
-	
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 470, execTextSize );
 
@@ -1026,7 +1007,7 @@ IMPLEMENT_FUNCTION( UCanvas, 470, execTextSize );
 // Edited by Brandon Reinhart
 void UCanvas::execDrawPortal( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawPortal);
+	FGuardExec Guard(TEXT("UCanvas::execDrawPortal"), Stack);
 	P_GET_INT(X);
 	P_GET_INT(Y);
 	P_GET_INT(Width);
@@ -1071,14 +1052,12 @@ void UCanvas::execDrawPortal( FFrame& Stack, RESULT_DECL )
 
 	Viewport->Actor->FovAngle = SavedFovAngle;
 	Viewport->RI->PopState();
-
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 480, execDrawPortal );
 
 void UCanvas::execWorldToScreen( FFrame& Stack, RESULT_DECL ) // sjs
 {
-	guard(UCanvas::execWorldToScreen);
+	FGuardExec Guard(TEXT("UCanvas::execWorldToScreen"), Stack);
 	P_GET_VECTOR(Location);							// Location holds the vector to project
 	P_FINISH;
 
@@ -1098,13 +1077,12 @@ void UCanvas::execWorldToScreen( FFrame& Stack, RESULT_DECL ) // sjs
 	FCanvasUtil			CanvasUtil(&View->RenderTarget,View->RI);
 
 	*(FVector*)Result = CanvasUtil.ScreenToCanvas.TransformFVector(SceneNode.Project(Location));
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execWorldToScreen );
 
 void UCanvas::execGetCameraLocation( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execGetCameraLocation);
+	FGuardExec Guard(TEXT("UCanvas::execGetCameraLocation"), Stack);
 
 	P_GET_VECTOR_REF(CameraLocation);
 	P_GET_ROTATOR_REF(CameraRotation);
@@ -1123,8 +1101,6 @@ void UCanvas::execGetCameraLocation( FFrame& Stack, RESULT_DECL )
 	AActor*		ViewActor = NULL;
 
 	CameraActor->eventPlayerCalcView(ViewActor, *CameraLocation, *CameraRotation);
-	
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execGetCameraLocation );
 
@@ -1153,7 +1129,7 @@ void UCanvas::SetScreenLight( INT Index, const FVector& Position, FColor Color, 
 
 void UCanvas::execSetScreenLight( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execSetScreenLight);
+	FGuardExec Guard(TEXT("UCanvas::execSetScreenLight"), Stack);
 	P_GET_INT(Index);
 	P_GET_VECTOR(Position);
     P_GET_STRUCT(FColor, Color);
@@ -1161,22 +1137,18 @@ void UCanvas::execSetScreenLight( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
     SetScreenLight( Index, Position, Color, Radius ); // gam
-    
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execSetScreenLight );
 
 void UCanvas::execSetScreenProjector( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execSetScreenProjector);
+	FGuardExec Guard(TEXT("UCanvas::execSetScreenProjector"), Stack);
 	P_GET_INT(index);
 	P_GET_VECTOR(position);
 	P_GET_STRUCT(FColor,color);
 	P_GET_FLOAT(radius);
 	P_GET_OBJECT(UTexture,pTex);
 	P_FINISH;
-
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execSetScreenProjector );
 
@@ -1262,7 +1234,7 @@ void UCanvas::DrawScreenActor( AActor* Actor, UBOOL WireFrame, UBOOL ClearZ, FLO
 
 void UCanvas::execDrawScreenActor( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawScreenActor);
+	FGuardExec Guard(TEXT("UCanvas::execDrawScreenActor"), Stack);
 
 	P_GET_OBJECT(AActor, Actor);
 	P_GET_FLOAT_OPTX(DisplayFOV, Viewport->Actor->FovAngle);
@@ -1271,27 +1243,24 @@ void UCanvas::execDrawScreenActor( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
     DrawScreenActor( Actor, WireFrame, ClearZ, DisplayFOV ); // gam
-
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execDrawScreenActor );
 
 void UCanvas::execClear( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execClear);
+	FGuardExec Guard(TEXT("UCanvas::execClear"), Stack);
     P_GET_UBOOL_OPTX(ClearRGB,1);
     P_GET_UBOOL_OPTX(ClearZ,1);
 	P_FINISH;
     if ( pCanvasUtil )
         pCanvasUtil->Flush();
 	Viewport->RI->Clear(ClearRGB,FColor(0,0,0),ClearZ,1.0f);
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execClear );
 
 void UCanvas::execWrapText( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execWrapText);
+	FGuardExec Guard(TEXT("UCanvas::execWrapText"), Stack);
     P_GET_STR_REF(pText);
     P_GET_STR_REF(pLine);
     P_GET_FLOAT(DX);
@@ -1359,28 +1328,24 @@ void UCanvas::execWrapText( FFrame& Stack, RESULT_DECL )
 		else
 			Width += (FLOAT)(W) * FontScaleX;
     }
-
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execWrapText );
 
 void UCanvas::execDrawTilePartialStretched( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawTilePartialStretched);
+	FGuardExec Guard(TEXT("UCanvas::execDrawTilePartialStretched"), Stack);
 	P_GET_OBJECT(UMaterial, Mat);
 	P_GET_FLOAT(XL);
 	P_GET_FLOAT(YL);
 	P_FINISH;
 
 	DrawTileStretchedOrScaled(Mat, CurX, CurY, XL, YL, INDEX_NONE, INDEX_NONE );
-
-	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, INDEX_NONE, execDrawTilePartialStretched );
 
 void UCanvas::execDrawTileStretched( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawTileStretched);
+	FGuardExec Guard(TEXT("UCanvas::execDrawTileStretched"), Stack);
 
 	P_GET_OBJECT(UMaterial,Mat);
 	P_GET_FLOAT(AWidth);
@@ -1388,8 +1353,6 @@ void UCanvas::execDrawTileStretched( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	DrawTileStretched(Mat,CurX, CurY, AWidth, AHeight);
-
-	unguardexec;
 
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execDrawTileStretched );
@@ -1554,7 +1517,7 @@ void UCanvas::DrawTileStretchedOrScaled( UMaterial* Mat, FLOAT Left, FLOAT Top, 
 
 void UCanvas::execDrawTileScaled( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawTileStretched);
+	FGuardExec Guard(TEXT("UCanvas::execDrawTileStretched"), Stack);
 
 	P_GET_OBJECT(UMaterial,Mat);
 	P_GET_FLOAT(NewXScale);
@@ -1562,8 +1525,6 @@ void UCanvas::execDrawTileScaled( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	DrawTileScaled(Mat,CurX,CurY,NewXScale,NewYScale);
-
-	unguardexec;
 
 }
 
@@ -1607,7 +1568,7 @@ IMPLEMENT_FUNCTION( UCanvas, -1, execDrawTileJustified );
 
 void UCanvas::execDrawTileJustified( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawTileJustified);
+	FGuardExec Guard(TEXT("UCanvas::execDrawTileJustified"), Stack);
 	P_GET_OBJECT(UMaterial,Mat);
 	P_GET_BYTE(Just);
 	P_GET_FLOAT(AWidth);
@@ -1615,8 +1576,6 @@ void UCanvas::execDrawTileJustified( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	DrawTileJustified(Mat, CurX, CurY, AWidth, AHeight, Just);
-
-	unguardexec;
 }
 
 
@@ -1695,7 +1654,7 @@ IMPLEMENT_FUNCTION( UCanvas, -1, execDrawTextJustified );
 
 void UCanvas::execDrawTextJustified( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawTextJustified);
+	FGuardExec Guard(TEXT("UCanvas::execDrawTextJustified"), Stack);
 	P_GET_STR(InText);
 	P_GET_BYTE(Just);
 	P_GET_FLOAT(X1);
@@ -1705,8 +1664,6 @@ void UCanvas::execDrawTextJustified( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	DrawTextJustified(Just,X1,Y1,X2,Y2, TEXT("%s"),*InText);
-
-	unguardexec;
 }
 
 

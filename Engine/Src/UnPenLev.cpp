@@ -235,9 +235,9 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 		Parse( Text, TEXT("FLAGS="), Info.PackageFlags );
 		Parse( Text, TEXT("PKG="), PackageName, ARRAY_COUNT(PackageName) );
 		Parse( Text, TEXT("FNAME="), Info.URL );
-		guard(CreateUsesPackage);
+		{ TGuard Guard(TEXT("CreateUsesPackage"), [&]{ return FString::Printf( TEXT("PackageName=(%s) Text=(%s)"),PackageName,Text ); });
 		Info.Parent = CreatePackage(NULL,PackageName);
-		unguardf((TEXT("PackageName=(%s) Text=(%s)"),PackageName,Text));
+		}
 	}
 	else if( ParseCommand(&Text,TEXT("USERFLAG")) )
 	{

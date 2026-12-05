@@ -31,7 +31,7 @@ AActor* ULevel::SpawnActor
 	UBOOL			bNoFail
 )
 {
-	guard(ULevel::SpawnActor);
+	TGuard Guard(TEXT("ULevel::SpawnActor"), [&]{ return FString::Printf( TEXT("(%s)"), Class->GetName() ); });
 
     if( GetFlags() & RF_Unreachable )
         return NULL;
@@ -177,7 +177,6 @@ AActor* ULevel::SpawnActor
 		Actor->eventPostNetBeginPlay();
 
 	return Actor;
-	unguardf(( TEXT("(%s)"), Class->GetName() ));
 }
 
 //
@@ -229,7 +228,7 @@ UBOOL ULevel::EditorDestroyActor( AActor* ThisActor )
 //
 UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
 {
-	guard(ULevel::DestroyActor);
+	TGuard Guard(TEXT("ULevel::DestroyActor"), [&]{ return FString::Printf( TEXT("(%s)"), ThisActor->GetFullName() ); });
 	check(ThisActor);
 	check(ThisActor->IsValid());
 	// In-game deletion rules.
@@ -400,7 +399,6 @@ UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
 
 	// Return success.
 	return 1;
-	unguardf(( TEXT("(%s)"), ThisActor->GetFullName() ));
 }
 
 //
@@ -1012,7 +1010,7 @@ UBOOL ULevel::MoveActor
 	UBOOL			bNoFail
 )
 {
-	guard(ULevel::MoveActor);
+	TGuard Guard(TEXT("ULevel::MoveActor"), [&]{ return FString::Printf( TEXT("%s "),Actor->GetName() ); });
 	check(Actor!=NULL);
 	if( (Actor->bStatic || !Actor->bMovable) && !GIsEditor )
 		return 0;
@@ -1341,7 +1339,6 @@ UBOOL ULevel::MoveActor
 	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
 
 	return Hit.Time>0.f;
-	unguardf((TEXT("%s "),Actor->GetName()));
 }
 
 void AActor::NotifyBump(AActor *Other)

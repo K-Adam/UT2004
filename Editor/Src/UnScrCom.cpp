@@ -6277,7 +6277,7 @@ void FScriptCompiler::SkipStatements( int SubCount, const TCHAR* ErrorTag  )
 //
 void FScriptCompiler::CompileSecondPass( UStruct* Node )
 {
-	guard(FScriptCompiler::CompileSecondPass);
+	TGuard Guard(TEXT("FScriptCompiler::CompileSecondPass"), [&]{ return FString::Printf( TEXT("(%s)"), Node->GetFullName() ); });
 
 	// Restore code pointer to where it was saved in the parsing pass.
 	INT StartNestLevel = NestLevel;
@@ -6459,7 +6459,6 @@ void FScriptCompiler::CompileSecondPass( UStruct* Node )
 		// Pop the nesting.
 		PopNest( NewNest, Node->GetClass()->GetName() );
 	}
-	unguardf(( TEXT("(%s)"), Node->GetFullName() ));
 }
 
 void InitReplication( UClass* Class, UStruct* Node )
@@ -6538,7 +6537,7 @@ UBOOL FScriptCompiler::CompileScript
 	INT			InPass
 )
 {
-	guard(FScriptCompiler::CompileScript);
+	TGuard Guard(TEXT("FScriptCompiler::CompileScript"), [&]{ return FString::Printf( TEXT("(%s, Pass %i, Line %i)"), Class->GetFullName(), InPass, InputLine ); });
 	Booting       = InBooting;
 	Class         = InClass;
 	Pass	      = InPass;
@@ -6760,7 +6759,6 @@ UBOOL FScriptCompiler::CompileScript
     // --- gam
 
 	return Success;
-	unguardf(( TEXT("(%s, Pass %i, Line %i)"), Class->GetFullName(), InPass, InputLine ));
 }
 
 /*-----------------------------------------------------------------------------
@@ -7132,7 +7130,7 @@ UBOOL UEditorEngine::MakeScripts( UClass* BaseClass, FFeedbackContext* Warn, UBO
 //
 UBOOL UEditorEngine::CheckScripts( FFeedbackContext* Warn, UClass* Class, FOutputDevice& Ar )
 {
-	guard(UEditorEngine::CheckScripts);
+	TGuard Guard(TEXT("UEditorEngine::CheckScripts"), [&]{ return FString::Printf( TEXT("(%s)"), Class->GetName() ); });
 	check(Class);
 
 	// Skip if not a scripted class.
@@ -7176,7 +7174,6 @@ UBOOL UEditorEngine::CheckScripts( FFeedbackContext* Warn, UClass* Class, FOutpu
 
 	// Everything here is up to date.
 	return 1;
-	unguardf(( TEXT("(%s)"), Class->GetName() ));
 }
 
 

@@ -204,19 +204,18 @@ private:
 	}
 	FArchive& operator<<( UObject*& Object )
 	{
-		guard(ULinkerLoad<<UObject);
+		TGuard Guard(TEXT("ULinkerLoad<<UObject"), [&]{ return FString::Printf( TEXT("(%s %i))"), GetFullName(), Tell() ); });
 		INT Index;
 		*Loader << AR_INDEX(Index);
 		UObject* Temporary = IndexToObject( Index );
 		appMemcpy(&Object, &Temporary, sizeof(UObject*));
 
 		return *this;
-		unguardf(( TEXT("(%s %i))"), GetFullName(), Tell() ));
 	}
 
 	FArchive& operator<<( FName& Name )
 	{
-		guard(ULinkerLoad<<FName);
+		TGuard Guard(TEXT("ULinkerLoad<<FName"), [&]{ return FString::Printf( TEXT("(%s %i))"), GetFullName(), Tell() ); });
 
 		NAME_INDEX NameIndex;
 		*Loader << AR_INDEX(NameIndex);
@@ -227,7 +226,6 @@ private:
 		appMemcpy(&Name, &Temporary, sizeof(FName));
 
 		return *this;
-		unguardf(( TEXT("(%s %i))"), GetFullName(), Tell() ));
 	}
 };
 
@@ -257,17 +255,17 @@ class ULinkerSave : public ULinker, public FArchive
 	INT MapObject( UObject* Object );
 	FArchive& operator<<( FName& Name )
 	{
-		guardSlow(ULinkerSave<<FName);
+		guardobjSlow(ULinkerSave<<FName);
 		INT Save = NameIndices(Name.GetIndex());
 		return *this << AR_INDEX(Save);
-		unguardobjSlow;
+		unguardSlow;
 	}
 	FArchive& operator<<( UObject*& Obj )
 	{
-		guardSlow(ULinkerSave<<UObject);
+		guardobjSlow(ULinkerSave<<UObject);
 		INT Save = Obj ? ObjectIndices(Obj->GetIndex()) : 0;
 		return *this << AR_INDEX(Save);
-		unguardobjSlow;
+		unguardSlow;
 	}
 	void Seek( INT InPos );
 	INT Tell();

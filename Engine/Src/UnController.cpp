@@ -31,7 +31,7 @@ enum EAIFunctions
 
 void APlayerController::execCheckSpeedHack( FFrame& Stack, RESULT_DECL )
 {
-	guard(APlayerController::execCheckSpeedHack);
+	FGuardExec Guard(TEXT("APlayerController::execCheckSpeedHack"), Stack);
 
 	P_GET_FLOAT(NewDeltaTime);
 	P_FINISH;
@@ -89,8 +89,6 @@ void APlayerController::execCheckSpeedHack( FFrame& Stack, RESULT_DECL )
 			}
 		}
     }
-
-	unguardexec;
 }
  
 void AController::Spawned()
@@ -282,7 +280,7 @@ FLOAT FindRandomPath( ANavigationPoint* CurrentNode, APawn* seeker, FLOAT bestWe
 //----------------------------------------------------------------------------------
 void APlayerController::execSetNetSpeed( FFrame& Stack, RESULT_DECL )
 {
-	guard(APlayerController::execSetNetSpeed);
+	FGuardExec Guard(TEXT("APlayerController::execSetNetSpeed"), Stack);
 
 	P_GET_INT(NewSpeed);
 	P_FINISH;
@@ -290,12 +288,11 @@ void APlayerController::execSetNetSpeed( FFrame& Stack, RESULT_DECL )
 	UNetDriver* Driver = GetLevel()->NetDriver;
 	if( Player && (NewSpeed>1800) && Driver && Driver->ServerConnection )
 		Player->CurrentNetSpeed = Driver->ServerConnection->CurrentNetSpeed = Clamp( NewSpeed, 1800, Driver->MaxClientRate );
-	unguardexec;
 }
 
 void APlayerController::execGetDefaultURL( FFrame& Stack, RESULT_DECL )
 {
-	guard(APlayerController::execGetDefaultURL);
+	FGuardExec Guard(TEXT("APlayerController::execGetDefaultURL"), Stack);
 
 	P_GET_STR(Option);
 	P_FINISH;
@@ -304,12 +301,11 @@ void APlayerController::execGetDefaultURL( FFrame& Stack, RESULT_DECL )
 	URL.LoadURLConfig( TEXT("DefaultPlayer"), TEXT("User") );
 
 	*(FString*)Result = FString( URL.GetOption(*(Option + FString(TEXT("="))), TEXT("")) );
-	unguardexec;
 }
 
 void APlayerController::execGetEntryLevel( FFrame& Stack, RESULT_DECL )
 {
-	guard(APlayerController::execGetEntryLevel);
+	FGuardExec Guard(TEXT("APlayerController::execGetEntryLevel"), Stack);
 	P_FINISH;
 
 	check(XLevel);
@@ -318,13 +314,11 @@ void APlayerController::execGetEntryLevel( FFrame& Stack, RESULT_DECL )
 	check(((UGameEngine*)(XLevel->Engine))->GEntry);
 
 	*(ALevelInfo**)Result = ((UGameEngine*)(XLevel->Engine))->GEntry->GetLevelInfo();
-
-	unguardexec;
 }
 
 void APlayerController::execSetViewTarget( FFrame& Stack, RESULT_DECL )
 {
-	guard(APlayerController::execSetViewTarget);
+	FGuardExec Guard(TEXT("APlayerController::execSetViewTarget"), Stack);
 
 	P_GET_ACTOR(NewViewTarget);
 	P_FINISH;
@@ -338,37 +332,33 @@ void APlayerController::execSetViewTarget( FFrame& Stack, RESULT_DECL )
 	GetViewTarget();
 	if ( ViewTarget == this )
 		RealViewTarget = NULL;
-	unguardexec;
 }
 
 void APlayerController::execResetKeyboard( FFrame& Stack, RESULT_DECL )
 {
-	guard(APlayerController::execResetKeyboard);
+	FGuardExec Guard(TEXT("APlayerController::execResetKeyboard"), Stack);
 
 	P_FINISH;
 
 	UViewport* Viewport = Cast<UViewport>(Player);
 	if( Viewport && Viewport->Input )
 		ResetConfig(Viewport->Input->GetClass());
-	unguardexec;
 }
 
 void APlayerController::execResetInput( FFrame& Stack, RESULT_DECL )
 {
-	guard(APlayerController::execResetInput);
+	FGuardExec Guard(TEXT("APlayerController::execResetInput"), Stack);
 
 	P_FINISH;
 
 	UViewport* Viewport = Cast<UViewport>(Player);
 	if ( Viewport && Viewport->Input )
 		Viewport->Input->ResetInput();
-
-	unguardexec;
 }
 
 void APickup::execAddToNavigation( FFrame& Stack, RESULT_DECL )
 {
-	guard(APickup::execAddToNavigation);
+	FGuardExec Guard(TEXT("APickup::execAddToNavigation"), Stack);
 
 	P_FINISH;
 
@@ -410,12 +400,11 @@ void APickup::execAddToNavigation( FFrame& Stack, RESULT_DECL )
 		PickupCache->InventoryCache = this;
 		PickupCache->InventoryDist = (Location - PickupCache->Location).Size();
 	}
-	unguardexec;
 }
 
 void APickup::execRemoveFromNavigation( FFrame& Stack, RESULT_DECL )
 {
-	guard(APickup::execRemoveFromNavigation);
+	FGuardExec Guard(TEXT("APickup::execRemoveFromNavigation"), Stack);
 
 	P_FINISH;
 
@@ -423,12 +412,11 @@ void APickup::execRemoveFromNavigation( FFrame& Stack, RESULT_DECL )
 		return;
 	if ( PickupCache->InventoryCache == this )
 		PickupCache->InventoryCache = NULL;
-	unguardexec;
 }
 
 void AController::execFindBestInventoryPath( FFrame& Stack, RESULT_DECL )
 {
-	guard(AController::execFindBestInventoryPath);
+	FGuardExec Guard(TEXT("AController::execFindBestInventoryPath"), Stack);
 
 	P_GET_FLOAT_REF(Weight);
 	P_FINISH;
@@ -471,12 +459,11 @@ void AController::execFindBestInventoryPath( FFrame& Stack, RESULT_DECL )
 	clock(GScriptCycles);
 
 	*(AActor**)Result = bestPath; 
-	unguardexec;
 }
 
 void APlayerController::execConsoleCommand( FFrame& Stack, RESULT_DECL )
 {
-	guard(APlayerController::execConsoleCommand);
+	FGuardExec Guard(TEXT("APlayerController::execConsoleCommand"), Stack);
 
 	P_GET_STR(Command);
 	P_GET_UBOOL_OPTX(bWriteToLog,0);
@@ -495,20 +482,18 @@ void APlayerController::execConsoleCommand( FFrame& Stack, RESULT_DECL )
 		Target->Exec( *Command, Ar );
 	if( !bWriteToLog )
 		StringResult = *StrOut;
-
-	unguardexec;
 }
 
 void AController::execStopWaiting( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execStopWaiting);
+	guardexecSlow(AController::execStopWaiting);
 
 	P_FINISH;
 
 	if( GetStateFrame()->LatentAction == EPOLL_Sleep )
 		LatentFloat = -1.f;
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /* CanSee()
@@ -518,13 +503,13 @@ peripheral vision
 
 void AController::execCanSee( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(APawn::execCanSee);
+	guardexecSlow(APawn::execCanSee);
 
 	P_GET_ACTOR(Other);
 	P_FINISH;
 
 	*(DWORD*)Result = SeePawn((APawn *)Other, false);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 APawn* APawn::GetVehicleBase()
@@ -543,7 +528,7 @@ Find the best pawn target for this controller to aim at.  Used for autoaiming.
 */
 void AController::execPickTarget( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execPickTarget);
+	guardexecSlow(AController::execPickTarget);
 
 	P_GET_FLOAT_REF(bestAim);
 	P_GET_FLOAT_REF(bestDist);
@@ -620,7 +605,7 @@ void AController::execPickTarget( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(APawn**)Result = pick; 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /* PickAnyTarget()
@@ -628,7 +613,7 @@ Find the best non-pawn target for this controller to aim at.  Used for autoaimin
 */
 void AController::execPickAnyTarget( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(APawn::execPickAnyTarget);
+	guardexecSlow(APawn::execPickAnyTarget);
 
 	P_GET_FLOAT_REF(bestAim);
 	P_GET_FLOAT_REF(bestDist);
@@ -665,7 +650,7 @@ void AController::execPickAnyTarget( FFrame& Stack, RESULT_DECL )
 		}
 
 	*(AActor**)Result = pick; 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /* AddController()
@@ -673,13 +658,13 @@ Add a controller to the controller list.  Called when controller is spawned.
 */
 void AController::execAddController( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execAddController);
+	guardexecSlow(AController::execAddController);
 
 	P_FINISH;
 
 	nextController = Level->ControllerList;
 	Level->ControllerList = this;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /* RemoveController()
@@ -687,7 +672,7 @@ Remove a controller from the controller list.  Called when controller is destroy
 */
 void AController::execRemoveController( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execRemoveController);
+	guardexecSlow(AController::execRemoveController);
 
 	P_FINISH;
 
@@ -707,7 +692,7 @@ void AController::execRemoveController( FFrame& Stack, RESULT_DECL )
 		}
 	}
 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /* execWaitForLanding()
@@ -715,14 +700,14 @@ wait until physics is not PHYS_Falling
 */
 void AController::execWaitForLanding( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execWaitForLanding);
+	guardexecSlow(AController::execWaitForLanding);
 
 	P_FINISH;
 
 	LatentFloat = 4.f;
 	if ( Pawn && (Pawn->Physics == PHYS_Falling) )
 		GetStateFrame()->LatentAction = AI_PollWaitForLanding;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AController::execPollWaitForLanding( FFrame& Stack, RESULT_DECL )
@@ -747,7 +732,7 @@ IMPLEMENT_LATENT_FUNCTION( AController, AI_PollWaitForLanding, execPollWaitForLa
 
 void AController::execPickWallAdjust( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execPickWallAdjust);
+	guardexecSlow(AController::execPickWallAdjust);
 
 	P_GET_VECTOR(HitNormal);
 	P_FINISH;
@@ -758,7 +743,7 @@ void AController::execPickWallAdjust( FFrame& Stack, RESULT_DECL )
 	*(DWORD*)Result = Pawn->PickWallAdjust(HitNormal, NULL);
 	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
 	clock(GScriptCycles);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /* FindStairRotation()
@@ -766,7 +751,7 @@ returns an integer to use as a pitch to orient player view along current ground 
 */
 void APlayerController::execFindStairRotation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(APlayerController::execFindStairRotation);
+	guardexecSlow(APlayerController::execFindStairRotation);
 
 	P_GET_FLOAT(deltaTime);
 	P_FINISH;
@@ -839,12 +824,12 @@ void APlayerController::execFindStairRotation( FFrame& Stack, RESULT_DECL )
 		stairRot = Rotation.Pitch;
 	}
 	*(DWORD*)Result = stairRot; 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AActor::execSuggestFallVelocity( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execSuggestFallVelocity);
+	guardexecSlow(AActor::execSuggestFallVelocity);
 
 	P_GET_VECTOR(Destination);
 	P_GET_VECTOR(Start);
@@ -853,12 +838,12 @@ void AActor::execSuggestFallVelocity( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	*(FVector*)Result = SuggestFallVelocity(Destination, Start, MaxXYSpeed, 0.f, MaxZ, MaxXYSpeed);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AController::execEAdjustJump( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execEAdjustJump);
+	guardexecSlow(AController::execEAdjustJump);
 
 	P_GET_FLOAT(BaseZ);
 	P_GET_FLOAT(XYSpeed);
@@ -868,12 +853,12 @@ void AController::execEAdjustJump( FFrame& Stack, RESULT_DECL )
 		*(FVector*)Result = Pawn->SuggestJumpVelocity(Destination, XYSpeed,BaseZ);
 	else
 		*(FVector*)Result = FVector(0.f,0.f,0.f);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AController::execactorReachable( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execActorReachable);
+	guardexecSlow(AController::execActorReachable);
 
 	P_GET_ACTOR(actor);
 	P_FINISH;
@@ -907,12 +892,12 @@ void AController::execactorReachable( FFrame& Stack, RESULT_DECL )
 	}
 	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
 	clock(GScriptCycles);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AController::execpointReachable( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execPointReachable);
+	guardexecSlow(AController::execPointReachable);
 
 	P_GET_VECTOR(point);
 	P_FINISH;
@@ -929,7 +914,7 @@ void AController::execpointReachable( FFrame& Stack, RESULT_DECL )
 	*(DWORD*)Result = Pawn->pointReachable(point);  
 	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
 	clock(GScriptCycles);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /* FindPathTo() and FindPathToward()
@@ -964,7 +949,7 @@ AActor* AController::FindPath(FVector point, AActor* goal, UBOOL bWeightDetours)
 
 void AController::execFindBestSuperPickup( FFrame& Stack, RESULT_DECL )
 {
-	guard(AController::execFindBestSuperPickup);
+	FGuardExec Guard(TEXT("AController::execFindBestSuperPickup"), Stack);
 
 	P_GET_FLOAT(MaxDist);
 	P_FINISH;
@@ -1003,23 +988,22 @@ void AController::execFindBestSuperPickup( FFrame& Stack, RESULT_DECL )
 	clock(GScriptCycles);
 
 	*(AActor**)Result = bestPath; 
-	unguardexec;
 }
 
 void AController::execFindPathTo( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execFindPathTo);
+	guardexecSlow(AController::execFindPathTo);
 
 	P_GET_VECTOR(point);
 	P_FINISH;
 
 	*(AActor**)Result = FindPath(point, NULL, false);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AController::execFindPathToward( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execFindPathToward);
+	guardexecSlow(AController::execFindPathToward);
 
 	P_GET_ACTOR(goal);
 	P_GET_UBOOL_OPTX(bWeightDetours, false);
@@ -1032,12 +1016,12 @@ void AController::execFindPathToward( FFrame& Stack, RESULT_DECL )
 		return;
 	}
 	*(AActor**)Result = FindPath(FVector(0,0,0), goal, bWeightDetours);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AController::execFindPathToIntercept( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execFindPathToIntercept);
+	guardexecSlow(AController::execFindPathToIntercept);
 
 	P_GET_ACTOR(goal);
 	P_GET_ACTOR(OtherRouteGoal);
@@ -1113,12 +1097,12 @@ void AController::execFindPathToIntercept( FFrame& Stack, RESULT_DECL )
 		ResultActor = FindPath(FVector(0.f,0.f,0.f), goalPawn, bWeightDetours);
 	}
 	*(AActor**)Result = ResultActor;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AController::execFindPathTowardNearest( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execFindPathTowardNearest);
+	guardexecSlow(AController::execFindPathTowardNearest);
 
 	P_GET_OBJECT(UClass,GoalClass);
 	P_GET_UBOOL_OPTX(bWeightDetours, false);
@@ -1143,7 +1127,7 @@ void AController::execFindPathTowardNearest( FFrame& Stack, RESULT_DECL )
 		*(AActor**)Result = FindPath(FVector(0,0,0), Found, bWeightDetours);
 	else
 		*(AActor**)Result = NULL;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /* FindRandomDest()
@@ -1152,7 +1136,7 @@ this destination is in the RouteCache.
 */
 void AController::execFindRandomDest( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execFindPathTo);
+	guardexecSlow(AController::execFindPathTo);
 
 	P_FINISH;
 
@@ -1171,23 +1155,23 @@ void AController::execFindRandomDest( FFrame& Stack, RESULT_DECL )
 	clock(GScriptCycles);
 
 	*(ANavigationPoint**)Result = bestPath; 
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AController::execLineOfSightTo( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execLineOfSightTo);
+	guardexecSlow(AController::execLineOfSightTo);
 
 	P_GET_ACTOR(Other);
 	P_FINISH;
 
 	*(DWORD*)Result = LineOfSightTo(Other);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AAIController::execWaitToSeeEnemy( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AAIController::execWaitToSeeEnemy);
+	guardexecSlow(AAIController::execWaitToSeeEnemy);
 
 	P_GET_VECTOR(dest);
 	P_GET_ACTOR_OPTX(viewfocus, NULL);
@@ -1198,7 +1182,7 @@ void AAIController::execWaitToSeeEnemy( FFrame& Stack, RESULT_DECL )
 		return;
 	Focus = Enemy;
 	GetStateFrame()->LatentAction = AI_PollWaitToSeeEnemy;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AAIController::execPollWaitToSeeEnemy( FFrame& Stack, RESULT_DECL )
@@ -1225,7 +1209,7 @@ Destination is set to a point
 */
 void AController::execMoveTo( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execMoveTo);
+	guardexecSlow(AController::execMoveTo);
 
 	P_GET_VECTOR(dest);
 	P_GET_ACTOR_OPTX(viewfocus, NULL);
@@ -1256,7 +1240,7 @@ void AController::execMoveTo( FFrame& Stack, RESULT_DECL )
 	AdjustLoc = Destination;
 	bAdvancedTactics = false;
 	Pawn->moveToward(Destination, NULL);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AController::execPollMoveTo( FFrame& Stack, RESULT_DECL )
@@ -1329,7 +1313,7 @@ void AController::CheckFears()
 
 void AController::execEndClimbLadder( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execEndClimbLadder);
+	guardexecSlow(AController::execEndClimbLadder);
 
 	P_FINISH;
 
@@ -1340,7 +1324,7 @@ void AController::execEndClimbLadder( FFrame& Stack, RESULT_DECL )
 			Pawn->SetAnchor(Cast<ANavigationPoint>(MoveTarget));
 		GetStateFrame()->LatentAction = 0;
 	}
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /* execInLatentExecution()
@@ -1349,17 +1333,17 @@ passed in LatentAction value
 */
 void AController::execInLatentExecution( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execInLatentExecution);
+	guardexecSlow(AController::execInLatentExecution);
 	P_GET_INT(LatentActionNumber);
 	P_FINISH;
 
 	*(DWORD*)Result = ( GetStateFrame()->LatentAction == LatentActionNumber );
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AController::execCanMakePathTo( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execCanMakePathTo);
+	guardexecSlow(AController::execCanMakePathTo);
 	P_GET_ACTOR(A);
 	P_FINISH;
 
@@ -1387,7 +1371,7 @@ void AController::execCanMakePathTo( FFrame& Stack, RESULT_DECL )
 	}
 
 	*(DWORD*)Result = Success;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 /* execMoveToward()
@@ -1396,7 +1380,7 @@ MoveTarget is set to goal
 */
 void AController::execMoveToward( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execMoveToward);
+	guardexecSlow(AController::execMoveToward);
 
 	P_GET_ACTOR(goal);
 	P_GET_ACTOR_OPTX(viewfocus, goal);
@@ -1539,7 +1523,7 @@ void AController::execMoveToward( FFrame& Stack, RESULT_DECL )
 	Pawn->NextPathRadius = 0.f;
 	if ( !bPreparingMove )
 		Pawn->moveToward(Destination, MoveTarget);
-	unguardexecSlow;
+	unguardSlow;
 }
 
 FVector AActor::GetDestination(AController *C)
@@ -1664,12 +1648,12 @@ turn toward Focus
 */
 void AController::execFinishRotation( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AController::execFinishRotation);
+	guardexecSlow(AController::execFinishRotation);
 
 	P_FINISH;
 
 	GetStateFrame()->LatentAction = AI_PollFinishRotation;
-	unguardexecSlow;
+	unguardSlow;
 }
 
 void AController::execPollFinishRotation( FFrame& Stack, RESULT_DECL )
@@ -2353,7 +2337,7 @@ void APlayerController::CleanupSubObjects()
 
 void APlayerController::execGetPlayerIDHash( FFrame& Stack, RESULT_DECL )
 {
-	guard(APlayerController::execGetPlayerIDHash);
+	FGuardExec Guard(TEXT("APlayerController::execGetPlayerIDHash"), Stack);
 
 	P_FINISH;
 
@@ -2383,6 +2367,4 @@ void APlayerController::execGetPlayerIDHash( FFrame& Stack, RESULT_DECL )
 		SecureKey += FString::Printf(TEXT("%02x"), HashDigest[i]);	
 	
 	*(FString*)Result = SecureKey;
-
-	unguardexec;
 }
