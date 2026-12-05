@@ -972,13 +972,14 @@ UBOOL AxEmitter::Tick( FLOAT deltaTime, ELevelTick TickType )
         else
             mDir = Rotation.Vector();
 
-        clock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
-		if ( mpIterator )
-		{
-			((ParticleIterator*)mpIterator)->Update(this);
-            UpdateXEmitterCollision(this);
-		}
-        unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
+        {
+	        clockScope(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
+			if ( mpIterator )
+			{
+				((ParticleIterator*)mpIterator)->Update(this);
+	            UpdateXEmitterCollision(this);
+			}
+        }
 		mNumUpdates++;
 	}
 
@@ -1032,18 +1033,19 @@ void AxEmitter::Render( FLevelSceneNode* Frame, FRenderInterface* RI )
 #if UNSEEN_SUSPEND
     if( mRegen == 0 && mpIterator && mTime > 0.0f )
     {
-        clock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
-        mT = mTime;
-        if ( mPosRelative )
-            mDir = FVector(1,0,0);        
-        else
-            mDir = Rotation.Vector();
-	    if ( mpIterator )
-	    {
-		    ((ParticleIterator*)mpIterator)->Update(this); // !! may cause pEmitter to become bDeleteMe
-            UpdateXEmitterCollision(this);
-	    }
-        unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
+        {
+	        clockScope(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
+	        mT = mTime;
+	        if ( mPosRelative )
+	            mDir = FVector(1,0,0);        
+	        else
+	            mDir = Rotation.Vector();
+		    if ( mpIterator )
+		    {
+			    ((ParticleIterator*)mpIterator)->Update(this); // !! may cause pEmitter to become bDeleteMe
+	            UpdateXEmitterCollision(this);
+		    }
+        }
 	    mNumUpdates++;
         mTime = 0.0f;
     }
@@ -1061,7 +1063,7 @@ void AxEmitter::Render( FLevelSceneNode* Frame, FRenderInterface* RI )
         return;
     }
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
 
 	DECLARE_STATIC_UOBJECT( UFinalBlend, FinalBlend, {} );
 
@@ -1117,7 +1119,6 @@ void AxEmitter::Render( FLevelSceneNode* Frame, FRenderInterface* RI )
     RI->SetTransform(TT_WorldToCamera, Frame->WorldToCamera);
 
     GStats.DWORDStats( GEngineStats.STATS_Particle_Particles ) += mNumActivePcl;
-    unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
 
     
     unguard;
@@ -1169,7 +1170,7 @@ void GetRandStaticMeshVertex( FVector& emitPos, AStaticMeshActor* sourceActor, F
     }
 
     
-	clock(MeshPclInitCycles);
+	clockScope(MeshPclInitCycles);
     // check for tri bounds that overlap radius, build list
     int prevCnt = cachedTriIndex.Num();
     if ( cachedOrigin != origin || cachedRadius != radius )
@@ -1222,7 +1223,6 @@ void GetRandStaticMeshVertex( FVector& emitPos, AStaticMeshActor* sourceActor, F
 
     emitPos = sourceActor->Location + rndPos;
 
-    unclock(MeshPclInitCycles);
 }
 
 IMPLEMENT_CLASS(AxEmitter);

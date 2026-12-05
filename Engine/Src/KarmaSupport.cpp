@@ -1486,21 +1486,23 @@ void MEAPI KTickLevelKarma(ULevel* level, FLOAT DeltaSeconds)
 		KUpdateRagdollTrilist(level->Ragdolls(i), 0);
 
 	KSetSecName(TEXT("KARMA: UPDATE CONTACTS"));
-	clock(GStats.DWORDStats(GEngineStats.STATS_Karma_KUpdateContacts));
+	{
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_KUpdateContacts));
 
-    KUpdateContacts(level->KContactGenActors, level, 0); 
+	    KUpdateContacts(level->KContactGenActors, level, 0); 
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_KUpdateContacts));
+	}
     KSetSecName(TEXT("KARMA: POST UPDATE CONTACTS"));
     
 	if(KGData->bDoTick)
 	{
 		KSetSecName(TEXT("KARMA: WORLDSTEP"));
-		clock(GStats.DWORDStats(GEngineStats.STATS_Karma_KWorldStepSafeTime));
+		{
+			clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_KWorldStepSafeTime));
 
-		KWorldStepSafeTime(level->KWorld, FullTimestep, level, 0, 1);
+			KWorldStepSafeTime(level->KWorld, FullTimestep, level, 0, 1);
 
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_KWorldStepSafeTime));
+		}
 		KSetSecName(TEXT("KARMA: POST WORLDSTEP"));
 	}
 
@@ -1517,21 +1519,23 @@ void MEAPI KTickLevelKarma(ULevel* level, FLOAT DeltaSeconds)
 			KUpdateRagdollTrilist(level->Ragdolls(i), 1);
 
 		KSetSecName(TEXT("KARMA: UPDATE CONTACTS"));
-		clock(GStats.DWORDStats(GEngineStats.STATS_Karma_KUpdateContacts));
+		{
+			clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_KUpdateContacts));
 
-		KUpdateContacts(level->KContactGenActors, level, 1); 
+			KUpdateContacts(level->KContactGenActors, level, 1); 
 
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_KUpdateContacts));
+		}
 		KSetSecName(TEXT("KARMA: POST UPDATE CONTACTS"));
 
 		if(KGData->bDoTick)
 		{
 			KSetSecName(TEXT("KARMA: WORLDSTEP"));
-			clock(GStats.DWORDStats(GEngineStats.STATS_Karma_KWorldStepSafeTime));
+			{
+				clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_KWorldStepSafeTime));
 
-			KWorldStepSafeTime(level->KWorld, SubTimestep, level, 1, t == NumSubSteps-1);
+				KWorldStepSafeTime(level->KWorld, SubTimestep, level, 1, t == NumSubSteps-1);
 
-			unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_KWorldStepSafeTime));
+			}
 			KSetSecName(TEXT("KARMA: POST WORLDSTEP"));
 		}
 	}

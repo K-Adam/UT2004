@@ -817,7 +817,7 @@ void AxProcMesh::Render(FLevelSceneNode* SceneNode,TList<class FDynamicLight*>* 
 	if ( Texture == NULL || Vertices.Num()==0 )
 		return;
 
-    clock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
+    clockScope(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
 
 	RI->SetTransform(TT_LocalToWorld,LocalToWorld());
 
@@ -922,7 +922,6 @@ void AxProcMesh::Render(FLevelSceneNode* SceneNode,TList<class FDynamicLight*>* 
     for(INT LightIndex = 0;LightIndex < NumHardwareLights;LightIndex++)
         RI->SetLight(LightIndex,NULL);
 
-    unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
 
 	unguard;
 }

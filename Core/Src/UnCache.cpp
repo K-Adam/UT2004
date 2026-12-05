@@ -449,7 +449,7 @@ BYTE* FMemCache::Create
 )
 {
 	guard(FMemCache::Create);
-	clock(CreateCycles);
+	clockScope(CreateCycles);
 	check(Initialized);
 	check(CreateSize > 0);
 	check(Id != 0);
@@ -570,7 +570,6 @@ BYTE* FMemCache::Create
 	MruId          = Id;
 
 	ConditionalCheckState();
-	unclock(CreateCycles);
 
 	return Result;
 	unguard;
@@ -586,7 +585,7 @@ BYTE* FMemCache::Create
 void FMemCache::Tick()
 {
 	guard(FMemCache::Tick);
-	clock(TickCycles);
+	clockScope(TickCycles);
 	ConditionalCheckState();
 	MruId     = 0;
 	MruItem   = NULL;
@@ -633,7 +632,6 @@ void FMemCache::Tick()
 
 	// Update the cache's time.
 	Time++;
-	unclock(TickCycles);
 	unguard;
 }
 

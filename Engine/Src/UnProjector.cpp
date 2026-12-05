@@ -991,7 +991,7 @@ void AProjector::Attach( FLOAT FadeInTime )
 	RenderInfo = new(TEXT("FProjectorRenderInfo")) FProjectorRenderInfo(this,0,FadeInTime);
 	RenderInfo->AddReference();
 
-    clock(GStats.DWORDStats(GEngineStats.STATS_Projector_AttachCycles));
+    clockScope(GStats.DWORDStats(GEngineStats.STATS_Projector_AttachCycles));
 
 	if(bDynamicAttach)
 		XLevel->DynamicProjectors.AddUniqueItem(RenderInfo->AddReference());
@@ -1085,7 +1085,6 @@ void AProjector::Attach( FLOAT FadeInTime )
 		}
 	}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Projector_AttachCycles));
 
 	unguard;
 }

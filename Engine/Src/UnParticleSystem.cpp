@@ -181,7 +181,7 @@ UBOOL AEmitter::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 		return true;
 	}
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_ParticleTickCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_ParticleTickCycles));
 	
 	// Calculate velocity.
 	if( DeltaTime > 0.f )
@@ -347,7 +347,6 @@ UBOOL AEmitter::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 	if ( !GIsEditor && AllDead && !AllDisabled && Emitters.Num() && AutoDestroy )
 	{
 		GetLevel()->DestroyActor( this );
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Game_ParticleTickCycles));
 		return true;
 	}
 
@@ -376,7 +375,6 @@ UBOOL AEmitter::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 	
 	OldLocation = Location;	// Laurent -- for particles interpolation
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_ParticleTickCycles));
 	return true;
 	unguard;
 }
@@ -395,7 +393,7 @@ void AEmitter::Render(FDynamicActor* DynActor,FLevelSceneNode* SceneNode,TList<F
 	if( bDeleteMe )
 		return;
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
 	INT	RenderedParticles = 0;
 
 	// Check for projectors if needed.
@@ -423,7 +421,6 @@ void AEmitter::Render(FDynamicActor* DynActor,FLevelSceneNode* SceneNode,TList<F
 	}
 
 	GStats.DWORDStats( GEngineStats.STATS_Particle_Particles ) += RenderedParticles;
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_RenderCycles));
 
 	unguard;
 }

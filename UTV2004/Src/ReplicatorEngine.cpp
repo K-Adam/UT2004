@@ -380,252 +380,256 @@ void UReplicatorEngine::Tick( FLOAT DeltaSeconds )
 
 	guard(Connect);
 	INT ConnectTick = 0;
-	clock (ConnectTick);	
+	{
+		clockScope(ConnectTick);	
 
-	switch(ConnectStatus){
-	case 0:
-		if(ServerAdress=="" || (TestedForUtvProxy && !NoPrimary))
-			break;
-	case 1:{
-		//Connecting to a demo or a server?
-		FString DriverClass;
-		FURL URL;
+		switch(ConnectStatus){
+		case 0:
+			if(ServerAdress=="" || (TestedForUtvProxy && !NoPrimary))
+				break;
+		case 1:{
+			//Connecting to a demo or a server?
+			FString DriverClass;
+			FURL URL;
 
-		if (ServerAdress.InStr(TEXT("demo:")) != -1) {
-			URL.Map = ServerAdress.Mid(5);
-			DriverClass = TEXT("UTV2004.DemoPassthroughDriver");
-			debugf(TEXT("Demo url detected"));
-		}
-		else {
-			URL.Host=ServerAdress;
-			URL.Port = ServerPort;
-			DriverClass = TEXT("IpDrv.TcpNetDriver");
-		}
+			if (ServerAdress.InStr(TEXT("demo:")) != -1) {
+				URL.Map = ServerAdress.Mid(5);
+				DriverClass = TEXT("UTV2004.DemoPassthroughDriver");
+				debugf(TEXT("Demo url detected"));
+			}
+			else {
+				URL.Host=ServerAdress;
+				URL.Port = ServerPort;
+				DriverClass = TEXT("IpDrv.TcpNetDriver");
+			}
 
-		UClass* NetDriverClass = StaticLoadClass( UNetDriver::StaticClass(), NULL, *DriverClass, NULL, LOAD_NoFail, NULL );
-		ConnectDriver = (UNetDriver*)StaticConstructObject( NetDriverClass );
+			UClass* NetDriverClass = StaticLoadClass( UNetDriver::StaticClass(), NULL, *DriverClass, NULL, LOAD_NoFail, NULL );
+			ConnectDriver = (UNetDriver*)StaticConstructObject( NetDriverClass );
 
-		//Save this as a demo driver as well if it was one
-		if (ServerAdress.InStr(TEXT("demo:")) != -1) {
-			DemoDriver = (UDemoPassthroughDriver *)ConnectDriver;
-			NoPrimary = true;
-		}
-		else
-			DemoDriver = 0;
+			//Save this as a demo driver as well if it was one
+			if (ServerAdress.InStr(TEXT("demo:")) != -1) {
+				DemoDriver = (UDemoPassthroughDriver *)ConnectDriver;
+				NoPrimary = true;
+			}
+			else
+				DemoDriver = 0;
 		
-		FString Error;
-		// Such a host is only reached over WebRTC, which the proxy does not do
-		UBOOL Named = !DemoDriver && HostTextSignalSuffix( *URL.Host );
-		if( Named )
-			debugf( TEXT("%s has no address, the proxy cannot join it"), *URL.Host );
-		if( !Named && ConnectDriver->InitConnect( this, URL, Error ) )
-		{
-			// Send initial message.
-			ConnectDriver->ServerConnection->Logf( TEXT("HELLO REVISION=0 MINVER=%i VER=%i"), ENGINE_MIN_NET_VERSION, ENGINE_VERSION );
-			ConnectDriver->ServerConnection->FlushNet();
-			debugf (TEXT ("Starting server connect"));
-		}
-		else
-		{
-			debugf (TEXT ("Connect failed"));
-			delete ConnectDriver;
-			ConnectDriver=NULL;
-		}
-		ConnectStatus=2;
-		break;}
-	case 3:
-		if(PrimaryConnection){		
-			ServerPackageMap->FixLinkers (PrimaryConnection->PackageMap);
+			FString Error;
+			// Such a host is only reached over WebRTC, which the proxy does not do
+			UBOOL Named = !DemoDriver && HostTextSignalSuffix( *URL.Host );
+			if( Named )
+				debugf( TEXT("%s has no address, the proxy cannot join it"), *URL.Host );
+			if( !Named && ConnectDriver->InitConnect( this, URL, Error ) )
+			{
+				// Send initial message.
+				ConnectDriver->ServerConnection->Logf( TEXT("HELLO REVISION=0 MINVER=%i VER=%i"), ENGINE_MIN_NET_VERSION, ENGINE_VERSION );
+				ConnectDriver->ServerConnection->FlushNet();
+				debugf (TEXT ("Starting server connect"));
+			}
+			else
+			{
+				debugf (TEXT ("Connect failed"));
+				delete ConnectDriver;
+				ConnectDriver=NULL;
+			}
+			ConnectStatus=2;
+			break;}
+		case 3:
+			if(PrimaryConnection){		
+				ServerPackageMap->FixLinkers (PrimaryConnection->PackageMap);
 			
-			SendDownloadManagers (PrimaryConnection);
-			PrimaryConnection->SendPackageMap(0);
-			ServerPackageMap->PostFixLinkers (PrimaryConnection->PackageMap);
-			PrimaryConnection->Logf( TEXT("WELCOME LEVEL=%s GAME=%s LONE=%i UTV=") UTVVERSION, ServerMap, GameType, 0);
-			PrimaryConnection->FlushNet();
-			ConnectStatus=4;
-		} else {
-			for( TArray<FPackageInfo>::TIterator It(ServerPackageMap->List); It; ++It ){
+				SendDownloadManagers (PrimaryConnection);
+				PrimaryConnection->SendPackageMap(0);
+				ServerPackageMap->PostFixLinkers (PrimaryConnection->PackageMap);
+				PrimaryConnection->Logf( TEXT("WELCOME LEVEL=%s GAME=%s LONE=%i UTV=") UTVVERSION, ServerMap, GameType, 0);
+				PrimaryConnection->FlushNet();
+				ConnectStatus=4;
+			} else {
+				for( TArray<FPackageInfo>::TIterator It(ServerPackageMap->List); It; ++It ){
 				
-				//The following code makes it possible for utv to run without a primary client from a dedicated install
-				//It needs to only use package generations that a client has
-				//It does this by changing all 2 to 1, except if they end with .u, in which case they are not changed
-				if (It->LocalGeneration == 2) {
-					if (It->URL.Right(2) != TEXT(".u")) {
-						It->LocalGeneration = 1;
+					//The following code makes it possible for utv to run without a primary client from a dedicated install
+					//It needs to only use package generations that a client has
+					//It does this by changing all 2 to 1, except if they end with .u, in which case they are not changed
+					if (It->LocalGeneration == 2) {
+						if (It->URL.Right(2) != TEXT(".u")) {
+							It->LocalGeneration = 1;
+						}
+					}
+
+					//Notify server of all packages which we are using an older generation of
+					if(It->RemoteGeneration>It->LocalGeneration) {
+						It->RemoteGeneration=It->LocalGeneration;
+						ConnectDriver->ServerConnection->Logf(TEXT("HAVE GUID=%s GEN=%i"),It->Guid.String(),It->LocalGeneration);
 					}
 				}
+				ConnectDriver->ServerConnection->FlushNet();
+				ConnectStatus=5;
+			}
+			break;
+		case 5:
+			ServerPackageMap->Compute ();
+			if (ServerPackageMap->ComputeError ()) {
+				debugf (TEXT ("Fatal error during Compute, restarting proxy"));
 
-				//Notify server of all packages which we are using an older generation of
-				if(It->RemoteGeneration>It->LocalGeneration) {
-					It->RemoteGeneration=It->LocalGeneration;
-					ConnectDriver->ServerConnection->Logf(TEXT("HAVE GUID=%s GEN=%i"),It->Guid.String(),It->LocalGeneration);
+				//This can unfortunately only be seen in the primary client's ut2004.log
+				if(PrimaryConnection){		
+					PrimaryConnection->Logf( TEXT("FAILURE Error during compute. This means that the UTV server needs to be run from a newer version of UT2004"));
+					PrimaryConnection->FlushNet();
+				}
+			
+				DoRestart = true;
+				break;
+			}
+			ServerPackageMap->ShowStatus ();
+
+			debugf (TEXT ("Joining server"));
+			ConnectDriver->ServerConnection->Logf( TEXT("JOIN") );
+			ConnectDriver->ServerConnection->FlushNet();
+			if(ConnectedToUtvProxy){
+				ConnectDriver->ServerConnection->Logf( TEXT("OPENVOICE 1") );
+				ConnectDriver->ServerConnection->FlushNet();			
+			}
+			MsgTimeOut=-10;
+			ConnectStatus=6;
+
+			if (DemoDriver)
+				DemoDriver->SetPaused(false);
+
+			break;
+		case 6:
+			if(!WaitingAfterLogin.Empty()){
+				UNetConnection* Connection=WaitingAfterLogin.Front();
+				WaitingAfterLogin.PopFront();
+				if(OpenConnections.Find(Connection)!=0){
+					ServerPackageMap->FixLinkers (Connection->PackageMap);
+
+					SendDownloadManagers (Connection);
+					Connection->SendPackageMap(0);
+					ServerPackageMap->PostFixLinkers (Connection->PackageMap);
+					Connection->Logf( TEXT("WELCOME LEVEL=%s GAME=%s LONE=%i UTV=") UTVVERSION, ServerMap, GameType, 0 );
+					Connection->FlushNet();
 				}
 			}
-			ConnectDriver->ServerConnection->FlushNet();
-			ConnectStatus=5;
-		}
-		break;
-	case 5:
-		ServerPackageMap->Compute ();
-		if (ServerPackageMap->ComputeError ()) {
-			debugf (TEXT ("Fatal error during Compute, restarting proxy"));
-
-			//This can unfortunately only be seen in the primary client's ut2004.log
-			if(PrimaryConnection){		
-				PrimaryConnection->Logf( TEXT("FAILURE Error during compute. This means that the UTV server needs to be run from a newer version of UT2004"));
-				PrimaryConnection->FlushNet();
-			}
-			
-			DoRestart = true;
+			break;
+		default:
 			break;
 		}
-		ServerPackageMap->ShowStatus ();
 
-		debugf (TEXT ("Joining server"));
-		ConnectDriver->ServerConnection->Logf( TEXT("JOIN") );
-		ConnectDriver->ServerConnection->FlushNet();
-		if(ConnectedToUtvProxy){
-			ConnectDriver->ServerConnection->Logf( TEXT("OPENVOICE 1") );
-			ConnectDriver->ServerConnection->FlushNet();			
-		}
-		MsgTimeOut=-10;
-		ConnectStatus=6;
-
-		if (DemoDriver)
-			DemoDriver->SetPaused(false);
-
-		break;
-	case 6:
-		if(!WaitingAfterLogin.Empty()){
-			UNetConnection* Connection=WaitingAfterLogin.Front();
-			WaitingAfterLogin.PopFront();
-			if(OpenConnections.Find(Connection)!=0){
-				ServerPackageMap->FixLinkers (Connection->PackageMap);
-
-				SendDownloadManagers (Connection);
-				Connection->SendPackageMap(0);
-				ServerPackageMap->PostFixLinkers (Connection->PackageMap);
-				Connection->Logf( TEXT("WELCOME LEVEL=%s GAME=%s LONE=%i UTV=") UTVVERSION, ServerMap, GameType, 0 );
-				Connection->FlushNet();
-			}
-		}
-		break;
-	default:
-		break;
 	}
-
-	unclock (ConnectTick);
 	UTVStats->Add (10, ConnectTick);
 	unguard;
 
 	guard(Delayers);
 	INT DelayerTick = 0;
-	clock (DelayerTick);
+	{
+		clockScope(DelayerTick);
 
-	Delayer->Tick(DeltaSeconds);
-	mDelayer.Tick (DeltaSeconds);
-	vDelayer.Tick (DeltaSeconds);
+		Delayer->Tick(DeltaSeconds);
+		mDelayer.Tick (DeltaSeconds);
+		vDelayer.Tick (DeltaSeconds);
 	
-	unclock (DelayerTick);
+	}
 	UTVStats->Add (11, DelayerTick);
 	unguard;
 
 	INT NetTick = 0;
-	clock (NetTick);
+	{
+		clockScope(NetTick);
 
-	guard(ListenDriver);	
+		guard(ListenDriver);	
 
-	if (ListenDriver) {
-		guard(Tick);
-		ListenDriver->TickDispatch (DeltaSeconds);
-		ListenDriver->TickFlush();
-		unguard;
+		if (ListenDriver) {
+			guard(Tick);
+			ListenDriver->TickDispatch (DeltaSeconds);
+			ListenDriver->TickFlush();
+			unguard;
 
-		INT ConTick = 0;
-		clock (ConTick);
+			INT ConTick = 0;
+			{
+				clockScope(ConTick);
 
-		guard(FlagRemove);
-		for( INT i=0; i<ListenDriver->ClientConnections.Num(); i++ ){
-			OpenConnection* oc = OpenConnections.Find(ListenDriver->ClientConnections(i));
-			check(oc);
-			oc->doRemove=false;
-		}
-		unguard;
+				guard(FlagRemove);
+				for( INT i=0; i<ListenDriver->ClientConnections.Num(); i++ ){
+					OpenConnection* oc = OpenConnections.Find(ListenDriver->ClientConnections(i));
+					check(oc);
+					oc->doRemove=false;
+				}
+				unguard;
 
-		guard(IterateConnections);
-		for(TMap<UNetConnection*,OpenConnection>::TIterator oi(OpenConnections);oi;++oi){
-			OpenConnection* oc=&oi.Value();
-			UNetConnection* conn=oi.Key();
-			check(oc);
-			guard(Remove);
-			if(oc->doRemove){
-				if(conn==PrimaryConnection){
-					debugf (TEXT ("Lost primary connection"));
-					PrimaryConnection=0;
-					if(ConnectStatus==6){
-						if(DoRestartIn<0)
-							DoRestartIn=Delayer->DelayTime+1;
-					} else {
-						DoRestart=true;
-						return;
+				guard(IterateConnections);
+				for(TMap<UNetConnection*,OpenConnection>::TIterator oi(OpenConnections);oi;++oi){
+					OpenConnection* oc=&oi.Value();
+					UNetConnection* conn=oi.Key();
+					check(oc);
+					guard(Remove);
+					if(oc->doRemove){
+						if(conn==PrimaryConnection){
+							debugf (TEXT ("Lost primary connection"));
+							PrimaryConnection=0;
+							if(ConnectStatus==6){
+								if(DoRestartIn<0)
+									DoRestartIn=Delayer->DelayTime+1;
+							} else {
+								DoRestart=true;
+								return;
+							}
+						}
+						if(oc->loggedIn)
+							LoggedInPlayers--;
+						oi.RemoveCurrent();
+						continue;
 					}
-				}
-				if(oc->loggedIn)
-					LoggedInPlayers--;
-				oi.RemoveCurrent();
-				continue;
-			}
-			oc->doRemove=true;
-			unguard;
+					oc->doRemove=true;
+					unguard;
 
-			guard(WaitingChannels);
-			for(TMap<INT,INT>::TIterator wi(oc->waitingChannels);wi;++wi){
-				int channel=wi.Key();
-				if(conn->Channels[channel]==0){
-					Delayer->OpenChannel(conn,channel,true);
-					wi.RemoveCurrent();
-				}
-			}
-			unguard;
+					guard(WaitingChannels);
+					for(TMap<INT,INT>::TIterator wi(oc->waitingChannels);wi;++wi){
+						int channel=wi.Key();
+						if(conn->Channels[channel]==0){
+							Delayer->OpenChannel(conn,channel,true);
+							wi.RemoveCurrent();
+						}
+					}
+					unguard;
 
+				}
+				unguard;
+
+				guard(FlushConns);
+				for( INT i=0; i<ListenDriver->ClientConnections.Num(); i++ ) {	
+					if(ListenDriver->ClientConnections(i)->Out.GetNumBits() && (SentClientData || ListenDriver->ClientConnections(i)==PrimaryConnection))
+						ListenDriver->ClientConnections(i)->FlushNet();
+				}
+				unguard;
+
+			}
+			UTVStats->Add (13, ConTick);
+
+			SentClientData=false;
+			UTVStats->Add (5, ListenDriver->RecvCycles);
+			UTVStats->Add (6, ListenDriver->SendCycles);
 		}
 		unguard;
 
-		guard(FlushConns);
-		for( INT i=0; i<ListenDriver->ClientConnections.Num(); i++ ) {	
-			if(ListenDriver->ClientConnections(i)->Out.GetNumBits() && (SentClientData || ListenDriver->ClientConnections(i)==PrimaryConnection))
-				ListenDriver->ClientConnections(i)->FlushNet();
+		guard(ConnectDriver);
+		if (ConnectDriver) {
+			ConnectDriver->TickDispatch (DeltaSeconds);
+
+			//Need to tick the download
+			if (ConnectDriver->ServerConnection)
+				if (ConnectDriver->ServerConnection->Download)
+					ConnectDriver->ServerConnection->Download->Tick ();
+
+			if(ConnectDriver->ServerConnection->Out.GetNumBits())
+				ConnectDriver->ServerConnection->FlushNet();
+			ConnectDriver->TickFlush();
+			UTVStats->Add (7, ConnectDriver->RecvCycles);
+			UTVStats->Add (8, ConnectDriver->SendCycles);
 		}
+
 		unguard;
 
-		unclock (ConTick);
-		UTVStats->Add (13, ConTick);
-
-		SentClientData=false;
-		UTVStats->Add (5, ListenDriver->RecvCycles);
-		UTVStats->Add (6, ListenDriver->SendCycles);
 	}
-	unguard;
-
-	guard(ConnectDriver);
-	if (ConnectDriver) {
-		ConnectDriver->TickDispatch (DeltaSeconds);
-
-		//Need to tick the download
-		if (ConnectDriver->ServerConnection)
-			if (ConnectDriver->ServerConnection->Download)
-				ConnectDriver->ServerConnection->Download->Tick ();
-
-		if(ConnectDriver->ServerConnection->Out.GetNumBits())
-			ConnectDriver->ServerConnection->FlushNet();
-		ConnectDriver->TickFlush();
-		UTVStats->Add (7, ConnectDriver->RecvCycles);
-		UTVStats->Add (8, ConnectDriver->SendCycles);
-	}
-
-	unguard;
-
-	unclock (NetTick);
 	UTVStats->Add (12, NetTick);
 
 	guard(CheckTimeout);

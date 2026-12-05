@@ -1252,7 +1252,7 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 	else
 	{
 		FLOAT ServerTime = 0.f;
-		clock(ServerTime);
+		clockScope(ServerTime);
 		// We are the server.
 		if( ParseCommand(&Text,TEXT("HELLO")) )
 		{
@@ -1521,7 +1521,6 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 				}
 			}
 		}
-		unclock(ServerTime);
 	}
 	unguard;
 }

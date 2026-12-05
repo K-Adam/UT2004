@@ -3244,7 +3244,7 @@ void ATerrainInfo::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisib
 				
 				if( Sector->Projectors.Num() )
 				{
-					clock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
+					clockScope(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 					RI->PushState();
 					
 					// Render projectors for this sector.
@@ -3305,12 +3305,11 @@ void ATerrainInfo::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisib
 						ProjectorBatch->AddPrimitive(new(GSceneMem) FStaticProjectorPrimitive(ProjectorInfo));
 					}
 					RI->PopState();
-					unclock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 				}
 
 				if(SectorProjectors[VisibleSectors[s]])
 				{
-					clock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
+					clockScope(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 					RI->PushState();
 					
 					// Render projectors for this sector.
@@ -3345,7 +3344,6 @@ void ATerrainInfo::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisib
 					}
 
 					RI->PopState();
-					unclock(GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles));
 				}
 			}
             unguard; // sjs

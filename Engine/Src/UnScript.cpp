@@ -2341,7 +2341,7 @@ void AActor::execSpawn( FFrame& Stack, RESULT_DECL )
 	P_GET_ROTATOR_OPTX(SpawnRotation,Rotation);
 	P_FINISH;
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_SpawningCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_SpawningCycles));
 	// Spawn and return actor.
 	AActor* Spawned = SpawnClass ? GetLevel()->SpawnActor
 	(
@@ -2358,7 +2358,6 @@ void AActor::execSpawn( FFrame& Stack, RESULT_DECL )
 	if( Spawned && (SpawnName != NAME_None) )
 		Spawned->Tag = SpawnName;
 	*(AActor**)Result = Spawned;
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_SpawningCycles));
 	unguardSlow;
 }
 

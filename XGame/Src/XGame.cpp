@@ -42,7 +42,7 @@ void AAimedAttachment::performPhysics(FLOAT DeltaSeconds)
     if ( !Instigator )
         return;
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
     APawn* P = Instigator;
     FCheckResult Hit(1.f);
     FRotator R = P->Rotation;
@@ -55,7 +55,6 @@ void AAimedAttachment::performPhysics(FLOAT DeltaSeconds)
     }
     GetLevel()->FarMoveActor(this, P->Location + R.Vector()*AimedOffset + V, 0, 1);
     GetLevel()->MoveActor(this, FVector(0.0f, 0.0f, 0.0f), R, Hit);
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
 
     unguard;
 }

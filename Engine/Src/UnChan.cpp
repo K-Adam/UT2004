@@ -575,7 +575,7 @@ void UControlChannel::ReceivedBunch( FInBunch& Bunch )
 	guard(UControlChannel::ReceivedBunch);
 	check(!Closing);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Net_ControlTime));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Net_ControlTime));
 
 	// A refused login closes the connection, what follows it in the bunch must not run.
 	while( Connection->State!=USOCK_Closed )
@@ -586,7 +586,6 @@ void UControlChannel::ReceivedBunch( FInBunch& Bunch )
 			break;
 		Connection->Driver->Notify->NotifyReceivedText( Connection, *Text );
 	}
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Net_ControlTime));
 	unguard;
 }
 
@@ -1796,7 +1795,7 @@ void UVoiceChannel::ReceivedBunch( FInBunch& Bunch )
 
 	GStats.DWORDStats(GEngineStats.STATS_Net_NumVoiceBunches)++;
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Net_VoiceTime));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Net_VoiceTime));
 	for( ; ; )
 	{
 		BYTE PacketType;
@@ -1832,7 +1831,6 @@ void UVoiceChannel::ReceivedBunch( FInBunch& Bunch )
 			// We must have either an active room or be a logged in admin to transmit.
 			if( !Connection->Actor || (!Connection->Actor->ActiveRoom && !Connection->Actor->AdminManager) )
 			{
-				unclock(GStats.DWORDStats(GEngineStats.STATS_Net_VoiceTime));
 				return;
 			}
 
@@ -1888,7 +1886,6 @@ void UVoiceChannel::ReceivedBunch( FInBunch& Bunch )
 		}
 	}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Net_VoiceTime));
 	unguard;
 }
 

@@ -844,9 +844,10 @@ static INT KAggregateGenericIntersect(McdModelPairID p, McdIntersectResult *resu
 
 			KSimpleHello(&dummyPair);
 
-			clock(GStats.DWORDStats(GEngineStats.STATS_Karma_KIntersect));
-			KIntersect(&dummyPair, &dummyResult);
-			unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_KIntersect));
+			{
+				clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_KIntersect));
+				KIntersect(&dummyPair, &dummyResult);
+			}
 
 			McdGoodbye(&dummyPair);
 

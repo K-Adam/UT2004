@@ -2385,7 +2385,7 @@ void AActor::UpdateRenderData()
 {
 	TGuard Guard(TEXT("AActor::UpdateRenderData"), [&]{ return FString::Printf( TEXT("%s"),GetFullName() ); });
  
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_UpdateRenderData));	
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_UpdateRenderData));	
 
     if( bDeleteMe ) // touch events dispatched from moveactor can cause this
         return;
@@ -2414,7 +2414,6 @@ void AActor::UpdateRenderData()
 			}
 		}
 
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Game_UpdateRenderData));
         return;
     }
 
@@ -2491,7 +2490,6 @@ void AActor::UpdateRenderData()
 		}
 	}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_UpdateRenderData));
 }
 
 /*-----------------------------------------------------------------------------

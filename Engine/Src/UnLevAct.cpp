@@ -1068,7 +1068,7 @@ UBOOL ULevel::MoveActor
 	// Set up.
 
 	GStats.DWORDStats(GEngineStats.STATS_Game_NumMoves)++;
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
 	FMemMark Mark(GMem);
 	Hit = FCheckResult(1.f);
 	FLOAT DeltaSize;
@@ -1149,7 +1149,6 @@ UBOOL ULevel::MoveActor
 			if ( Actor->Rotation == NewRotation )
 			{
 				// move failed completely
-		        unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
 		        Mark.Pop();
 		        return 0;
 	        }
@@ -1164,7 +1163,6 @@ UBOOL ULevel::MoveActor
 	// Abort if encroachment declined.
 	if( !bTest && !bNoFail && Actor->IsEncroacher() && CheckEncroachment( Actor, Actor->Location + FinalDelta, NewRotation, doEncroachTouch ) )
 	{
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
 		Mark.Pop();
 		return 0;
 	}
@@ -1261,7 +1259,6 @@ UBOOL ULevel::MoveActor
 							if ( Actor->Attached(j) )
 								MoveActor( Actor->Attached(j), -1.f * FinalDelta, Actor->Attached(j)->Rotation, OtherHit, 0, 0, 1 );
 						Mark.Pop();
-						unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
 						return 0;
 					}
 				}
@@ -1336,7 +1333,6 @@ UBOOL ULevel::MoveActor
 	}
 
 	// Return whether we moved at all.
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
 
 	return Hit.Time>0.f;
 }
@@ -1564,7 +1560,7 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, const FVector& Location, 
 		GTempLineBatcher->AddBox(FBox(Location-Extent, Location+Extent), FColor(0, 128, 255));
 	}
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles));
 
 	// Check with level.
 	if( Level )
@@ -1578,7 +1574,6 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, const FVector& Location, 
 			Result->Actor     = Level;
 			if ( bSingleResult )
 			{
-				unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles));
 				return Result;
 		}
 	}
@@ -1605,7 +1600,6 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, const FVector& Location, 
 						Result->Actor	  = Z->Terrains(t);
 						if( bSingleResult )
 						{
-							unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles));
 							return Result;
 					}
 				}
@@ -1621,7 +1615,6 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, const FVector& Location, 
 							bOnlyWorldGeometry ? TRACE_World : TRACE_AllColliding,
 							ExtraNodeFlags, bSingleResult );
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles));
 	return Result;
 	unguard;
 }
@@ -1720,7 +1713,7 @@ FCheckResult* ULevel::MultiLineCheck
 		GTempLineBatcher->AddBox(FBox(End-Extent, End+Extent), FColor(0, 255, 255));
 	}
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_MLCheckCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_MLCheckCycles));
 	FLOAT	Dilation	= 1.f;
 
 	// Check for collision with the level, and cull by the end point for speed.
@@ -1801,7 +1794,6 @@ SortList:
 		}
 	}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MLCheckCycles));
 
 	return Result;
 	unguard;

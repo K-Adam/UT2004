@@ -190,7 +190,7 @@ UBOOL FCoronaRender::IsOccluded( FLevelSceneNode* SceneNode, AActor* Actor )
 void FCoronaRender::AddCoronaLight( FLevelSceneNode* SceneNode, AActor* Actor, FLOAT Delta )
 {
 	guard(FCoronaRender::AddCoronaLight);
-	clock(GStats.DWORDStats(GEngineStats.STATS_Corona_CollisionCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Corona_CollisionCycles));
 	
 	if
 	(	Actor
@@ -224,7 +224,6 @@ void FCoronaRender::AddCoronaLight( FLevelSceneNode* SceneNode, AActor* Actor, F
 		}
 	}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Corona_CollisionCycles));
 	unguard;
 }
 
@@ -1563,12 +1562,13 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 
     // Send all the Interaction PreRenders
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_InteractionPostRender));
+	{
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_InteractionPostRender));
     
-	if ( Viewport->InteractionMaster )
-	    Viewport->InteractionMaster->MasterProcessPreRender(Viewport->Canvas);
+		if ( Viewport->InteractionMaster )
+		    Viewport->InteractionMaster->MasterProcessPreRender(Viewport->Canvas);
 	
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_InteractionPostRender));
+	}
 
     if( Viewport->Canvas->bRenderLevel )
     {
@@ -1692,15 +1692,16 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 	if( !GIsEditor && (Viewport->Actor && Viewport->Actor->ShowFlags & SHOW_Actors) )
 	{
 		GUglyHackFlags |= 1;
-		clock(GStats.DWORDStats(GEngineStats.STATS_Game_HUDPostRender));
+		{
+			clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_HUDPostRender));
 
-		if ( Viewport->Actor->myHUD )
-			Viewport->Actor->myHUD->eventPostRender(Viewport->Canvas);
+			if ( Viewport->Actor->myHUD )
+				Viewport->Actor->myHUD->eventPostRender(Viewport->Canvas);
 
-        if ( Viewport->Canvas->pCanvasUtil ) 
-            Viewport->Canvas->pCanvasUtil->Flush();
+	        if ( Viewport->Canvas->pCanvasUtil ) 
+	            Viewport->Canvas->pCanvasUtil->Flush();
 
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Game_HUDPostRender));
+		}
 		GUglyHackFlags &= ~1;
 	}
 
@@ -1718,13 +1719,14 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 
 	// Send along PostRenders to the Interactions
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_InteractionPostRender));
+	{
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_InteractionPostRender));
 
-	if ( Viewport->InteractionMaster )
-		Viewport->InteractionMaster->MasterProcessPostRender(Viewport->Canvas);
-	GSandboxPromptDraw( Viewport );
+		if ( Viewport->InteractionMaster )
+			Viewport->InteractionMaster->MasterProcessPostRender(Viewport->Canvas);
+		GSandboxPromptDraw( Viewport );
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_InteractionPostRender));
+	}
 
 
 	Viewport->Canvas->Color = FColor(255,0,0);
@@ -1736,9 +1738,10 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 
 	// Render performance stats.
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Stats_RenderCycles));
-	GStats.Render( Viewport, Level->Engine );
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Stats_RenderCycles));
+	{
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Stats_RenderCycles));
+		GStats.Render( Viewport, Level->Engine );
+	}
 
 	// Use the stencil buffer to render depth complexity.
 

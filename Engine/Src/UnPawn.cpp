@@ -225,11 +225,10 @@ void AActor::execMakeNoise( FFrame& Stack, RESULT_DECL )
 	{
 		if ( (Owner == Instigator) || (Instigator == this) )
 			Loudness *= Instigator->SoundDampening;
-		clock(GStats.DWORDStats(GEngineStats.STATS_Game_SeePlayerCycles));
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_SeePlayerCycles));
 		if ( Instigator->Visibility < 2 )
 			Loudness *= 0.3f;
 		CheckNoiseHearing(Loudness);
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Game_SeePlayerCycles));
 	}
 	unguardSlow;
 }

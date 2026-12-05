@@ -3091,7 +3091,7 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 		// Update level audio.
 		if(Audio)
 		{
-			clock(GStats.DWORDStats(GEngineStats.STATS_Game_AudioTickCycles));
+			clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_AudioTickCycles));
 			if( Viewport->Actor->bCustomListener )
 			{
 				FPlayerSceneNode ListenerSceneNode(Viewport,&Viewport->RenderTarget,CameraActor,Viewport->Actor->ListenerLocation,Viewport->Actor->ListenerRotation,Viewport->Actor->FovAngle);
@@ -3099,7 +3099,6 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 			}
 			else
 				Audio->Update(&SceneNode);
-			unclock(GStats.DWORDStats(GEngineStats.STATS_Game_AudioTickCycles));
 		}
 
 		SceneNode.Render(Viewport->RI);
@@ -3542,42 +3541,43 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	// Update the level.
 	guard(TickLevel);
 	GameCycles=0;
-	clock(GameCycles);
-	if( GLevel )
 	{
-		// tick the level
-		GLevel->Tick( LEVELTICK_All, DeltaSeconds );
-	}
-
-	guard(TickEntry);
-	if( GEntry && GEntry!=GLevel )
-	{
-		FLOAT EntryDelta = DeltaSeconds;
-
-		// Update entry clock
-		if( !GUseFixedTimeStep )
-			EntryDelta *= GEntry->GetLevelInfo()->TimeDilation;
-
-		GEntry->TimeSeconds += EntryDelta;
-		GEntry->GetLevelInfo()->TimeSeconds = GEntry->TimeSeconds;
-
-		// Go through ticking any TCP links
-		for( INT iActor=GEntry->iFirstDynamicActor; iActor<GEntry->Actors.Num(); iActor++ )
+		clockScope(GameCycles);
+		if( GLevel )
 		{
-			AActor* Actor = GEntry->Actors( iActor );
-			if( Actor && !Actor->bDeleteMe && Actor->ShouldTickInEntry() )
-				Actor->Tick(EntryDelta, LEVELTICK_All);
+			// tick the level
+			GLevel->Tick( LEVELTICK_All, DeltaSeconds );
 		}
-	}
-	unguard;
 
-	if( Client && Client->Viewports.Num() && Client->Viewports(0)->Actor->GetLevel()!=GLevel )
-	{
-		Client->Viewports(0)->Actor->GetLevel()->Tick( LEVELTICK_All, DeltaSeconds );
+		guard(TickEntry);
+		if( GEntry && GEntry!=GLevel )
+		{
+			FLOAT EntryDelta = DeltaSeconds;
+
+			// Update entry clock
+			if( !GUseFixedTimeStep )
+				EntryDelta *= GEntry->GetLevelInfo()->TimeDilation;
+
+			GEntry->TimeSeconds += EntryDelta;
+			GEntry->GetLevelInfo()->TimeSeconds = GEntry->TimeSeconds;
+
+			// Go through ticking any TCP links
+			for( INT iActor=GEntry->iFirstDynamicActor; iActor<GEntry->Actors.Num(); iActor++ )
+			{
+				AActor* Actor = GEntry->Actors( iActor );
+				if( Actor && !Actor->bDeleteMe && Actor->ShouldTickInEntry() )
+					Actor->Tick(EntryDelta, LEVELTICK_All);
+			}
+		}
+		unguard;
+
+		if( Client && Client->Viewports.Num() && Client->Viewports(0)->Actor->GetLevel()!=GLevel )
+		{
+			Client->Viewports(0)->Actor->GetLevel()->Tick( LEVELTICK_All, DeltaSeconds );
+		}
+		if( Client && Client->Viewports.Num() )
+			JoinVoiceWithoutTeams( Client->Viewports(0)->Actor );
 	}
-	if( Client && Client->Viewports.Num() )
-		JoinVoiceWithoutTeams( Client->Viewports(0)->Actor );
-	unclock(GameCycles);
 	unguard;
 
 	// Handle server travelling.
@@ -3745,9 +3745,8 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	INT LocalClientCycles=0;
 	if( Client )
 	{
-		clock(LocalClientCycles);
+		clockScope(LocalClientCycles);
 		Client->Tick();
-		unclock(LocalClientCycles);
 	}
 	ClientCycles=LocalClientCycles;
 	unguard;

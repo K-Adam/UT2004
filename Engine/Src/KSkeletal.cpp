@@ -998,9 +998,8 @@ void KUpdateRagdollTrilist(AActor* actor, UBOOL bDoubleRateActors)
     FSphere sphere = FSphere(&bbox.Min,2);
 
 	// Then we actually do the query to update triangles near this ragdoll.
-	clock(GStats.DWORDStats(GEngineStats.STATS_Karma_KTriListQuery));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_KTriListQuery));
 	KTriListQuery(level, &sphere, triData);
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_KTriListQuery));
 
 	unguard;
 }
@@ -1520,9 +1519,8 @@ inline void AActor::physKarmaRagDoll_internal(FLOAT deltaTime)
 void AActor::physKarmaRagDoll(FLOAT deltaTime)
 {
     guard(AActor::physKarmaRagDoll);
-	clock(GStats.DWORDStats(GEngineStats.STATS_Karma_physKarma));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_physKarma));
     physKarmaRagDoll_internal(deltaTime);
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_physKarma));
     unguard;
 }
 

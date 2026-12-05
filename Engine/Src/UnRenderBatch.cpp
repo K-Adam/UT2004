@@ -564,7 +564,7 @@ public:
 	virtual void GetContents(void* Dest)
 	{
 		guard(FSortedStaticMeshBatchIndexBuffer::GetContents);
-		clock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_BatchedSortCycles));
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_BatchedSortCycles));
 
 		_WORD* DestIndex = (_WORD*)Dest;
 
@@ -656,7 +656,6 @@ public:
 			}
 		}
 
-		unclock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_BatchedSortCycles));
 		unguard;
 	}
 };
@@ -669,8 +668,8 @@ void FStaticMeshBatchList::Render(FSceneNode* SceneNode,FRenderInterface* RI)
 {
 	guard(FStaticMeshBatchList::Render);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_BatchedRenderCycles));
-	clock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_RenderCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_BatchedRenderCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_RenderCycles));
 
 	RI->SetTransform(TT_LocalToWorld,FMatrix::Identity);
 	RI->SetCullMode(CM_CW);
@@ -750,8 +749,6 @@ void FStaticMeshBatchList::Render(FSceneNode* SceneNode,FRenderInterface* RI)
 	NumBatches = 0;
 	appMemzero(VisibleBatchElements,Level->StaticMeshBatches.Num() * sizeof(INT*));
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_RenderCycles));
-	unclock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_BatchedRenderCycles));
 
 	unguard;
 }

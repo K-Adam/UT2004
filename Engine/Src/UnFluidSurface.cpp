@@ -450,7 +450,7 @@ void AFluidSurfaceInfo::Render(FDynamicActor* Actor,
 			return;
 	}
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Fluid_RenderCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Fluid_RenderCycles));
 
 	if( FluidXSize > 0 && FluidYSize > 0 && Verts0.Num() > 0)
 	{
@@ -528,7 +528,6 @@ void AFluidSurfaceInfo::Render(FDynamicActor* Actor,
 		nevel.DrawBox(FluidBoundingBox.TransformBy(LocalToWorld()), FColor(255,255,255));
 	}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Fluid_RenderCycles));
 
 	unguard;
 }
@@ -961,7 +960,7 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 {
 	guard(AFluidSurfaceInfo::FillVertexBuffer);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Fluid_VertexGenCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Fluid_VertexGenCycles));
 
 	FFluidSurfaceVertex* VArray = (FFluidSurfaceVertex*)Dest;
 	FFluidSurfaceVertex* Vertex = VArray;
@@ -1320,7 +1319,6 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 		}				
 	}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Fluid_VertexGenCycles));
 
 	unguard;
 }

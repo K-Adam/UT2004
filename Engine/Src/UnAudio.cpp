@@ -696,7 +696,7 @@ void FSoundSource::UpdateRadii()
 	// Calculate occlusion for attenuating sounds.
 	if( !(Flags & SF_No3D) && Viewport && Viewport->Actor )
 	{
-		clock(GStats.DWORDStats(AudioSubsystem->AudioStats.STATS_OcclusionCycles));
+		clockScope(GStats.DWORDStats(AudioSubsystem->AudioStats.STATS_OcclusionCycles));
 		guard(SoundOcclusion);
 		ULevel*			Level			= Viewport->Actor->GetViewTarget()->GetLevel();
 		ALevelInfo*		LevelInfo		= Viewport->Actor->GetViewTarget()->Level;
@@ -715,7 +715,6 @@ void FSoundSource::UpdateRadii()
 
 		WantedRadius = OcclusionRadius;
 		unguard;
-		unclock(GStats.DWORDStats(AudioSubsystem->AudioStats.STATS_OcclusionCycles));
 	}
 	else
 	// No attenuation wanted, hence no occlusion.

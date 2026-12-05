@@ -461,176 +461,177 @@ void FBspDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 {
 	guard(FBspDrawList::Render);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_BSP_RenderCycles));
-
-	if(NumTriangles > 0)
 	{
-		FBspSection&	Section = Model->Sections(SectionIndex);
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_BSP_RenderCycles));
 
-		RI->PushState();
-
-		RI->SetTransform(TT_LocalToWorld,FMatrix::Identity);
-
-		// Set the material.
-
-		UBOOL			RenderBatched = !SceneNode->Viewport->HitTesting;
-		FBaseTexture*	LightMap = NULL;
-
-		if(SceneNode->Viewport->IsLit() && !(Section.PolyFlags & PF_Unlit))
+		if(NumTriangles > 0)
 		{
-			if(Section.iLightMapTexture != INDEX_NONE && Section.iLightMapTexture < Model->LightMapTextures.Num())
+			FBspSection&	Section = Model->Sections(SectionIndex);
+
+			RI->PushState();
+
+			RI->SetTransform(TT_LocalToWorld,FMatrix::Identity);
+
+			// Set the material.
+
+			UBOOL			RenderBatched = !SceneNode->Viewport->HitTesting;
+			FBaseTexture*	LightMap = NULL;
+
+			if(SceneNode->Viewport->IsLit() && !(Section.PolyFlags & PF_Unlit))
 			{
-				FLightMapTexture* LightMapTexture = &Model->LightMapTextures(Section.iLightMapTexture);
-
-				if( LightMapTexture->StaticTexture.Revision == LightMapTexture->Revision )
-					LightMap = &LightMapTexture->StaticTexture;
-				else
-					LightMap = LightMapTexture;
-			}
-		}
-
-		if(SceneNode->Viewport->IsWire())
-		{
-			DECLARE_STATIC_UOBJECT(
-				UShader,
-				BspWireframeShader,
+				if(Section.iLightMapTexture != INDEX_NONE && Section.iLightMapTexture < Model->LightMapTextures.Num())
 				{
-					BspWireframeShader->Wireframe = 1;
-				}
-				);
+					FLightMapTexture* LightMapTexture = &Model->LightMapTextures(Section.iLightMapTexture);
 
-			RI->SetMaterial(BspWireframeShader);
-		}
-		else if(SceneNode->Viewport->Actor->RendMap == REN_Zones || SceneNode->Viewport->Actor->RendMap == REN_Polys || SceneNode->Viewport->Actor->RendMap == REN_PolyCuts)
-		{
-			DECLARE_STATIC_UOBJECT(
-				UShader,
-				BspZoneShader,
-				{
-				}
-				);
-
-			RI->EnableLighting(1,0);
-			RI->SetMaterial(BspZoneShader);
-
-			RenderBatched = 0;
-		}
-		else
-		{
-			RI->EnableLighting(0,0,1,LightMap,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly);
-			RI->SetMaterial(Section.Material);
-		}
-
-		// Set the vertex stream.
-
-		FVertexStream*	Streams[] = { &Section.Vertices };
-		RI->SetVertexStreams(VS_FixedFunction,Streams,1);
-
-		// Build an index buffer with only the nodes in the draw list in it.
-
-		FBspIndexBuffer	IndexBuffer(this);
-
-		INT	BaseIndex = RI->SetDynamicIndexBuffer(&IndexBuffer,0);
-
-		if(Section.PolyFlags & (PF_TwoSided | PF_Portal))
-			RI->SetCullMode(CM_None);
-
-		if(RenderBatched)
-		{
-			// Render all the nodes in one chunk.
-
-			RI->DrawPrimitive(PT_TriangleList,BaseIndex,NumTriangles,IndexBuffer.MinIndex,IndexBuffer.MaxIndex);
-		}
-		else
-		{
-			// Render the nodes one by one to perform hit testing.
-
-			INT	VertexIndex = 0;
-
-			for(INT NodeIndex = 0;NodeIndex < NumNodes;NodeIndex++)
-			{
-				FBspNode&	Node = Model->Nodes(Nodes[NodeIndex]);
-				FBspSurf&	Surf = Model->Surfs(Node.iSurf);
-				if(SceneNode->Viewport->Actor->RendMap == REN_Polys || SceneNode->Viewport->Actor->RendMap == REN_PolyCuts || SceneNode->Viewport->Actor->RendMap == REN_Zones)
-				{
-					FVector	Color;
-
-					if(SceneNode->Viewport->Actor->RendMap == REN_Polys)
-					{
-						INT Index = Section.Material ? Section.Material->GetIndex() : 0;
-						Color = FVector((Index * 67) & 255,(Index * 1371) & 255,(Index * 1991) & 255) / 256.0f;
-					}
-					else if(SceneNode->Viewport->Actor->RendMap != REN_Zones || SceneNode->Model->NumZones==0 )
-					{
-						Color = FColor(255,255,255);
-					}
+					if( LightMapTexture->StaticTexture.Revision == LightMapTexture->Revision )
+						LightMap = &LightMapTexture->StaticTexture;
 					else
-					{
-						INT		iZone = Node.iZone[Surf.Plane.PlaneDot(SceneNode->ViewOrigin) >= 0.0f];
-
-						if(iZone == 0)
-							Color = FColor(255,255,255);
-						else
-							Color = FVector((iZone * 67) & 255,(iZone * 1371) & 255,(iZone * 1991) & 255) / 256.0f;
-
-						Color *= (0.5f + (Nodes[NodeIndex] & 7) / 16.0f);
-					}
-
-					RI->SetAmbientLight(FColor(Color));
+						LightMap = LightMapTexture;
 				}
-				PUSH_HIT(SceneNode->Viewport,HBspSurf(Node.iSurf));
-				RI->DrawPrimitive(PT_TriangleList,BaseIndex + VertexIndex,Node.NumVertices - 2,IndexBuffer.MinIndex,IndexBuffer.MaxIndex);
-				POP_HIT(SceneNode->Viewport);
-
-				VertexIndex += (Node.NumVertices - 2) * 3;
-			}
-		}
-
-		if(!SceneNode->Viewport->HitTesting)
-		{
-			if(SceneNode->Viewport->IsLit() && !(Section.PolyFlags & PF_Unlit) && DynamicLights)
-			{
-				// Render the dynamic lights.
-
-				for(TList<FBspLightDrawList*>* LightDrawListPtr = DynamicLights;LightDrawListPtr;LightDrawListPtr = LightDrawListPtr->Next)
-					LightDrawListPtr->Element->Render(SceneNode,RI);
 			}
 
-			if((Section.PolyFlags & PF_Selected) && (SceneNode->Viewport->Actor->ShowFlags & SHOW_SelectionHighlight))
+			if(SceneNode->Viewport->IsWire())
 			{
-				// Render the selection highlight.
-
-				static FSolidColorTexture	SelectionTexture(FColor(10,5,60,255));
-
 				DECLARE_STATIC_UOBJECT(
-					UProxyBitmapMaterial,
-					BspSelectionBitmapMaterial,
+					UShader,
+					BspWireframeShader,
 					{
-						BspSelectionBitmapMaterial->SetTextureInterface(&SelectionTexture);
+						BspWireframeShader->Wireframe = 1;
 					}
 					);
 
+				RI->SetMaterial(BspWireframeShader);
+			}
+			else if(SceneNode->Viewport->Actor->RendMap == REN_Zones || SceneNode->Viewport->Actor->RendMap == REN_Polys || SceneNode->Viewport->Actor->RendMap == REN_PolyCuts)
+			{
 				DECLARE_STATIC_UOBJECT(
-					UFinalBlend,
-					BspSelectionFinalBlend,
+					UShader,
+					BspZoneShader,
 					{
-						BspSelectionFinalBlend->Material = BspSelectionBitmapMaterial;
-						BspSelectionFinalBlend->FrameBufferBlending = FB_Brighten;
-						BspSelectionFinalBlend->ZWrite = 0;
 					}
 					);
 
-				RI->EnableLighting(0,0);
-				RI->SetMaterial(BspSelectionFinalBlend);
+				RI->EnableLighting(1,0);
+				RI->SetMaterial(BspZoneShader);
+
+				RenderBatched = 0;
+			}
+			else
+			{
+				RI->EnableLighting(0,0,1,LightMap,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly);
+				RI->SetMaterial(Section.Material);
+			}
+
+			// Set the vertex stream.
+
+			FVertexStream*	Streams[] = { &Section.Vertices };
+			RI->SetVertexStreams(VS_FixedFunction,Streams,1);
+
+			// Build an index buffer with only the nodes in the draw list in it.
+
+			FBspIndexBuffer	IndexBuffer(this);
+
+			INT	BaseIndex = RI->SetDynamicIndexBuffer(&IndexBuffer,0);
+
+			if(Section.PolyFlags & (PF_TwoSided | PF_Portal))
+				RI->SetCullMode(CM_None);
+
+			if(RenderBatched)
+			{
+				// Render all the nodes in one chunk.
+
 				RI->DrawPrimitive(PT_TriangleList,BaseIndex,NumTriangles,IndexBuffer.MinIndex,IndexBuffer.MaxIndex);
 			}
+			else
+			{
+				// Render the nodes one by one to perform hit testing.
+
+				INT	VertexIndex = 0;
+
+				for(INT NodeIndex = 0;NodeIndex < NumNodes;NodeIndex++)
+				{
+					FBspNode&	Node = Model->Nodes(Nodes[NodeIndex]);
+					FBspSurf&	Surf = Model->Surfs(Node.iSurf);
+					if(SceneNode->Viewport->Actor->RendMap == REN_Polys || SceneNode->Viewport->Actor->RendMap == REN_PolyCuts || SceneNode->Viewport->Actor->RendMap == REN_Zones)
+					{
+						FVector	Color;
+
+						if(SceneNode->Viewport->Actor->RendMap == REN_Polys)
+						{
+							INT Index = Section.Material ? Section.Material->GetIndex() : 0;
+							Color = FVector((Index * 67) & 255,(Index * 1371) & 255,(Index * 1991) & 255) / 256.0f;
+						}
+						else if(SceneNode->Viewport->Actor->RendMap != REN_Zones || SceneNode->Model->NumZones==0 )
+						{
+							Color = FColor(255,255,255);
+						}
+						else
+						{
+							INT		iZone = Node.iZone[Surf.Plane.PlaneDot(SceneNode->ViewOrigin) >= 0.0f];
+
+							if(iZone == 0)
+								Color = FColor(255,255,255);
+							else
+								Color = FVector((iZone * 67) & 255,(iZone * 1371) & 255,(iZone * 1991) & 255) / 256.0f;
+
+							Color *= (0.5f + (Nodes[NodeIndex] & 7) / 16.0f);
+						}
+
+						RI->SetAmbientLight(FColor(Color));
+					}
+					PUSH_HIT(SceneNode->Viewport,HBspSurf(Node.iSurf));
+					RI->DrawPrimitive(PT_TriangleList,BaseIndex + VertexIndex,Node.NumVertices - 2,IndexBuffer.MinIndex,IndexBuffer.MaxIndex);
+					POP_HIT(SceneNode->Viewport);
+
+					VertexIndex += (Node.NumVertices - 2) * 3;
+				}
+			}
+
+			if(!SceneNode->Viewport->HitTesting)
+			{
+				if(SceneNode->Viewport->IsLit() && !(Section.PolyFlags & PF_Unlit) && DynamicLights)
+				{
+					// Render the dynamic lights.
+
+					for(TList<FBspLightDrawList*>* LightDrawListPtr = DynamicLights;LightDrawListPtr;LightDrawListPtr = LightDrawListPtr->Next)
+						LightDrawListPtr->Element->Render(SceneNode,RI);
+				}
+
+				if((Section.PolyFlags & PF_Selected) && (SceneNode->Viewport->Actor->ShowFlags & SHOW_SelectionHighlight))
+				{
+					// Render the selection highlight.
+
+					static FSolidColorTexture	SelectionTexture(FColor(10,5,60,255));
+
+					DECLARE_STATIC_UOBJECT(
+						UProxyBitmapMaterial,
+						BspSelectionBitmapMaterial,
+						{
+							BspSelectionBitmapMaterial->SetTextureInterface(&SelectionTexture);
+						}
+						);
+
+					DECLARE_STATIC_UOBJECT(
+						UFinalBlend,
+						BspSelectionFinalBlend,
+						{
+							BspSelectionFinalBlend->Material = BspSelectionBitmapMaterial;
+							BspSelectionFinalBlend->FrameBufferBlending = FB_Brighten;
+							BspSelectionFinalBlend->ZWrite = 0;
+						}
+						);
+
+					RI->EnableLighting(0,0);
+					RI->SetMaterial(BspSelectionFinalBlend);
+					RI->DrawPrimitive(PT_TriangleList,BaseIndex,NumTriangles,IndexBuffer.MinIndex,IndexBuffer.MaxIndex);
+				}
+			}
+
+			RI->PopState();
 		}
 
-		RI->PopState();
+		// Update the stats.
 	}
-
-	// Update the stats.
-	unclock(GStats.DWORDStats(GEngineStats.STATS_BSP_RenderCycles));
 	GStats.DWORDStats( GEngineStats.STATS_BSP_Sections )++;
 	GStats.DWORDStats( GEngineStats.STATS_BSP_Nodes ) += NumNodes;
 	GStats.DWORDStats( GEngineStats.STATS_BSP_Triangles ) += NumTriangles;
@@ -918,7 +919,7 @@ void FBspLightDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	static FBspLinearLightAttenuationTexture	LinearAttenuationTexture(64);
 	static FBspQuadraticLightAttenuationTexture	QuadraticAttenuationTexture(64);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_BSP_DynamicLightingCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_BSP_DynamicLightingCycles));
 
 	if(NumTriangles > 0)
 	{
@@ -1069,7 +1070,6 @@ void FBspLightDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	GStats.DWORDStats(GEngineStats.STATS_BSP_DynamicLights)++;
 	GStats.DWORDStats(GEngineStats.STATS_BSP_Nodes) += NumNodes;
 	GStats.DWORDStats(GEngineStats.STATS_BSP_Triangles) += NumTriangles;
-	unclock(GStats.DWORDStats(GEngineStats.STATS_BSP_DynamicLightingCycles));
 
 	unguard;
 }

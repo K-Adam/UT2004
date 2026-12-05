@@ -115,9 +115,8 @@ public:
 	// Generates the sprite vertices procedurally.
 	virtual void GetStreamData(void* Dest)
 	{
-		clock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
 		Emitter->FillVertexBuffer( (FSpriteParticleVertex*) Dest, SceneNode );
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_SpriteSetupCycles));
 	}
 };
 

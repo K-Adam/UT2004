@@ -62,52 +62,53 @@ void FStats::UpdateString( FString& Result, UBOOL Descriptions )
 {
 	guard(FStats::UpdateString);
 	DWORD UpdateCycles = 0;
-	clock(UpdateCycles);
-	if( Descriptions )
 	{
-		for( INT i=0; i<STATSTYPE_MAX; i++ )
+		clockScope(UpdateCycles);
+		if( Descriptions )
 		{
-			for( INT n=0; n<Stats[i].Num(); n++ )
+			for( INT i=0; i<STATSTYPE_MAX; i++ )
 			{
-				Result += FString::Printf(TEXT("%s,"), *DWORDStatsSectionDescriptions(Stats[i](n).Index) );
+				for( INT n=0; n<Stats[i].Num(); n++ )
+				{
+					Result += FString::Printf(TEXT("%s,"), *DWORDStatsSectionDescriptions(Stats[i](n).Index) );
+				}
 			}
 		}
-	}
-	else
-	{
-		for( INT i=0; i<STATSTYPE_MAX; i++ )
+		else
 		{
-			for( INT n=0; n<Stats[i].Num(); n++ )
+			for( INT i=0; i<STATSTYPE_MAX; i++ )
 			{
-				switch( Stats[i](n).DataType )
+				for( INT n=0; n<Stats[i].Num(); n++ )
 				{
-				case STATSDATATYPE_DWORD:
+					switch( Stats[i](n).DataType )
 					{
-						DWORD Value = DWORDStats(Stats[i](n).Index);
-						switch( Stats[i](n).StatsUnit )
+					case STATSDATATYPE_DWORD:
 						{
-						case STATSUNIT_Default:
-						case STATSUNIT_Combined_Default_MSec:
-						case STATSUNIT_Combined_Default_Default:
-						case STATSUNIT_Byte:
-						case STATSUNIT_KByte:
-						case STATSUNIT_MByte:
-							Result += FString::Printf(TEXT("%u,"), Value );
-							break;
-						case STATSUNIT_MSec:
-							Result += FString::Printf(TEXT("%f,"), (FLOAT) (Value * GSecondsPerCycle * 1000.0f) );
+							DWORD Value = DWORDStats(Stats[i](n).Index);
+							switch( Stats[i](n).StatsUnit )
+							{
+							case STATSUNIT_Default:
+							case STATSUNIT_Combined_Default_MSec:
+							case STATSUNIT_Combined_Default_Default:
+							case STATSUNIT_Byte:
+							case STATSUNIT_KByte:
+							case STATSUNIT_MByte:
+								Result += FString::Printf(TEXT("%u,"), Value );
+								break;
+							case STATSUNIT_MSec:
+								Result += FString::Printf(TEXT("%f,"), (FLOAT) (Value * GSecondsPerCycle * 1000.0f) );
+								break;
+							}
 							break;
 						}
-						break;
+					case STATSDATATYPE_FLOAT:
+					case STATSDATATYPE_STRING:
+						appErrorf(TEXT("Implement me!"));
 					}
-				case STATSDATATYPE_FLOAT:
-				case STATSDATATYPE_STRING:
-					appErrorf(TEXT("Implement me!"));
 				}
 			}
 		}
 	}
-	unclock(UpdateCycles);
 	
 	// Stat update time.
 	if( Descriptions )

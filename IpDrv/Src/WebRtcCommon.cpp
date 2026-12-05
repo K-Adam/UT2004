@@ -208,9 +208,8 @@ void UWebRtcConnection::LowLevelSend( void* Data, INT Count )
 	// Dropped while the channel opens, the engine resends what needs to arrive
 	if( Peer )
 	{
-		clock(Driver->SendCycles);
+		clockScope(Driver->SendCycles);
 		WebRtcPeerSend( Peer, Data, Count );
-		unclock(Driver->SendCycles);
 	}
 	unguard;
 }

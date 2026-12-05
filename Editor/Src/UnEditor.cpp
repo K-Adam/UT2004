@@ -217,7 +217,7 @@ void UEditorEngine::Tick( float DeltaSeconds )
 	// Update audio.
 	if( Audio )
 	{
-		clock(GStats.DWORDStats(GEngineStats.STATS_Game_AudioTickCycles));
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_AudioTickCycles));
 
 		UViewport* AudioViewport = NULL;
 		for( INT vp = 0 ; vp < dED_MAX_VIEWPORTS && !AudioViewport ; vp++ )
@@ -242,7 +242,6 @@ void UEditorEngine::Tick( float DeltaSeconds )
 
 			Audio->Update( &SceneNode );
 		}
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Game_AudioTickCycles));
 	}
 
 	// Render everything.

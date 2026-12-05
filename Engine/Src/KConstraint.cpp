@@ -404,7 +404,7 @@ UBOOL AKConstraint::CheckOwnerUpdated()
 // Note - most stuff like controller is done in prePhysKarma - applied at each simulation step.
 void AKConstraint::physKarma(FLOAT deltaTime)
 {
-	clock(GStats.DWORDStats(GEngineStats.STATS_Karma_physKarma));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_physKarma));
 
 	MdtConstraintID mdtCon = getKConstraint();
 	if(mdtCon)
@@ -435,7 +435,6 @@ void AKConstraint::physKarma(FLOAT deltaTime)
 		this->bHidden = !(KGData->DebugDrawOpt & KDRAW_Axis);
 	}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_physKarma));
 }
 
 /* KConstraint (and below) use KarmaData for MdtConstriantID instead of McdModel */

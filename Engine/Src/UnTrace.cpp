@@ -306,7 +306,7 @@ UBOOL UModel::PointCheck
 {
 	guard(UModel::PointCheck);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles));
 
 	// Perform the check.
 	Hit.Normal    = FVector(0,0,0);
@@ -345,7 +345,6 @@ UBOOL UModel::PointCheck
 		}
 	}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles));
 
 	return Outside;
 	unguard;

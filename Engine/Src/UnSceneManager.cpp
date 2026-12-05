@@ -740,84 +740,85 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 	guard(ASceneManager::Tick);
 
 	DWORD TickCycles = 0;
-	clock(TickCycles);
-
-	if( !Super::Tick(DeltaTime, TickType) && !bIsRunning )
-		return false;
-
-	// If scene is not running, we don't have anything to do.
-	if( !bIsRunning )
-		return true;
-
-	// If this is the first tick since the scene was started,
-	// record the starting info.
-	if( !bIsSceneStarted )
 	{
-		bIsSceneStarted = 1;
+		clockScope(TickCycles);
 
-		// ===
-		// SCENE STARTING
-		// ===
+		if( !Super::Tick(DeltaTime, TickType) && !bIsRunning )
+			return false;
 
-		SceneStarted();
-
-		// Sanity checks
-		if( !Viewer )
-		{
-			debugf( TEXT("Matinee ERROR : Scene '%s' : Couldn't find viewer for scene"), *Tag );
-			SceneEnded();
+		// If scene is not running, we don't have anything to do.
+		if( !bIsRunning )
 			return true;
-		}
-		else
+
+		// If this is the first tick since the scene was started,
+		// record the starting info.
+		if( !bIsSceneStarted )
 		{
-			// When the path first starts, force the viewer rotation to match that of the first interpolation point
-			if( Actions.Num() )
+			bIsSceneStarted = 1;
+
+			// ===
+			// SCENE STARTING
+			// ===
+
+			SceneStarted();
+
+			// Sanity checks
+			if( !Viewer )
 			{
-				if( Actions(0)->IntPoint == NULL )
-					debugf( TEXT("Matinee WARNING : Scene '%s' : first action has NULL interpolation point"), *Tag );
-				else
+				debugf( TEXT("Matinee ERROR : Scene '%s' : Couldn't find viewer for scene"), *Tag );
+				SceneEnded();
+				return true;
+			}
+			else
+			{
+				// When the path first starts, force the viewer rotation to match that of the first interpolation point
+				if( Actions.Num() )
 				{
-					FCheckResult Hit(1.f);
-					GetLevel()->MoveActor(Viewer, FVector(0.f,0.f,0.f), Actions(0)->IntPoint->Rotation, Hit);
+					if( Actions(0)->IntPoint == NULL )
+						debugf( TEXT("Matinee WARNING : Scene '%s' : first action has NULL interpolation point"), *Tag );
+					else
+					{
+						FCheckResult Hit(1.f);
+						GetLevel()->MoveActor(Viewer, FVector(0.f,0.f,0.f), Actions(0)->IntPoint->Rotation, Hit);
+					}
 				}
 			}
 		}
-	}
-	else
-	{
-		if( !RotInterpolator.IsDone() )
-			RotInterpolator.Tick( DeltaTime );
-		
-		CurrentTime += DeltaTime*SceneSpeed;
-	}
-
-	// Figure out how far we are into the scene
-	PctSceneComplete = CurrentTime / TotalSceneTime;
-
-	// If we are over 100% along the timeline, end the scene
-	if( PctSceneComplete > 1.f )
-	{
-		// ===
-		// SCENE ENDING
-		// ===
-
-		SceneEnded();
-		if( !bAbortCinematic && NextSceneTag != NAME_None )
-			eventTriggerEvent( NextSceneTag, Viewer, OldPawn );
 		else
-			if( bLooping )
-				eventTriggerEvent( Tag, Viewer, OldPawn );
-	}
-	else
-	{
-		// Update the viewer
-		FVector PreviousLoc = Viewer->Location;
-		UpdateViewerFromPct( PctSceneComplete );
-		if ( DeltaTime > 0.f )
-			Viewer->Velocity = (Viewer->Location - PreviousLoc)/DeltaTime;
-	}
+		{
+			if( !RotInterpolator.IsDone() )
+				RotInterpolator.Tick( DeltaTime );
+		
+			CurrentTime += DeltaTime*SceneSpeed;
+		}
 
-	unclock(TickCycles);
+		// Figure out how far we are into the scene
+		PctSceneComplete = CurrentTime / TotalSceneTime;
+
+		// If we are over 100% along the timeline, end the scene
+		if( PctSceneComplete > 1.f )
+		{
+			// ===
+			// SCENE ENDING
+			// ===
+
+			SceneEnded();
+			if( !bAbortCinematic && NextSceneTag != NAME_None )
+				eventTriggerEvent( NextSceneTag, Viewer, OldPawn );
+			else
+				if( bLooping )
+					eventTriggerEvent( Tag, Viewer, OldPawn );
+		}
+		else
+		{
+			// Update the viewer
+			FVector PreviousLoc = Viewer->Location;
+			UpdateViewerFromPct( PctSceneComplete );
+			if ( DeltaTime > 0.f )
+				Viewer->Velocity = (Viewer->Location - PreviousLoc)/DeltaTime;
+		}
+
+	}
 	GStats.DWORDStats(GEngineStats.STATS_Matinee_TickCycles) += TickCycles;
 
 	return true;

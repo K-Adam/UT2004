@@ -739,9 +739,10 @@ void AController::execPickWallAdjust( FFrame& Stack, RESULT_DECL )
 	if ( !Pawn )
 		return;
 	unclock(GScriptCycles);
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
-	*(DWORD*)Result = Pawn->PickWallAdjust(HitNormal, NULL);
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
+	{
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
+		*(DWORD*)Result = Pawn->PickWallAdjust(HitNormal, NULL);
+	}
 	clock(GScriptCycles);
 	unguardSlow;
 }
@@ -871,26 +872,27 @@ void AController::execactorReachable( FFrame& Stack, RESULT_DECL )
 	}
 
 	unclock(GScriptCycles);
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
+	{
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
 
-	// check if cached failed reach
-	if ( (LastFailedReach == actor) && (FailedReachTime == Level->TimeSeconds)
-		&& (FailedReachLocation == Pawn->Location) )
-	{
-		*(DWORD*)Result = 0;  
-	}
-	else
-	{
-		INT Reach = Pawn->actorReachable(actor);
-		if ( !Reach )
+		// check if cached failed reach
+		if ( (LastFailedReach == actor) && (FailedReachTime == Level->TimeSeconds)
+			&& (FailedReachLocation == Pawn->Location) )
 		{
-			LastFailedReach = actor;
-			FailedReachTime = Level->TimeSeconds;
-			FailedReachLocation = Pawn->Location;
+			*(DWORD*)Result = 0;  
 		}
-		*(DWORD*)Result = Reach;
+		else
+		{
+			INT Reach = Pawn->actorReachable(actor);
+			if ( !Reach )
+			{
+				LastFailedReach = actor;
+				FailedReachTime = Level->TimeSeconds;
+				FailedReachLocation = Pawn->Location;
+			}
+			*(DWORD*)Result = Reach;
+		}
 	}
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
 	clock(GScriptCycles);
 	unguardSlow;
 }
@@ -910,9 +912,10 @@ void AController::execpointReachable( FFrame& Stack, RESULT_DECL )
 	}
 
 	unclock(GScriptCycles);
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
-	*(DWORD*)Result = Pawn->pointReachable(point);  
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
+	{
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_FindPathCycles));
+		*(DWORD*)Result = Pawn->pointReachable(point);  
+	}
 	clock(GScriptCycles);
 	unguardSlow;
 }
@@ -2057,14 +2060,13 @@ void AController::CheckEnemyVisible()
 {
 	guard(AController::CheckEnemyVisible);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_SeePlayerCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_SeePlayerCycles));
 	if ( Enemy )
 	{
 		check(Enemy->IsValid());
 		if ( !LineOfSightTo(Enemy) )
 			eventEnemyNotVisible();
 	}
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_SeePlayerCycles));
 
 	unguard;
 }
@@ -2077,7 +2079,7 @@ void AController::ShowSelf()
 
 	if ( !Pawn )
 		return;
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_SeePlayerCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_SeePlayerCycles));
 	for ( AController *C=Level->ControllerList; C!=NULL; C=C->nextController )
 		if( C!=this  && (bIsPlayer || C->bIsPlayer) && C->SightCounter<0.f )
 		{
@@ -2092,7 +2094,6 @@ void AController::ShowSelf()
 			}
 		}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_SeePlayerCycles));
 	unguard;
 }
 

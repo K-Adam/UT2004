@@ -511,15 +511,17 @@ public:
 		if(Actor->bStatic == 0)
 		{
 			DWORD Time = 0;
-			clock(Time);
-			Bench->AddActor(Actor);
-			unclock(Time);
+			{
+				clockScope(Time);
+				Bench->AddActor(Actor);
+			}
 			AddMillisec[0] += Time * GSecondsPerCycle * 1000.0f;
 
 			Time = 0;
-			clock(Time);
-			Octree->AddActor(Actor);
-			unclock(Time);
+			{
+				clockScope(Time);
+				Octree->AddActor(Actor);
+			}
 			AddMillisec[1] += Time * GSecondsPerCycle * 1000.0f;
 		}
 		else
@@ -538,15 +540,17 @@ public:
 		if(Actor->bStatic == 0)
 		{
 			DWORD Time = 0;
-			clock(Time);
-			Bench->RemoveActor(Actor);
-			unclock(Time);
+			{
+				clockScope(Time);
+				Bench->RemoveActor(Actor);
+			}
 			RemoveMillisec[0] += Time * GSecondsPerCycle * 1000.0f;
 
 			Time = 0;
-			clock(Time);
-			Octree->RemoveActor(Actor);
-			unclock(Time);
+			{
+				clockScope(Time);
+				Octree->RemoveActor(Actor);
+			}
 			RemoveMillisec[1] += Time * GSecondsPerCycle * 1000.0f;
 		}
 		else
@@ -571,29 +575,33 @@ public:
 			if((FLOAT)appRand() / (FLOAT)RAND_MAX > 0.5f)
 			{
 				Time = 0;
-				clock(Time);
-				BenchResult = Bench->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
-				unclock(Time);
+				{
+					clockScope(Time);
+					BenchResult = Bench->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
+				}
 				ZELineCheckMillisec[0] += Time * GSecondsPerCycle * 1000.0f;
 
 				Time = 0;
-				clock(Time);
-				OctreeResult = Octree->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
-				unclock(Time);
+				{
+					clockScope(Time);
+					OctreeResult = Octree->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
+				}
 				ZELineCheckMillisec[1] += Time * GSecondsPerCycle * 1000.0f;
 			}
 			else
 			{
 				Time = 0;
-				clock(Time);
-				OctreeResult = Octree->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
-				unclock(Time);
+				{
+					clockScope(Time);
+					OctreeResult = Octree->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
+				}
 				ZELineCheckMillisec[1] += Time * GSecondsPerCycle * 1000.0f;
 
 				Time = 0;
-				clock(Time);
-				BenchResult = Bench->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
-				unclock(Time);
+				{
+					clockScope(Time);
+					BenchResult = Bench->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
+				}
 				ZELineCheckMillisec[0] += Time * GSecondsPerCycle * 1000.0f;
 			}
 		}
@@ -602,29 +610,33 @@ public:
 			if((FLOAT)appRand() / (FLOAT)RAND_MAX > 0.5f)
 			{
 				Time = 0;
-				clock(Time);
-				BenchResult = Bench->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
-				unclock(Time);
+				{
+					clockScope(Time);
+					BenchResult = Bench->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
+				}
 				NZELineCheckMillisec[0] += Time * GSecondsPerCycle * 1000.0f;
 
 				Time = 0;
-				clock(Time);
-				OctreeResult = Octree->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
-				unclock(Time);
+				{
+					clockScope(Time);
+					OctreeResult = Octree->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
+				}
 				NZELineCheckMillisec[1] += Time * GSecondsPerCycle * 1000.0f;
 			}
 			else
 			{
 				Time = 0;
-				clock(Time);
-				OctreeResult = Octree->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
-				unclock(Time);
+				{
+					clockScope(Time);
+					OctreeResult = Octree->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
+				}
 				NZELineCheckMillisec[1] += Time * GSecondsPerCycle * 1000.0f;
 
 				Time = 0;
-				clock(Time);
-				BenchResult = Bench->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
-				unclock(Time);
+				{
+					clockScope(Time);
+					BenchResult = Bench->ActorLineCheck(Mem, End, Start, Extent, TraceFlags, ExtraNodeFlags, SourceActor);
+				}
 				NZELineCheckMillisec[0] += Time * GSecondsPerCycle * 1000.0f;
 			}
 		}

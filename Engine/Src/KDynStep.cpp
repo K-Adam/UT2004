@@ -764,10 +764,11 @@ void MEAPI KWorldStepSafeTime(MdtWorldID w, MeReal stepSize, ULevel* level, UBOO
 			partStepSize *= level->GetLevelInfo()->RagdollTimeScale;
 
 		// Call PreKarmaStep on actors about to be simulated (gravity, controllers etc.)
-		clock(GStats.DWORDStats(GEngineStats.STATS_Karma_PreKarmaStep));
-		CallPreBodyStep(&po->bodies[partStart], po->bodiesSize[partitionindex], partStepSize);
-		CallPreConstraintStep(&po->constraints[conStart], po->constraintsSize[partitionindex], partStepSize);
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_PreKarmaStep));
+		{
+			clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_PreKarmaStep));
+			CallPreBodyStep(&po->bodies[partStart], po->bodiesSize[partitionindex], partStepSize);
+			CallPreConstraintStep(&po->constraints[conStart], po->constraintsSize[partitionindex], partStepSize);
+		}
 
         /* Get temporary memory to hold array of body transforms for Kea. */
         keatmArray = (MdtKeaTransformation*)MeChunkGetMem(
@@ -817,17 +818,18 @@ void MEAPI KWorldStepSafeTime(MdtWorldID w, MeReal stepSize, ULevel* level, UBOO
         /* Run constraint solver to calculate forces required 
         to satisfy all constraints (in all partitions). */
 
-		clock(GStats.DWORDStats(GEngineStats.STATS_Karma_ConstraintSolver));
+		{
+			clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_ConstraintSolver));
 
-		guard(MdtKeaAddConstraintForces);
-        MdtKeaAddConstraintForces(*keaCon, 
-            keabodyArray,
-            keatmArray,
-            po->bodiesSize[partitionindex], 
-            w->keaParams);
-		unguard;
+			guard(MdtKeaAddConstraintForces);
+	        MdtKeaAddConstraintForces(*keaCon, 
+	            keabodyArray,
+	            keatmArray,
+	            po->bodiesSize[partitionindex], 
+	            w->keaParams);
+			unguard;
                 
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_ConstraintSolver));
+		}
 
 		// If bad forces are generated, will just set them to zero so bodies wont move, then
 		// they will be destroyed at the end. Calling PostKarmaStep should still be safe.
@@ -911,9 +913,10 @@ void MEAPI KWorldStepSafeTime(MdtWorldID w, MeReal stepSize, ULevel* level, UBOO
 				
 				MeReal hitTime;
 
-				clock(GStats.DWORDStats(GEngineStats.STATS_Karma_FindModelSafetime));
-				hitTime = FindModelSafetime(stmodel, startTM, endTM, stactor);	 // Returns between 0.0 and 1.0
-				unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_FindModelSafetime));
+				{
+					clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_FindModelSafetime));
+					hitTime = FindModelSafetime(stmodel, startTM, endTM, stactor);	 // Returns between 0.0 and 1.0
+				}
 
 				if (hitTime * partStepSize < safeTime)
 				{
@@ -1015,33 +1018,34 @@ void MEAPI KWorldStepSafeTime(MdtWorldID w, MeReal stepSize, ULevel* level, UBOO
 	guard(PostStepAndDestroy);
 
 	// Call any PostKarmaSteps.
-	clock(GStats.DWORDStats(GEngineStats.STATS_Karma_PostKarmaStep));
-	for(INT i=0; i<PostStepActors.Num(); i++)
 	{
-		if(PostStepActors(i) && !PostStepActors(i)->bDeleteMe)
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_PostKarmaStep));
+		for(INT i=0; i<PostStepActors.Num(); i++)
 		{
-			PostStepActors(i)->postKarmaStep();
-			
-			if (bFinalSubStep)
+			if(PostStepActors(i) && !PostStepActors(i)->bDeleteMe)
 			{
-				AActor* Actor = PostStepActors(i);
-				FMatrix BaseTM = FRotationMatrix(Actor->Rotation) * FTranslationMatrix(Actor->Location);
-				for (INT i = 0; i < Actor->Attached.Num(); i++)
+				PostStepActors(i)->postKarmaStep();
+			
+				if (bFinalSubStep)
 				{
-					AActor* Other = Actor->Attached(i);
-					if (Other && Other->bDetailAttachment && !Other->bCollideActors)
+					AActor* Actor = PostStepActors(i);
+					FMatrix BaseTM = FRotationMatrix(Actor->Rotation) * FTranslationMatrix(Actor->Location);
+					for (INT i = 0; i < Actor->Attached.Num(); i++)
 					{
-						FMatrix NewWorldTM = Other->HardRelMatrix * BaseTM;
-						FRotator NewWorldRot = (GMath.UnitCoords * NewWorldTM.Coords()).OrthoRotation();
-						FVector NewWorldPos(NewWorldTM.M[3][0], NewWorldTM.M[3][1], NewWorldTM.M[3][2]);
-						level->FarMoveActor(Other, NewWorldPos, false, true, true);
-						Other->Rotation = NewWorldRot;
+						AActor* Other = Actor->Attached(i);
+						if (Other && Other->bDetailAttachment && !Other->bCollideActors)
+						{
+							FMatrix NewWorldTM = Other->HardRelMatrix * BaseTM;
+							FRotator NewWorldRot = (GMath.UnitCoords * NewWorldTM.Coords()).OrthoRotation();
+							FVector NewWorldPos(NewWorldTM.M[3][0], NewWorldTM.M[3][1], NewWorldTM.M[3][2]);
+							level->FarMoveActor(Other, NewWorldPos, false, true, true);
+							Other->Rotation = NewWorldRot;
+						}
 					}
 				}
 			}
 		}
 	}
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_PostKarmaStep));
 
 	// Kill any actors who had sim-errors during the simulation
 	for(INT i=0; i<DeathRow.Num(); i++)

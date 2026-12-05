@@ -818,7 +818,7 @@ void AActor::UpdateTimers(FLOAT DeltaSeconds)
 void ULevel::TickNetClient( FLOAT DeltaSeconds )
 {
 	guard(ULevel::TickNetClient);
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_NetTickCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_NetTickCycles));
 	if( NetDriver->ServerConnection->State==USOCK_Open )
 	{
 		// Don't replicate any properties from client to server.
@@ -847,7 +847,6 @@ void ULevel::TickNetClient( FLOAT DeltaSeconds )
 		check(Engine->Client->Viewports.Num());
 		Engine->SetClientTravel( Engine->Client->Viewports(0), TEXT("?closed"), 0, TRAVEL_Absolute );
 	}
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_NetTickCycles));
 	unguard;
 }
 
@@ -1235,7 +1234,7 @@ INT ULevel::ServerTickClients( FLOAT DeltaSeconds )
 			unclock(PruneActors);
 
 			// Update all relevant actors in sorted order.
-			clock(RelevantTime);
+			clockScope(RelevantTime);
 			guard(UpdateRelevant);
 			INT j;
 			UBOOL bNewSaturated = false;
@@ -1312,7 +1311,6 @@ INT ULevel::ServerTickClients( FLOAT DeltaSeconds )
 			InViewer->bWasSaturated = bNewSaturated;
 			unguard;
 			Mark.Pop();
-			unclock(RelevantTime);
 		}
 	}
 	Mark.Pop();
@@ -1365,9 +1363,10 @@ void ULevel::TickNetServer( FLOAT DeltaSeconds )
 		}
 	}
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_NetTickCycles));
-	Updated = ServerTickClients( DeltaSeconds );
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_NetTickCycles));
+	{
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_NetTickCycles));
+		Updated = ServerTickClients( DeltaSeconds );
+	}
 
 	// Log message.
 	if( (INT)(TimeSeconds-DeltaSeconds)!=(INT)(TimeSeconds) )
@@ -1549,128 +1548,131 @@ void ULevel::Tick( ELevelTick TickType, FLOAT DeltaSeconds )
 
 	// Update the net code and fetch all incoming packets.
 	FLOAT PreNetTime = 0.f;
-	clock(PreNetTime);
-	guard(UpdatePreNet);
-	if( NetDriver )
 	{
-		NetDriver->TickDispatch( DeltaSeconds );
-		if( NetDriver->ServerConnection )
-			TickNetClient( DeltaSeconds );
+		clockScope(PreNetTime);
+		guard(UpdatePreNet);
+		if( NetDriver )
+		{
+			NetDriver->TickDispatch( DeltaSeconds );
+			if( NetDriver->ServerConnection )
+				TickNetClient( DeltaSeconds );
+		}
+		unguard;
 	}
-	unguard;
-	unclock(PreNetTime);
 	// Update collision.
 
 	FLOAT HashTickTime = 0.f;
-	clock(HashTickTime);
-	guard(UpdateCollision);
-	if( Hash )
-		Hash->Tick();
-	unguard;
+	{
+		clockScope(HashTickTime);
+		guard(UpdateCollision);
+		if( Hash )
+			Hash->Tick();
+		unguard;
 
-	// Update time.
-	guard(UpdateTime);
-	if( !GUseFixedTimeStep ) 
-		DeltaSeconds *= Info->TimeDilation;
-	// Clamp time between 2000 fps and 2.5 fps.
-	DeltaSeconds = Clamp(DeltaSeconds,0.0005f,0.40f);
+		// Update time.
+		guard(UpdateTime);
+		if( !GUseFixedTimeStep ) 
+			DeltaSeconds *= Info->TimeDilation;
+		// Clamp time between 2000 fps and 2.5 fps.
+		DeltaSeconds = Clamp(DeltaSeconds,0.0005f,0.40f);
 
-	if ( !IsPaused() )
-		TimeSeconds += DeltaSeconds;
-	Info->TimeSeconds = TimeSeconds;
+		if ( !IsPaused() )
+			TimeSeconds += DeltaSeconds;
+		Info->TimeSeconds = TimeSeconds;
 
 
-	UpdateTime(Info);
-	if( Info->bPlayersOnly )
-		TickType = LEVELTICK_ViewportsOnly;
-	unguard;
+		UpdateTime(Info);
+		if( Info->bPlayersOnly )
+			TickType = LEVELTICK_ViewportsOnly;
+		unguard;
 
-	unclock(HashTickTime);
+	}
 	// If caller wants time update only, or we are paused, skip the rest.
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_ActorTickCycles));
-	if
-	(	(TickType!=LEVELTICK_TimeOnly)
-	&&	!IsPaused()
-	&&	(!NetDriver || !NetDriver->ServerConnection || NetDriver->ServerConnection->State==USOCK_Open) )
 	{
-		// Tick all actors, owners before owned.
-		guard(TickAllActors);
-		NewlySpawned = NULL;
-		INT Updated  = 1;
-
-        /* Karma ticks before actor physics, as in retail, so simulation order matches. */
-        KTickLevelKarma(this, DeltaSeconds);
-
-		for( INT iActor=iFirstDynamicActor; iActor<Actors.Num(); iActor++ )
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_ActorTickCycles));
+		if
+		(	(TickType!=LEVELTICK_TimeOnly)
+		&&	!IsPaused()
+		&&	(!NetDriver || !NetDriver->ServerConnection || NetDriver->ServerConnection->State==USOCK_Open) )
 		{
-			if( Actors( iActor ) && !Actors(iActor)->bDeleteMe )
-			{
-				Updated += Actors( iActor )->Tick(DeltaSeconds,TickType);
-			}
-		}
+			// Tick all actors, owners before owned.
+			guard(TickAllActors);
+			NewlySpawned = NULL;
+			INT Updated  = 1;
 
+	        /* Karma ticks before actor physics, as in retail, so simulation order matches. */
+	        KTickLevelKarma(this, DeltaSeconds);
 
-		while( NewlySpawned && Updated )
-		{
-			FActorLink* Link = NewlySpawned;
-			NewlySpawned     = NULL;
-			Updated          = 0;
-			for( Link; Link; Link=Link->Next )
+			for( INT iActor=iFirstDynamicActor; iActor<Actors.Num(); iActor++ )
 			{
-				if( Link->Actor->bTicked!=(DWORD)Ticked && !Link->Actor->bDeleteMe )
+				if( Actors( iActor ) && !Actors(iActor)->bDeleteMe )
 				{
-					Updated += Link->Actor->Tick( DeltaSeconds, TickType );
+					Updated += Actors( iActor )->Tick(DeltaSeconds,TickType);
 				}
 			}
-		}
-		if(KGData)
-			KGData->bDoTick = 0;
-		unguard;
-	}
-	else if( IsPaused() )
-	{
-		// Absorb input if paused.
-		guard(AbsorbedPaused);
-		NewlySpawned = NULL;
-		INT Updated  = 1;
-		for( INT iActor=iFirstDynamicActor; iActor<Actors.Num(); iActor++ )
-		{
-			APlayerController* PC=Cast<APlayerController>(Actors(iActor));
-			if( PC && Cast<UViewport>(PC->Player) )
+
+
+			while( NewlySpawned && Updated )
 			{
-				PC->Player->ReadInput( DeltaSeconds );
-				PC->PlayerInput->eventPlayerInput( DeltaSeconds );
-				PC->LastPlayerCalcView = 0.f;
-				for( TFieldIterator<UFloatProperty> It(PC->GetClass()); It; ++It )
-					if( It->PropertyFlags & CPF_Input )
-						*(FLOAT*)((BYTE*)PC + It->Offset) = 0.f;
-				PC->bTicked = (DWORD)Ticked;
-			}
-			else if( Actors(iActor) )
-			{
-				if ( Actors(iActor)->bAlwaysTick && !Actors(iActor)->bDeleteMe )
-					Actors(iActor)->Tick(DeltaSeconds,TickType);
-				else
-					Actors(iActor)->bTicked = (DWORD)Ticked;
-			}
-		}
-		while( NewlySpawned && Updated )
-		{
-			FActorLink* Link = NewlySpawned;
-			NewlySpawned     = NULL;
-			Updated          = 0;
-			for( Link; Link; Link=Link->Next )
-				if( Link->Actor->bTicked!=(DWORD)Ticked && !Link->Actor->bDeleteMe )
+				FActorLink* Link = NewlySpawned;
+				NewlySpawned     = NULL;
+				Updated          = 0;
+				for( Link; Link; Link=Link->Next )
 				{
-					if ( Link->Actor->bAlwaysTick )
+					if( Link->Actor->bTicked!=(DWORD)Ticked && !Link->Actor->bDeleteMe )
+					{
 						Updated += Link->Actor->Tick( DeltaSeconds, TickType );
-					else
-						Link->Actor->bTicked = (DWORD)Ticked;
+					}
 				}
+			}
+			if(KGData)
+				KGData->bDoTick = 0;
+			unguard;
 		}
-		unguard;
+		else if( IsPaused() )
+		{
+			// Absorb input if paused.
+			guard(AbsorbedPaused);
+			NewlySpawned = NULL;
+			INT Updated  = 1;
+			for( INT iActor=iFirstDynamicActor; iActor<Actors.Num(); iActor++ )
+			{
+				APlayerController* PC=Cast<APlayerController>(Actors(iActor));
+				if( PC && Cast<UViewport>(PC->Player) )
+				{
+					PC->Player->ReadInput( DeltaSeconds );
+					PC->PlayerInput->eventPlayerInput( DeltaSeconds );
+					PC->LastPlayerCalcView = 0.f;
+					for( TFieldIterator<UFloatProperty> It(PC->GetClass()); It; ++It )
+						if( It->PropertyFlags & CPF_Input )
+							*(FLOAT*)((BYTE*)PC + It->Offset) = 0.f;
+					PC->bTicked = (DWORD)Ticked;
+				}
+				else if( Actors(iActor) )
+				{
+					if ( Actors(iActor)->bAlwaysTick && !Actors(iActor)->bDeleteMe )
+						Actors(iActor)->Tick(DeltaSeconds,TickType);
+					else
+						Actors(iActor)->bTicked = (DWORD)Ticked;
+				}
+			}
+			while( NewlySpawned && Updated )
+			{
+				FActorLink* Link = NewlySpawned;
+				NewlySpawned     = NULL;
+				Updated          = 0;
+				for( Link; Link; Link=Link->Next )
+					if( Link->Actor->bTicked!=(DWORD)Ticked && !Link->Actor->bDeleteMe )
+					{
+						if ( Link->Actor->bAlwaysTick )
+							Updated += Link->Actor->Tick( DeltaSeconds, TickType );
+						else
+							Link->Actor->bTicked = (DWORD)Ticked;
+					}
+			}
+			unguard;
+		}
 	}
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_ActorTickCycles));
  	if ( Engine->Client )
 	{
 		if ( Engine->Client->InteractionMaster )
@@ -1681,16 +1683,17 @@ void ULevel::Tick( ELevelTick TickType, FLOAT DeltaSeconds )
 
 	// Update net server and flush networking.
 	FLOAT ServerTime = 0.f;
-	clock(ServerTime);
-	guard(UpdateNetServer);
-	if( NetDriver )
 	{
-		if( !NetDriver->ServerConnection )
-			TickNetServer( DeltaSeconds );
-		NetDriver->TickFlush();
+		clockScope(ServerTime);
+		guard(UpdateNetServer);
+		if( NetDriver )
+		{
+			if( !NetDriver->ServerConnection )
+				TickNetServer( DeltaSeconds );
+			NetDriver->TickFlush();
+		}
+		unguard;
 	}
-	unguard;
-	unclock(ServerTime);
 	// Demo Recording.
 	guard(UpdatePostDemoRec);
 	if( DemoRecDriver )

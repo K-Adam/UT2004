@@ -416,7 +416,7 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 {
 	guard(GetRelevantLights);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Visibility_MeshLightCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Visibility_MeshLightCycles));
 
 	AActor*					RenderActor				= DynamicActor->Actor;
 	QWORD					CacheId					= MakeCacheID(CID_ActorLightCache,RenderActor);
@@ -649,7 +649,6 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 		}			
 	}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Visibility_MeshLightCycles));
 
 	return ActorLights;
 
@@ -1940,7 +1939,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	// Render terrain.
 	if(SceneNode->Viewport->Actor->ShowFlags & SHOW_Terrain)
 	{
-		clock(GStats.DWORDStats(GEngineStats.STATS_Terrain_RenderCycles));
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Terrain_RenderCycles));
 
 		for(INT ZoneIndex = 0;ZoneIndex < Model->NumZones;ZoneIndex++)
 		{
@@ -1973,7 +1972,6 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 			}
 		}
 
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Terrain_RenderCycles));
 	}
 
 	// Render solid BSP sufaces.
@@ -2047,7 +2045,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	// Render terrain decorations.
 	if( SceneNode->Viewport->Actor->ShowFlags & SHOW_Terrain )
 	{
-		clock(GStats.DWORDStats(GEngineStats.STATS_DecoLayer_RenderCycles));
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_DecoLayer_RenderCycles));
 
 		RI->PushState();
 
@@ -2073,7 +2071,6 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 		}
 
 		RI->PopState();
-		unclock(GStats.DWORDStats(GEngineStats.STATS_DecoLayer_RenderCycles));
 	}
 
     // sjs ---

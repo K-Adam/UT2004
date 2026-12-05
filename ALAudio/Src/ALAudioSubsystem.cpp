@@ -651,7 +651,7 @@ UBOOL UALAudioSubsystem::Update( FSceneNode* SceneNode )
 {
 	guard(UALAudioSubsystem::Update);
 
-	clock(GStats.DWORDStats(AudioStats.STATS_UpdateCycles));
+	clockScope(GStats.DWORDStats(AudioStats.STATS_UpdateCycles));
 
 #if __EMSCRIPTEN__
 	// Before the early return, so music keeps playing while nothing is viewed.
@@ -661,7 +661,6 @@ UBOOL UALAudioSubsystem::Update( FSceneNode* SceneNode )
 	// Update.
 	if( !UAudioSubsystem::Update( SceneNode ) )
 	{
-		unclock(GStats.DWORDStats(AudioStats.STATS_UpdateCycles));
 		return 0;
 	}
 
@@ -734,7 +733,6 @@ UBOOL UALAudioSubsystem::Update( FSceneNode* SceneNode )
 		alcSuspendContext( SoundContext );
 	}
 
-	unclock(GStats.DWORDStats(AudioStats.STATS_UpdateCycles));
 	return 1;
 
 	unguard;

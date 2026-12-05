@@ -573,21 +573,22 @@ UBOOL TLIPSincAnimation::ValuesAtTime ( DOUBLE time, TArray<DOUBLE> &LIPSincValu
 	guard(TLIPSincAnimation::ValuesAtTime);
 
 	DWORD Cycles = 0;
-	clock(Cycles);	
-
-	if( time > (DOUBLE)m_nEndTime || time < 0 )
 	{
-		debugf(NAME_DevLIPSinc,TEXT("[LIPSinc]: ValuesAtTime, m_nEndTime = %i, time = %f"), m_nEndTime, time);
-		return 1;
-	}
+		clockScope(Cycles);	
+
+		if( time > (DOUBLE)m_nEndTime || time < 0 )
+		{
+			debugf(NAME_DevLIPSinc,TEXT("[LIPSinc]: ValuesAtTime, m_nEndTime = %i, time = %f"), m_nEndTime, time);
+			return 1;
+		}
 	
-	for ( INT i = 0; i < m_atTracks.Num(); ++i )
-	{
-		// Skip the neutral pose values
-		LIPSincValues(i+1) = m_atTracks(i).ValueAtTime( time );
-	}
+		for ( INT i = 0; i < m_atTracks.Num(); ++i )
+		{
+			// Skip the neutral pose values
+			LIPSincValues(i+1) = m_atTracks(i).ValueAtTime( time );
+		}
 
-	unclock(Cycles);
+	}
 	GStats.DWORDStats( GEngineStats.STATS_LIPSinc_TotalCurveEvalCycles ) += Cycles;
 
 	return 0;
@@ -1431,163 +1432,166 @@ UBOOL TLIPSincController::ProcessLIPSinc
 		if( BlendInfo.BlendMode == ELBM_BlendIn )
 		{
 			DOUBLE BlendInCycles = 0;
-			clock(BlendInCycles);
-
-			if( !BlendInfo.bHasStartedBlendIn )
 			{
-				BlendInfo.BlendInStartTime   = CurrentTime;
-				BlendInfo.bHasStartedBlendIn = 1;
-			}
+				clockScope(BlendInCycles);
 
-			DOUBLE DeltaBlendInTime = (CurrentTime - BlendInfo.BlendInStartTime);
+				if( !BlendInfo.bHasStartedBlendIn )
+				{
+					BlendInfo.BlendInStartTime   = CurrentTime;
+					BlendInfo.bHasStartedBlendIn = 1;
+				}
+
+				DOUBLE DeltaBlendInTime = (CurrentTime - BlendInfo.BlendInStartTime);
 			
-			if( DeltaBlendInTime <= BlendInTime )
-			{
-				BlendIn( CachedUnrealPositions, CachedUnrealOrientations, ActiveAnim, BlendInfo, LIPSincBones, LIPSincValues, (DeltaBlendInTime / BlendInTime) );
-			}
-			else
-			{
-				BlendInfo.BlendMode = ELBM_NormalBlend;
-			}
+				if( DeltaBlendInTime <= BlendInTime )
+				{
+					BlendIn( CachedUnrealPositions, CachedUnrealOrientations, ActiveAnim, BlendInfo, LIPSincBones, LIPSincValues, (DeltaBlendInTime / BlendInTime) );
+				}
+				else
+				{
+					BlendInfo.BlendMode = ELBM_NormalBlend;
+				}
 
-			unclock(BlendInCycles);
+			}
 			GStats.DWORDStats( GEngineStats.STATS_LIPSinc_TotalBlendInCycles ) += BlendInCycles;
 		}
 		else if( BlendInfo.BlendMode == ELBM_NormalBlend )
 		{
 			DOUBLE NormalBlendCycles = 0;
-			clock(NormalBlendCycles);
-
-			if( !BlendInfo.bHasStartedPlaying )
 			{
+				clockScope(NormalBlendCycles);
+
+				if( !BlendInfo.bHasStartedPlaying )
+				{
+					if( !BlendInfo.bForceFrame )
+					{
+						BlendInfo.bHasStartedPlaying = 1;
+					
+						if( BlendInfo.bNoSound )
+						{
+							BlendInfo.PlayStartTime = CurrentTime;
+						}
+						else
+						{
+							ActiveAnim->Play( OurActor, BlendInfo.Volume, BlendInfo.Radius, BlendInfo.Pitch );
+						}
+					}
+				}
+
 				if( !BlendInfo.bForceFrame )
 				{
-					BlendInfo.bHasStartedPlaying = 1;
-					
 					if( BlendInfo.bNoSound )
 					{
-						BlendInfo.PlayStartTime = CurrentTime;
+						BlendInfo.LastOffset = (CurrentTime) - BlendInfo.PlayStartTime;
 					}
 					else
 					{
-						ActiveAnim->Play( OurActor, BlendInfo.Volume, BlendInfo.Radius, BlendInfo.Pitch );
-					}
-				}
-			}
-
-			if( !BlendInfo.bForceFrame )
-			{
-				if( BlendInfo.bNoSound )
-				{
-					BlendInfo.LastOffset = (CurrentTime) - BlendInfo.PlayStartTime;
-				}
-				else
-				{
-					if( OurActor->GetLevel()->Engine->Audio->IsQueued( ActiveAnim->GetUSound() ) )
-					{
-						BlendInfo.LastOffset = 0;
-					}
-					else
-					{
-						BlendInfo.LastOffset = OurActor->GetLevel()->Engine->Audio->OffsetInSound( OurActor, ActiveAnim->GetUSound() );
-					}					
-				}
-			}
-			
-			bAnimDone = ActiveAnim->ValuesAtTime( BlendInfo.LastOffset, LIPSincValues );
-			
-			if( bAnimDone || BlendInfo.LastOffset < 0.f )
-			{
-				bAnimDone = 0;
-				BlendInfo.LastOffset = 0.0;
-
-				if( BlendInfo.bForceFrame )
-				{
-					BlendInfo.BlendMode = ELBM_None;
-					bAnimDone = 1;
-				}
-				else
-				{
-					BlendInfo.BlendMode  = ELBM_BlendOut;
-				}
-			}
-			else
-			{
-				// Blend the base set.  LIPSincBones are the final bone transforms for this frame.
-				m_lbpiBonePoseInfo.Blend( LIPSincValues );
-
-				for( INT e = 0; e < m_Expressions.Num(); ++e )
-				{
-					DOUBLE eValue = ActiveAnim->ExpressionValueAtTime( BlendInfo.LastOffset, m_Expressions(e).GetName() );
-
-					m_Expressions(e).m_fWeight = eValue;
-
-					if( eValue != 0.0 )
-					{
-						UBOOL bBlendToNeutral = 0;
-
-						if( m_Expressions(e).NumBonePoses() == 1 )
+						if( OurActor->GetLevel()->Engine->Audio->IsQueued( ActiveAnim->GetUSound() ) )
 						{
-							bBlendToNeutral = 1;
+							BlendInfo.LastOffset = 0;
 						}
-
-						m_Expressions(e).Blend(
-							(bBlendToNeutral) ? BonePoseInfo()->GetPose(0) : m_Expressions(e).GetPose(0),
-							LIPSincValues,
-							bBlendToNeutral );
+						else
+						{
+							BlendInfo.LastOffset = OurActor->GetLevel()->Engine->Audio->OffsetInSound( OurActor, ActiveAnim->GetUSound() );
+						}					
 					}
 				}
+			
+				bAnimDone = ActiveAnim->ValuesAtTime( BlendInfo.LastOffset, LIPSincValues );
+			
+				if( bAnimDone || BlendInfo.LastOffset < 0.f )
+				{
+					bAnimDone = 0;
+					BlendInfo.LastOffset = 0.0;
 
-				// Blend the expressions in.
-				FinalBlend( LIPSincBones );
+					if( BlendInfo.bForceFrame )
+					{
+						BlendInfo.BlendMode = ELBM_None;
+						bAnimDone = 1;
+					}
+					else
+					{
+						BlendInfo.BlendMode  = ELBM_BlendOut;
+					}
+				}
+				else
+				{
+					// Blend the base set.  LIPSincBones are the final bone transforms for this frame.
+					m_lbpiBonePoseInfo.Blend( LIPSincValues );
+
+					for( INT e = 0; e < m_Expressions.Num(); ++e )
+					{
+						DOUBLE eValue = ActiveAnim->ExpressionValueAtTime( BlendInfo.LastOffset, m_Expressions(e).GetName() );
+
+						m_Expressions(e).m_fWeight = eValue;
+
+						if( eValue != 0.0 )
+						{
+							UBOOL bBlendToNeutral = 0;
+
+							if( m_Expressions(e).NumBonePoses() == 1 )
+							{
+								bBlendToNeutral = 1;
+							}
+
+							m_Expressions(e).Blend(
+								(bBlendToNeutral) ? BonePoseInfo()->GetPose(0) : m_Expressions(e).GetPose(0),
+								LIPSincValues,
+								bBlendToNeutral );
+						}
+					}
+
+					// Blend the expressions in.
+					FinalBlend( LIPSincBones );
+				}
+
 			}
-
-			unclock(NormalBlendCycles);
 			GStats.DWORDStats( GEngineStats.STATS_LIPSinc_TotalNormalBlendCycles ) += NormalBlendCycles;
 		}
 		else if( BlendInfo.BlendMode == ELBM_BlendOut )
 		{
 			DOUBLE BlendOutCycles = 0;
-			clock(BlendOutCycles);
-
-			if( !BlendInfo.bHasStartedBlendOut )
 			{
-				BlendInfo.BlendOutStartTime   = CurrentTime;
-				BlendInfo.bHasStartedBlendOut = 1;
-			}
+				clockScope(BlendOutCycles);
 
-			DOUBLE DeltaBlendOutTime = (CurrentTime - BlendInfo.BlendOutStartTime);
-
-			if( DeltaBlendOutTime <= BlendOutTime )
-			{
-				BlendOut( CachedUnrealPositions, CachedUnrealOrientations, LIPSincBones, (DeltaBlendOutTime / BlendOutTime) );
-			}
-			else
-			{
-				BlendInfo.BlendMode = ELBM_None;
-				bAnimDone = 1;
-				OurActor->NotifyLIPSincAnimEnd();
-				
-				// Note that we don't remove this 'Talker' from the talker list here because we could be in the middle of
-				// a ForceUpdate() call.  The 'Talker' is removed in the TLIPSincTalkerList::ForceUpdate() function when
-				// it's animation is complete.
-				
-				// Clear out the CachedLIPSincValues TArray in USkeletalMeshInstance so that the LIPSinc Browser will display
-				// all zero weights after the animation has ended (i.e., reset the list of pose weights so that it doesn't always
-				// show the last frame values)
-				if( GIsEditor )
+				if( !BlendInfo.bHasStartedBlendOut )
 				{
-					LIPSincValues.Empty();
-					LIPSincValues.AddZeroed( 27 );
+					BlendInfo.BlendOutStartTime   = CurrentTime;
+					BlendInfo.bHasStartedBlendOut = 1;
+				}
 
-					for( INT e = 0; e < NumExpressions(); ++e )
+				DOUBLE DeltaBlendOutTime = (CurrentTime - BlendInfo.BlendOutStartTime);
+
+				if( DeltaBlendOutTime <= BlendOutTime )
+				{
+					BlendOut( CachedUnrealPositions, CachedUnrealOrientations, LIPSincBones, (DeltaBlendOutTime / BlendOutTime) );
+				}
+				else
+				{
+					BlendInfo.BlendMode = ELBM_None;
+					bAnimDone = 1;
+					OurActor->NotifyLIPSincAnimEnd();
+				
+					// Note that we don't remove this 'Talker' from the talker list here because we could be in the middle of
+					// a ForceUpdate() call.  The 'Talker' is removed in the TLIPSincTalkerList::ForceUpdate() function when
+					// it's animation is complete.
+				
+					// Clear out the CachedLIPSincValues TArray in USkeletalMeshInstance so that the LIPSinc Browser will display
+					// all zero weights after the animation has ended (i.e., reset the list of pose weights so that it doesn't always
+					// show the last frame values)
+					if( GIsEditor )
 					{
-						GetExpression( e )->m_fWeight = 0.0;
+						LIPSincValues.Empty();
+						LIPSincValues.AddZeroed( 27 );
+
+						for( INT e = 0; e < NumExpressions(); ++e )
+						{
+							GetExpression( e )->m_fWeight = 0.0;
+						}
 					}
 				}
-			}
 
-			unclock(BlendOutCycles);
+			}
 			GStats.DWORDStats( GEngineStats.STATS_LIPSinc_TotalBlendOutCycles ) += BlendOutCycles;
 		}
 		else  // ELBM_None
@@ -1598,11 +1602,12 @@ UBOOL TLIPSincController::ProcessLIPSinc
 		if( !bAnimDone )
 		{
 			DWORD LIPSincUpdateCycles = 0;
-			clock(LIPSincUpdateCycles);
+			{
+				clockScope(LIPSincUpdateCycles);
 			
-			UpdateUnrealBoneCache( UnrealSpaceBases, CachedUnrealPositions, CachedUnrealOrientations, LIPSincBones );
+				UpdateUnrealBoneCache( UnrealSpaceBases, CachedUnrealPositions, CachedUnrealOrientations, LIPSincBones );
 
-			unclock(LIPSincUpdateCycles);
+			}
 			GStats.DWORDOldStats( GEngineStats.STATS_LIPSinc_TotalUpdateCycles ) += LIPSincUpdateCycles;
 		}
 	}

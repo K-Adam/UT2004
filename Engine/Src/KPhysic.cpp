@@ -675,63 +675,64 @@ void AActor::postKarmaStep()
 	if(McdGeometryGetTypeId(McdModelGetGeometry(model)) != kMcdGeometryTypeNull)
 		McdModelUpdate(model);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Karma_Temp));
-
-	// If we are doing check to destroy actor when it passes through the world, do it now.
-	if( kparams->bDestroyOnWorldPenetrate && Role == ROLE_Authority && !moveBy.IsZero() )
 	{
-		FBox Box = GetPrimitive()->GetCollisionBoundingBox(this);
-		FVector BoxCenter = Box.GetCenter();
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_Temp));
 
-		// First try a zero-extent line check
-
-		FMemMark Mark(GMem);
-
-		// First do a zero-extent trace to see if we have passed through something that should have blocked us.
-		FCheckResult* FirstHit = level->MultiLineCheck(GMem, BoxCenter + moveBy, BoxCenter, FVector(0,0,0), Level, TRACE_World | TRACE_Volumes, this);
-		UBOOL bHit = false;
-		for( FCheckResult* Check = FirstHit; Check!=NULL; Check=Check->GetNext() )
+		// If we are doing check to destroy actor when it passes through the world, do it now.
+		if( kparams->bDestroyOnWorldPenetrate && Role == ROLE_Authority && !moveBy.IsZero() )
 		{
-			if( Check->Actor->bShouldStopKarma )
-			{
-				bHit = true;
-				break;
-			}
-		}
+			FBox Box = GetPrimitive()->GetCollisionBoundingBox(this);
+			FVector BoxCenter = Box.GetCenter();
 
-		// If the zero extent trace hit something that should have stopped us, do an extent trace.
-		if(bHit)
-		{
-			UBOOL bHitWorld = false;
-			FirstHit = level->MultiLineCheck(GMem, BoxCenter + moveBy, BoxCenter, FVector(1,1,1), Level, TRACE_World | TRACE_Volumes, this);
+			// First try a zero-extent line check
+
+			FMemMark Mark(GMem);
+
+			// First do a zero-extent trace to see if we have passed through something that should have blocked us.
+			FCheckResult* FirstHit = level->MultiLineCheck(GMem, BoxCenter + moveBy, BoxCenter, FVector(0,0,0), Level, TRACE_World | TRACE_Volumes, this);
+			UBOOL bHit = false;
 			for( FCheckResult* Check = FirstHit; Check!=NULL; Check=Check->GetNext() )
 			{
 				if( Check->Actor->bShouldStopKarma )
 				{
-					bHitWorld = true;
+					bHit = true;
 					break;
 				}
 			}
 
-			// Ok - if we really passed through the world (probably) kill the actor.
-			if (bHitWorld)
+			// If the zero extent trace hit something that should have stopped us, do an extent trace.
+			if(bHit)
 			{
-				if (Hit.Actor)
-					debugf( NAME_DevKarma, TEXT("postKarmaStep: Karma Actor (%s) passed through %s."), GetName(), Hit.Actor->GetName());
-				else
-					debugf( NAME_DevKarma, TEXT("postKarmaStep: Actor (%s) passed through world."), GetName() );
+				UBOOL bHitWorld = false;
+				FirstHit = level->MultiLineCheck(GMem, BoxCenter + moveBy, BoxCenter, FVector(1,1,1), Level, TRACE_World | TRACE_Volumes, this);
+				for( FCheckResult* Check = FirstHit; Check!=NULL; Check=Check->GetNext() )
+				{
+					if( Check->Actor->bShouldStopKarma )
+					{
+						bHitWorld = true;
+						break;
+					}
+				}
 
-				eventFellOutOfWorld(KILLZ_None);
+				// Ok - if we really passed through the world (probably) kill the actor.
+				if (bHitWorld)
+				{
+					if (Hit.Actor)
+						debugf( NAME_DevKarma, TEXT("postKarmaStep: Karma Actor (%s) passed through %s."), GetName(), Hit.Actor->GetName());
+					else
+						debugf( NAME_DevKarma, TEXT("postKarmaStep: Actor (%s) passed through world."), GetName() );
+
+					eventFellOutOfWorld(KILLZ_None);
+				}
 			}
+
+			Mark.Pop();
+
+			if(this->bDeleteMe || this->getKModel() != model || McdModelGetBody(model) != body)
+				return;
 		}
 
-		Mark.Pop();
-
-		if(this->bDeleteMe || this->getKModel() != model || McdModelGetBody(model) != body)
-			return;
 	}
-
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_Temp));
 
 
 	// Actually move the actor. 
@@ -1109,9 +1110,8 @@ inline void AActor::physKarma_internal(FLOAT deltaTime)
 void AActor::physKarma(FLOAT deltaTime)
 {
     guard(AActor::physKarma);
-	clock(GStats.DWORDStats(GEngineStats.STATS_Karma_physKarma));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_physKarma));
     physKarma_internal(deltaTime);
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_physKarma));
     unguard;
 }
 

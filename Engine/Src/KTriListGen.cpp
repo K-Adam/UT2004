@@ -544,9 +544,8 @@ int MEAPI KTriListGenerator(McdModelPair* modelTriListPair,
 		// Otherwise, use the temporary triangle list, and do the query now.
 		triData = &(KGData->TriListData);
 
-		clock(GStats.DWORDStats(GEngineStats.STATS_Karma_KTriListQuery));
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_Karma_KTriListQuery));
 		KTriListQuery(level, &sphere, triData);
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Karma_KTriListQuery));
 	}
    
 	tlGeom->list = triData->triangles;

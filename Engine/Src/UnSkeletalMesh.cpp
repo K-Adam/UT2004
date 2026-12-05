@@ -4108,41 +4108,42 @@ void USkeletalMeshInstance::GetFrame
 #ifdef WITH_LIPSINC
 
 		DWORD LIPSincSetupCycles = 0;
-		clock(LIPSincSetupCycles);
-
-		if( Mesh.LIPSincController )
 		{
-			if( !CachedLIPSincBones.Num() )
+			clockScope(LIPSincSetupCycles);
+
+			if( Mesh.LIPSincController )
 			{
-				Mesh.LIPSincController->InitializeBones( CachedLIPSincBones );
-			}
-
-			if( !CachedLIPSincValues.Num() )
-			{
-				CachedLIPSincValues.Empty();
-
-				// Should be the sum of all targets in a normal LBP.
-				CachedLIPSincValues.AddZeroed( 27 );
-			}
-
-			if( IsPlayingLIPSincAnim() || LIPSincBlendInfo.bForceFrame )
-			{
-				GStats.DWORDOldStats( GEngineStats.STATS_LIPSinc_NumActiveLIPSincAnims )++;
-
-				TLIPSincAnimation* thisAnimation = Mesh.LIPSincController->GetAnimation(m_nActiveLIPSincAnim);
-
-				if( Mesh.LIPSincController->ProcessLIPSinc( thisAnimation, GetActor(), SpaceBases,
-					CachedPositions, CachedOrientations, LIPSincBlendInfo, CachedLIPSincValues, CachedLIPSincBones ) )
+				if( !CachedLIPSincBones.Num() )
 				{
-					LIPSincBlendInfo.Reset();
-					m_nActiveLIPSincAnim = -1;
-					debugf(NAME_DevLIPSinc,TEXT("[LIPSinc]: bAnimDone for %s"), this->GetName());
+					Mesh.LIPSincController->InitializeBones( CachedLIPSincBones );
 				}
+
+				if( !CachedLIPSincValues.Num() )
+				{
+					CachedLIPSincValues.Empty();
+
+					// Should be the sum of all targets in a normal LBP.
+					CachedLIPSincValues.AddZeroed( 27 );
+				}
+
+				if( IsPlayingLIPSincAnim() || LIPSincBlendInfo.bForceFrame )
+				{
+					GStats.DWORDOldStats( GEngineStats.STATS_LIPSinc_NumActiveLIPSincAnims )++;
+
+					TLIPSincAnimation* thisAnimation = Mesh.LIPSincController->GetAnimation(m_nActiveLIPSincAnim);
+
+					if( Mesh.LIPSincController->ProcessLIPSinc( thisAnimation, GetActor(), SpaceBases,
+						CachedPositions, CachedOrientations, LIPSincBlendInfo, CachedLIPSincValues, CachedLIPSincBones ) )
+					{
+						LIPSincBlendInfo.Reset();
+						m_nActiveLIPSincAnim = -1;
+						debugf(NAME_DevLIPSinc,TEXT("[LIPSinc]: bAnimDone for %s"), this->GetName());
+					}
+				}
+
 			}
 
 		}
-
-		unclock(LIPSincSetupCycles);
 		GStats.DWORDOldStats( GEngineStats.STATS_LIPSinc_TotalSetupCycles ) += LIPSincSetupCycles;
 
 #endif

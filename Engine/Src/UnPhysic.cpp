@@ -65,7 +65,7 @@ UBOOL AActor::moveSmooth(FVector Delta)
 {
 	guard(AActor::moveSmooth);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
 	FCheckResult Hit(1.f);
 	UBOOL didHit = GetLevel()->MoveActor( this, Delta, Rotation, Hit );
 	if (Hit.Time < 1.f)
@@ -97,7 +97,6 @@ UBOOL AActor::moveSmooth(FVector Delta)
 			}
 		}
 	}
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
 	return didHit;
 	unguard;
 }
@@ -226,7 +225,7 @@ void AMover::performPhysics(FLOAT DeltaSeconds)
 {
 	guard(AMover::performPhysics);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
 	FVector OldVelocity = Velocity;
 
 	// change position
@@ -255,7 +254,6 @@ void AMover::performPhysics(FLOAT DeltaSeconds)
 		PendingTouch = PendingTouch->PendingTouch;
 		OldTouch->PendingTouch = NULL;
 	}
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
 	unguard;
 }
 
@@ -265,7 +263,7 @@ void AActor::performPhysics(FLOAT DeltaSeconds)
 
 	if ( (Physics == PHYS_Rotating) && !bInterpolating && (Level->TimeSeconds - LastRenderTime > 1.f) )
 		return;
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
 
 	FVector OldVelocity = Velocity;
 
@@ -303,7 +301,6 @@ void AActor::performPhysics(FLOAT DeltaSeconds)
 		PendingTouch = PendingTouch->PendingTouch;
 		OldTouch->PendingTouch = NULL;
 	}
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
 	unguard;
 }
 
@@ -332,7 +329,7 @@ void APawn::performPhysics(FLOAT DeltaSeconds)
 		eventFellOutOfWorld(KILLZ_None);
 		return;
 	}
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
+	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
 
 	FVector OldVelocity = Velocity;
 	OldZ = Location.Z;	// used for eyeheight smoothing
@@ -400,7 +397,6 @@ void APawn::performPhysics(FLOAT DeltaSeconds)
 			OldTouch->PendingTouch = NULL;
 		}
 	}
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_PhysicsCycles));
 	unguard;
 }
 

@@ -109,9 +109,8 @@ void UTcpipConnection::LowLevelSend( void* Data, INT Count )
 		}
 	}
 		// Send to remote.
-	clock(Driver->SendCycles);
+	clockScope(Driver->SendCycles);
 	sendto( Socket, (char *)Data, Count, 0, (sockaddr*)&RemoteAddr, sizeof(RemoteAddr) );
-	unclock(Driver->SendCycles);
 	unguard;
 }
 

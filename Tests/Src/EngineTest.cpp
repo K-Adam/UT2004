@@ -271,6 +271,16 @@ TEST( Core, GuardHistory )
 #endif
 }
 
+TEST( Core, ClockScope )
+{
+	DWORD Timer = 0;
+	{
+		TClock Clock( Timer );
+		appSleep( 0.001f );
+	}
+	EXPECT_GT( Timer, 0u );
+}
+
 TEST( Core, SharedSystemCommands )
 {
 	FStringOutputDevice Out;

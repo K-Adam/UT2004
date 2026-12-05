@@ -302,6 +302,32 @@ CORE_API void appSystemTime( INT& Year, INT& Month, INT& DayOfWeek, INT& Day, IN
 CORE_API const TCHAR* appTimestamp();
 CORE_API void appSleep( FLOAT Seconds );
 
+// Adds the cycles until scope exit to Timer.
+template<class T> class TClock
+{
+public:
+	explicit TClock( T& InTimer )
+	: Timer( InTimer )
+	, Start( appCycles() )
+	{}
+	~TClock()
+	{
+		Timer += (DWORD)(appCycles() - Start);
+	}
+	TClock( const TClock& ) = delete;
+private:
+	T& Timer;
+	DWORD Start;
+};
+#if DO_CLOCK
+	#define UT_JOIN_IMPL(A,B)	A##B
+	#define UT_JOIN(A,B)		UT_JOIN_IMPL(A,B)
+	// Unique per line so two can share a scope.
+	#define clockScope(Timer)	TClock UT_JOIN(ClockScope,__LINE__)( Timer )
+#else
+	#define clockScope(Timer)
+#endif
+
 /*-----------------------------------------------------------------------------
 	Character type functions.
 -----------------------------------------------------------------------------*/
