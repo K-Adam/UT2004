@@ -11,6 +11,25 @@ Revision history:
 #include "Core.h"
 #define PACKETSIZE 512
 
+// A recording the server's script started stops at each step of this size unless the player lets it go on.
+static const INT SandboxDemoStep = 100*1024*1024;
+static UDemoRecDriver* GSandboxDemo = NULL;
+static INT GSandboxDemoLimit = 0;
+
+UBOOL GSandboxDemoRefused( UDemoRecDriver* Driver )
+{
+	guard(GSandboxDemoRefused);
+	if( Driver!=GSandboxDemo || !Driver->FileAr || Driver->FileAr->Tell()<GSandboxDemoLimit )
+		return 0;
+	INT MB = GSandboxDemoLimit / (1024*1024);
+	INT Answer = GSandboxConfirm( Driver->GetLevel()->Engine->Client, *FString::Printf( TEXT("wants to keep recording its demo past %i MB"), MB ),
+		*FString::Printf( TEXT("demo %i"), MB ), 0 );
+	if( Answer>0 )
+		GSandboxDemoLimit = Min<INT>( GSandboxDemoLimit, MAXINT-SandboxDemoStep ) + SandboxDemoStep;
+	return Answer==0;
+	unguard;
+}
+
 /*-----------------------------------------------------------------------------
 	UDemoRecConnection.
 -----------------------------------------------------------------------------*/
@@ -176,6 +195,11 @@ UBOOL UDemoRecDriver::InitListen( FNetworkNotify* InNotify, FURL& ConnectURL, FS
 		Error = TEXT("No LevelInfo!!");
 		return 0;
 	}
+	if( GSandboxDepth )
+	{
+		GSandboxDemo = this;
+		GSandboxDemoLimit = SandboxDemoStep;
+	}
 
 	// Recording, local machine is server, demo stream acts "as if" it's a client.
 	UDemoRecConnection* Connection = new UDemoRecConnection( this, ConnectURL );
@@ -327,6 +351,8 @@ void UDemoRecDriver::LowLevelDestroy()
 	guard(UDemoRecDriver::LowLevelDestroy);
 
 	debugf( TEXT("Closing down demo driver.") );
+	if( GSandboxDemo==this )
+		GSandboxDemo = NULL;
 
 	// Shut down file.
 	guard(CloseFile);

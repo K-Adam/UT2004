@@ -16,6 +16,9 @@ ENGINE_API void GOpenWebPage( UViewport* Viewport, const TCHAR* URL );
 // 0 when refused, -1 while the answer is not in yet. Remember keeps a yes for the server's host.
 ENGINE_API INT GSandboxConfirm( UClient* Client, const TCHAR* Text, const TCHAR* Key, UBOOL Remember );
 
+// Whether the player refused to let a recording the server's script started grow past its limit.
+UBOOL GSandboxDemoRefused( class UDemoRecDriver* Driver );
+
 // Asks the player whether a command may run. Takes all input while it shows.
 ENGINE_API UBOOL GSandboxPromptShowing();
 ENGINE_API UBOOL GSandboxPromptInput( UViewport* Viewport, EInputKey Key, EInputAction State );

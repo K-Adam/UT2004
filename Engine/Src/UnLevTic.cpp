@@ -1534,6 +1534,8 @@ void ULevel::Tick( ELevelTick TickType, FLOAT DeltaSeconds )
 
 	UBOOL RecordDemoFrame = 0;
 	guard(UpdateDemo);
+	if( DemoRecDriver && GSandboxDemoRefused( DemoRecDriver ) )
+		DemoRecDriver->Exec( TEXT("STOPDEMO"), *GLog );
 	if( DemoRecDriver && !IsPaused() )
 	{
 		RecordDemoFrame = DemoRecDriver->UpdateDemoTime( &DeltaSeconds, Info->TimeDilation/1.1f ); // 1.1f == default TimeDilation
