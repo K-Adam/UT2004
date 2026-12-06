@@ -929,8 +929,9 @@ void FOpenGLRenderInterface::Draw(EPrimitiveType PrimitiveType,INT FirstIndex,IN
 	guard(FOpenGLRenderInterface::Draw);
 
 	FOpenGLProgram* Program = CurrentState->Material.Program;
-	// Render targets may be drawn only once, so they wait instead of keeping the hole.
-	if( NumPrimitives <= 0 || !Program || !RenDev->ProgramReady(Program,CurrentState->RenderTarget != NULL) || !Program->Program )
+	// Render targets may be drawn only once, so they wait instead of keeping the hole. The precache waits so its
+	// draw makes ANGLE build the program's pixel shader for this target's buffers behind the loading screen.
+	if( NumPrimitives <= 0 || !Program || !RenDev->ProgramReady(Program,CurrentState->RenderTarget != NULL || Viewport->Precaching) || !Program->Program )
 		return;
 
 	// The engine sorts translucent actors by their centre, which puts long beams behind foliage they
@@ -969,6 +970,7 @@ void FOpenGLRenderInterface::Draw(EPrimitiveType PrimitiveType,INT FirstIndex,IN
 	}
 
 	Commit();
+	BYTE Layouts = Program->Layouts;
 	Program->Layouts |= 1 << TargetLayout;
 	UBOOL Indexed = CurrentState->IndexBuffer != 0;
 	// Only the plain base vertex draw call is loaded, instanced draws take the base through the offsets.
@@ -1034,6 +1036,9 @@ void FOpenGLRenderInterface::Draw(EPrimitiveType PrimitiveType,INT FirstIndex,IN
 	}
 	if( DepthPass || ReflectivityPass )
 		glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,RenDev->GL.AlphaMask);
+	// A new layout cost a compile, a crash before the next flush would lose it.
+	if( Program->Layouts != Layouts )
+		RenDev->SaveProgram(Program);
 
 	unguard;
 }
