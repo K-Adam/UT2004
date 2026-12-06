@@ -2,12 +2,12 @@ class FixInputSettings extends UT2K4Tab_IForceSettings;
 
 var automated GUISectionBackground i_BG4;
 var automated moComboBox co_VirtualJoystick;
-var automated moCheckBox ch_Gyro, ch_PadInvertY, ch_VJSwap;
+var automated moCheckBox ch_Gyro, ch_PadInvertY, ch_VJSwap, ch_VJSwipe;
 var automated moSlider sl_VJScale;
 var() localized string VirtualJoystickText[3];
 
 var int iVJ;
-var bool bGyro, bPadInvertY, bVJSwap;
+var bool bGyro, bPadInvertY, bVJSwap, bVJSwipe;
 var float fVJScale;
 
 const VIEWPORT = "ini:Engine.Engine.ViewportManager";
@@ -35,6 +35,7 @@ event InitComponent(GUIController MyController, GUIComponent MyOwner)
 
 	i_BG4.ManageComponent(sl_VJScale);
 	i_BG4.ManageComponent(ch_VJSwap);
+	i_BG4.ManageComponent(ch_VJSwipe);
 
 	// Retail greys these out anywhere but 32 bit Windows, where the TouchSense mice worked. Here they drive pad rumble.
 	i_BG2.ManageComponent(ch_WeaponEffects);
@@ -74,6 +75,10 @@ function InternalOnLoadINI(GUIComponent Sender, string s)
 		bVJSwap = bool(PC.ConsoleCommand("get" @ VIEWPORT @ "VirtualJoystickSwap"));
 		ch_VJSwap.SetComponentValue(bVJSwap, true);
 		break;
+	case ch_VJSwipe:
+		bVJSwipe = bool(PC.ConsoleCommand("get" @ VIEWPORT @ "VirtualJoystickSwipe"));
+		ch_VJSwipe.SetComponentValue(bVJSwipe, true);
+		break;
 	default:
 		Super.InternalOnLoadINI(Sender, s);
 	}
@@ -99,6 +104,9 @@ function InternalOnChange(GUIComponent Sender)
 	case ch_VJSwap:
 		bVJSwap = ch_VJSwap.IsChecked();
 		break;
+	case ch_VJSwipe:
+		bVJSwipe = ch_VJSwipe.IsChecked();
+		break;
 	}
 }
 
@@ -114,6 +122,7 @@ function SaveSettings()
 	PC.ConsoleCommand("set" @ VIEWPORT @ "PadInvertY" @ bPadInvertY);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualJoystickScale" @ fVJScale);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualJoystickSwap" @ bVJSwap);
+	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualJoystickSwipe" @ bVJSwipe);
 }
 
 function ResetClicked()
@@ -126,6 +135,7 @@ function ResetClicked()
 	ViewportClass.static.ResetConfig("PadInvertY");
 	ViewportClass.static.ResetConfig("VirtualJoystickScale");
 	ViewportClass.static.ResetConfig("VirtualJoystickSwap");
+	ViewportClass.static.ResetConfig("VirtualJoystickSwipe");
 
 	Super.ResetClicked();
 
@@ -198,7 +208,7 @@ defaultproperties
 
 	Begin Object class=moCheckBox Name=PadInvertYCheck
 		Caption="Invert Look Stick"
-		Hint="Pushing the look stick up looks down. Applies to gamepads and the virtual joystick."
+		Hint="Pushing the look stick up looks down. Applies to gamepads and the virtual look stick."
 		IniOption="@Internal"
 		CaptionWidth=0.9
 		bSquare=true
@@ -228,7 +238,7 @@ defaultproperties
 
 	Begin Object class=moCheckBox Name=VJSwapCheck
 		Caption="Swap Sticks"
-		Hint="Puts the look stick and its buttons on the left and the move stick on the right."
+		Hint="Puts the look side and its buttons on the left and the move stick on the right."
 		IniOption="@Internal"
 		CaptionWidth=0.9
 		bSquare=true
@@ -238,6 +248,19 @@ defaultproperties
 		TabOrder=20
 	End Object
 	ch_VJSwap=VJSwapCheck
+
+	Begin Object class=moCheckBox Name=VJSwipeCheck
+		Caption="Gesture Controls"
+		Hint="Drag anywhere to look, also from the buttons. The move stick starts where the left thumb lands. Adds a left Fire and a Dodge button, double-tap Crouch to stay down. Mouse settings apply to looking."
+		IniOption="@Internal"
+		CaptionWidth=0.9
+		bSquare=true
+		ComponentJustification=TXTA_Left
+		OnLoadINI=InternalOnLoadINI
+		OnChange=InternalOnChange
+		TabOrder=21
+	End Object
+	ch_VJSwipe=VJSwipeCheck
 
 	VirtualJoystickText(0)="Auto"
 	VirtualJoystickText(1)="Enabled"

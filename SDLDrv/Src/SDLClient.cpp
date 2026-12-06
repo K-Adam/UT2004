@@ -54,6 +54,9 @@ void USDLClient::StaticConstructor()
 	new(GetClass(),TEXT("VirtualJoystick"),      RF_Public)UIntProperty(CPP_PROPERTY(VirtualJoystick),       TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("VirtualJoystickScale"), RF_Public)UFloatProperty(CPP_PROPERTY(VirtualJoystickScale), TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("VirtualJoystickSwap"),  RF_Public)UBoolProperty(CPP_PROPERTY(VirtualJoystickSwap),  TEXT("Joystick"), CPF_Config );
+	new(GetClass(),TEXT("VirtualJoystickSwipe"), RF_Public)UBoolProperty(CPP_PROPERTY(VirtualJoystickSwipe), TEXT("Joystick"), CPF_Config );
+	new(GetClass(),TEXT("VirtualJoystickLookSpeed"), RF_Public)UFloatProperty(CPP_PROPERTY(VirtualJoystickLookSpeed), TEXT("Joystick"), CPF_Config );
+	new(GetClass(),TEXT("VirtualJoystickOpacity"), RF_Public)UFloatProperty(CPP_PROPERTY(VirtualJoystickOpacity), TEXT("Joystick"), CPF_Config );
 
 	// This runs on the default object before the config loads, so inis without the keys get these.
 	PadDeadZone = 0.1f;
@@ -61,6 +64,9 @@ void USDLClient::StaticConstructor()
 	PadTurnBoost = 1.5f;
 	PadGyroSensitivity = 2.f;
 	VirtualJoystickScale = 1.f;
+	VirtualJoystickSwipe = 1;
+	VirtualJoystickLookSpeed = 1.f;
+	VirtualJoystickOpacity = 1.f;
 	PadWeaponWheel = 1;
 
 	unguard;

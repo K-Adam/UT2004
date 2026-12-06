@@ -68,6 +68,9 @@ class USDLClient : public UClient, public FNotifyHook
 	INT                 VirtualJoystick;
 	FLOAT               VirtualJoystickScale;
 	UBOOL               VirtualJoystickSwap;
+	UBOOL               VirtualJoystickSwipe;
+	FLOAT               VirtualJoystickLookSpeed;
+	FLOAT               VirtualJoystickOpacity;
 
 	// Variables.
 	UBOOL				InMenuLoop;
@@ -125,7 +128,7 @@ class USDLClient : public UClient, public FNotifyHook
 	USDLViewport.
 -----------------------------------------------------------------------------*/
 
-enum { VJ_Move, VJ_Look, VJ_Fire, VJ_AltFire, VJ_Jump, VJ_Crouch, VJ_Use, VJ_Weapon, VJ_Count };
+enum { VJ_Move, VJ_Look, VJ_Fire, VJ_AltFire, VJ_Jump, VJ_Crouch, VJ_Use, VJ_Weapon, VJ_LeftFire, VJ_Dodge, VJ_Count };
 
 enum { WW_None, WW_Held, WW_Open };
 
@@ -161,6 +164,16 @@ class USDLViewport : public UViewport
 	FLOAT				VJX[VJ_Count];
 	FLOAT				VJY[VJ_Count];
 	UBOOL				VJShown;
+	// Where a floating move stick was put down.
+	FLOAT				VJFloatX;
+	FLOAT				VJFloatY;
+	// Crouch stays held after a double tap, until the next press.
+	UBOOL				VJCrouchLatched;
+	DOUBLE				VJCrouchTime;
+	// Frames left of the faked double press that dodges, and its direction.
+	INT					DodgeStep;
+	FLOAT				DodgeX;
+	FLOAT				DodgeY;
 	TArray<FTouchTarget> TouchTargets;
 	// The seat NEXTSEAT last asked for, while the player keeps this pawn.
 	APawn*				LastSeatPawn;

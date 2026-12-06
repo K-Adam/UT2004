@@ -775,15 +775,27 @@ void USDLViewport::UpdateMousePosition()
 // Pixel layout of the on-screen controls: the move stick bottom left, the look stick bottom right
 // and the buttons in an arc over the look stick, where the right thumb reaches.
 // Use and Weapon arc over the move stick the same way for the left thumb.
+// Gesture controls have no look stick, so all buttons but the left Fire gather in the right corner instead.
 //
 void USDLViewport::VJLayout( INT i, FLOAT& X, FLOAT& Y, FLOAT& R )
 {
 	USDLClient* Client = GetOuterUSDLClient();
-	FLOAT StickR = SizeY * 0.11f * Clamp( Client->VirtualJoystickScale, 0.75f, 1.5f ), Margin = SizeY * 0.06f;
+	FLOAT Scale = Clamp( Client->VirtualJoystickScale, 0.75f, 1.5f );
+	FLOAT StickR = SizeY * 0.11f * Scale, Margin = SizeY * 0.06f;
 	X = i == VJ_Move || i >= VJ_Use ? Margin + StickR : SizeX - Margin - StickR;
 	Y = SizeY - Margin - StickR;
 	R = StickR;
-	if( i >= VJ_Fire )
+	if( i >= VJ_LeftFire || (i >= VJ_Fire && Client->VirtualJoystickSwipe) )
+	{
+		// Offsets from the bottom corner and radius, in 1/400 of the screen height.
+		static const FLOAT Cluster[][3] = { {140,142,46}, {48,156,34}, {140,50,35}, {48,80,31}, {230,218,31}, {230,128,34}, {130,180,32}, {230,40,31} };
+		const FLOAT* C = Cluster[i - VJ_Fire];
+		FLOAT U = SizeY / 400.f * Scale;
+		X = i == VJ_LeftFire ? C[0] * U : SizeX - C[0] * U;
+		Y = SizeY - C[1] * U;
+		R = C[2] * U;
+	}
+	else if( i >= VJ_Fire )
 	{
 		static const FLOAT Angles[] = { 195.f, 150.f, 105.f, 60.f, 30.f, 75.f };
 		FLOAT A = Angles[i - VJ_Fire] * PI / 180.f;
@@ -793,11 +805,21 @@ void USDLViewport::VJLayout( INT i, FLOAT& X, FLOAT& Y, FLOAT& R )
 	}
 	if( Client->VirtualJoystickSwap )
 		X = SizeX - X;
+	if( i == VJ_Move && VJFinger[VJ_Move] && Client->VirtualJoystickSwipe )
+	{
+		X = VJFloatX;
+		Y = VJFloatY;
+	}
 }
 
-// Weapon has nothing to pick with one weapon and gives its place to SEAT in vehicles.
+// Weapon has nothing to pick with one weapon and gives its place to SEAT in vehicles. Swipe look needs no look stick.
 UBOOL USDLViewport::VJVisible( INT i )
 {
+	UBOOL Gestures = GetOuterUSDLClient()->VirtualJoystickSwipe;
+	if( i == VJ_Look )
+		return !Gestures;
+	if( i >= VJ_LeftFire )
+		return Gestures && (i != VJ_Dodge || !(Actor && Actor->Pawn && Actor->Pawn->IsA( AVehicle::StaticClass() )));
 	AWeapon* Weapons[WheelMaxWeapons];
 	INT Seat;
 	return i != VJ_Weapon || (CollectWheelWeapons( Actor, Weapons ) > 1 && VehicleSeats( Seat ) <= 1);
@@ -809,7 +831,7 @@ UBOOL USDLViewport::VJVisible( INT i )
 void USDLViewport::VJWrite( INT i, UBOOL Held, FLOAT X, FLOAT Y )
 {
 	guard(USDLViewport::VJWrite);
-	if( !USDLClient::VirtualPad || (i == VJ_Look && VJFinger[VJ_Weapon]) )
+	if( !USDLClient::VirtualPad || (i == VJ_Look && (VJFinger[VJ_Weapon] || GetOuterUSDLClient()->VirtualJoystickSwipe)) )
 		return;
 	SDL_Joystick* Joystick = SDL_GetGamepadJoystick( USDLClient::Gamepad );
 	// The fourth button is the right shoulder and its weapon wheel. Once the wheel is open the drag points the look stick at it.
@@ -839,12 +861,15 @@ void USDLViewport::VJWrite( INT i, UBOOL Held, FLOAT X, FLOAT Y )
 		SDL_SetJoystickVirtualButton( Joystick, 0, Held != 0 );
 	// The second button is the pad's east button, bound to Duck.
 	else if( i == VJ_Crouch )
-		SDL_SetJoystickVirtualButton( Joystick, 1, Held != 0 );
+		SDL_SetJoystickVirtualButton( Joystick, 1, Held || VJCrouchLatched );
 	// The third button is the pad's west button, bound to Use like E.
 	else if( i == VJ_Use )
 		SDL_SetJoystickVirtualButton( Joystick, 2, Held != 0 );
-	else
-		SDL_SetJoystickVirtualAxis( Joystick, i == VJ_Fire ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER, Held ? SDL_JOYSTICK_AXIS_MAX : SDL_JOYSTICK_AXIS_MIN );
+	// Both Fire buttons pull the right trigger, letting go of one keeps firing while the other is held.
+	else if( i == VJ_Fire || i == VJ_LeftFire )
+		SDL_SetJoystickVirtualAxis( Joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, Held || VJFinger[i == VJ_Fire ? VJ_LeftFire : VJ_Fire] ? SDL_JOYSTICK_AXIS_MAX : SDL_JOYSTICK_AXIS_MIN );
+	else if( i == VJ_AltFire )
+		SDL_SetJoystickVirtualAxis( Joystick, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, Held ? SDL_JOYSTICK_AXIS_MAX : SDL_JOYSTICK_AXIS_MIN );
 	unguard;
 }
 
@@ -855,6 +880,7 @@ void USDLViewport::VJWrite( INT i, UBOOL Held, FLOAT X, FLOAT Y )
 UBOOL USDLViewport::VJPointer( SDL_TouchID Touch, SDL_FingerID Finger, Uint32 Phase, FLOAT X, FLOAT Y )
 {
 	guard(USDLViewport::VJPointer);
+	USDLClient* Client = GetOuterUSDLClient();
 	INT i = 0;
 	while( i < VJ_Count && !(VJFinger[i] == Finger && VJTouch[i] == Touch) )
 		i++;
@@ -880,19 +906,62 @@ UBOOL USDLViewport::VJPointer( SDL_TouchID Touch, SDL_FingerID Finger, Uint32 Ph
 					return 1;
 				}
 			}
-			return 0;
+			// Free screen on the move stick's side puts a floating stick down, anywhere else turns the view.
+			if( Client->VirtualJoystickSwipe && !VJFinger[VJ_Move] && (X < SizeX * 0.5f) != (Client->VirtualJoystickSwap != 0) )
+				i = VJ_Move;
+			else if( Client->VirtualJoystickSwipe && !VJFinger[VJ_Look] )
+				i = VJ_Look;
+			else
+				return 0;
+		}
+		// A thumb on the left Fire button also puts the move stick down, so it fires and steers at once.
+		if( i == VJ_Move || (i == VJ_LeftFire && !VJFinger[VJ_Move]) )
+		{
+			VJTouch[VJ_Move] = Touch;
+			VJFinger[VJ_Move] = Finger;
+			VJFloatX = X;
+			VJFloatY = Y;
+		}
+		if( i == VJ_Crouch && Client->VirtualJoystickSwipe )
+		{
+			VJCrouchLatched = !VJCrouchLatched && appSeconds() - VJCrouchTime < 0.3;
+			VJCrouchTime = appSeconds();
+		}
+		if( i == VJ_Dodge )
+		{
+			// A crouched pawn refuses to dodge.
+			VJCrouchLatched = 0;
+			VJWrite( VJ_Crouch, VJFinger[VJ_Crouch] != 0, 0.f, 0.f );
+			// Retail dodging needs a direction, so it follows the move stick and goes forward when the stick rests.
+			FLOAT MX = SDL_GetGamepadAxis( USDLClient::Gamepad, SDL_GAMEPAD_AXIS_LEFTX ) / 32767.f, MY = SDL_GetGamepadAxis( USDLClient::Gamepad, SDL_GAMEPAD_AXIS_LEFTY ) / 32767.f;
+			UBOOL Rest = Square(MX) + Square(MY) < 0.09f, Side = !Rest && Abs(MX) > Abs(MY);
+			DodgeX = Side ? (MX > 0.f ? 1.f : -1.f) : 0.f;
+			DodgeY = Side ? 0.f : (Rest || MY < 0.f ? -1.f : 1.f);
+			DodgeStep = 4;
 		}
 		VJTouch[i] = Touch;
 		VJFinger[i] = Finger;
 	}
 	else if( i == VJ_Count )
 		return 0;
+	// The look finger and fingers on the right thumb's buttons turn the view by their own movement, like a mouse.
+	if( Client->VirtualJoystickSwipe && Phase == SDL_EVENT_FINGER_MOTION && (i == VJ_Look || (i >= VJ_Fire && i <= VJ_Crouch) || i == VJ_Dodge) && WeaponWheel != WW_Open )
+	{
+		FLOAT Scale = 1000.f / SizeY * Clamp( Client->VirtualJoystickLookSpeed, 0.25f, 3.f );
+		CauseInputEvent( IK_MouseX, IST_Axis, (X - VJX[i]) * Scale );
+		CauseInputEvent( IK_MouseY, IST_Axis, (VJY[i] - Y) * Scale );
+	}
 	UBOOL Held = Phase == SDL_EVENT_FINGER_DOWN || Phase == SDL_EVENT_FINGER_MOTION;
 	VJX[i] = X;
 	VJY[i] = Y;
 	VJWrite( i, Held, X, Y );
 	if( !Held )
 		VJFinger[i] = 0;
+	if( !Held && i == VJ_Move && VJFinger[VJ_LeftFire] == Finger && VJTouch[VJ_LeftFire] == Touch )
+	{
+		VJFinger[VJ_LeftFire] = 0;
+		VJWrite( VJ_LeftFire, 0, X, Y );
+	}
 	// The look stick was put aside while Weapon was held, a thumb still on it takes it back.
 	if( !Held && i == VJ_Weapon && VJFinger[VJ_Look] )
 		VJWrite( VJ_Look, 1, VJX[VJ_Look], VJY[VJ_Look] );
@@ -938,11 +1007,13 @@ void USDLViewport::AddTouchTarget( FLOAT X1, FLOAT Y1, FLOAT X2, FLOAT Y2, const
 void USDLViewport::VJRelease()
 {
 	guard(USDLViewport::VJRelease);
+	VJCrouchLatched = 0;
+	DodgeStep = 0;
 	for( INT i=0; i<VJ_Count; i++ )
-		if( VJFinger[i] )
+		if( VJFinger[i] || i == VJ_Crouch )
 		{
-			VJWrite( i, 0, 0.f, 0.f );
 			VJFinger[i] = 0;
+			VJWrite( i, 0, 0.f, 0.f );
 		}
 	unguard;
 }
@@ -981,8 +1052,10 @@ void USDLViewport::RenderOverlay()
 		return;
 
 	UMaterial* White = WhiteBlend();
-	static const FColor Tints[] = { FColor(230,70,60,0), FColor(240,160,40,0), FColor(80,200,90,0), FColor(60,190,190,0), FColor(70,140,230,0), FColor(220,200,80,0) };
-	static const TCHAR* Captions[] = { TEXT("FIRE"), TEXT("ALT"), TEXT("JUMP"), TEXT("CROUCH"), TEXT("USE"), TEXT("WEAPON") };
+	FLOAT Opacity = Clamp( GetOuterUSDLClient()->VirtualJoystickOpacity, 0.2f, 2.f );
+	auto Fade = [Opacity]( FColor C ) { C.A = (BYTE)Min( appRound( C.A * Opacity ), 255 ); return C; };
+	static const FColor Tints[] = { FColor(230,70,60,0), FColor(240,160,40,0), FColor(80,200,90,0), FColor(60,190,190,0), FColor(70,140,230,0), FColor(220,200,80,0), FColor(230,70,60,0), FColor(230,110,170,0) };
+	static const TCHAR* Captions[] = { TEXT("FIRE"), TEXT("ALT"), TEXT("JUMP"), TEXT("CROUCH"), TEXT("USE"), TEXT("WEAPON"), TEXT("FIRE"), TEXT("DODGE") };
 	FCanvasUtil* CU = Canvas->pCanvasUtil;
 	for( INT i=0; i<VJ_Count; i++ )
 	{
@@ -990,25 +1063,25 @@ void USDLViewport::RenderOverlay()
 			continue;
 		FLOAT X, Y, R;
 		VJLayout( i, X, Y, R );
-		UBOOL Held = VJFinger[i] != 0;
+		UBOOL Held = VJFinger[i] != 0 || (i == VJ_Crouch && VJCrouchLatched);
 		if( i == VJ_Move || i == VJ_Look )
 		{
 			SDL_GamepadAxis Axis = i == VJ_Move ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX;
 			FLOAT KX = SDL_GetGamepadAxis( USDLClient::Gamepad, Axis ) / 32767.f, KY = SDL_GetGamepadAxis( USDLClient::Gamepad, (SDL_GamepadAxis)(Axis + 1) ) / 32767.f;
-			DrawDisc( CU, White, X, Y, R, FColor(255,255,255,40) );
-			DrawDisc( CU, White, X, Y, R * 0.94f, FColor(0,0,0,70) );
-			DrawDisc( CU, White, X + KX * R, Y + KY * R, R * 0.45f, FColor(255,255,255,Held ? 170 : 100) );
+			DrawDisc( CU, White, X, Y, R, Fade( FColor(255,255,255,40) ) );
+			DrawDisc( CU, White, X, Y, R * 0.94f, Fade( FColor(0,0,0,70) ) );
+			DrawDisc( CU, White, X + KX * R, Y + KY * R, R * 0.45f, Fade( FColor(255,255,255,Held ? 170 : 100) ) );
 		}
 		else
 		{
 			FColor Tint = Tints[i - VJ_Fire];
 			Tint.A = Held ? 190 : 110;
-			DrawDisc( CU, White, X, Y, R, Tint );
+			DrawDisc( CU, White, X, Y, R, Fade( Tint ) );
 		}
 	}
 
 	Canvas->Style = STY_Alpha;
-	Canvas->Color = FColor(255,255,255,220);
+	Canvas->Color = Fade( FColor(255,255,255,220) );
 	for( INT i=VJ_Fire; i<VJ_Count; i++ )
 	{
 		if( !VJVisible( i ) )
@@ -1027,7 +1100,7 @@ void USDLViewport::RenderOverlay()
 	{
 		FLOAT X, Y, R, XL, YL;
 		VJLayout( VJ_Weapon, X, Y, R );
-		DrawDisc( CU, White, X, Y, R, FColor(170,90,220,110) );
+		DrawDisc( CU, White, X, Y, R, Fade( FColor(170,90,220,110) ) );
 		Canvas->ClippedStrLen( Canvas->SmallFont, 1.f, 1.f, XL, YL, TEXT("SEAT") );
 		Canvas->CurX = X - XL * 0.5f;
 		Canvas->CurY = Y - YL * 0.5f;
@@ -1304,6 +1377,14 @@ void USDLViewport::UpdateGamepad( UBOOL InMenu, FLOAT DeltaSeconds )
             FLOAT V[SDL_GAMEPAD_AXIS_COUNT];
             for( INT i=0; i<ARRAY_COUNT(V); i++ )
                 V[i] = SDL_GetGamepadAxis( Pad, (SDL_GamepadAxis)i ) / 32767.f;
+            // The DODGE button fakes the double press retail dodging looks for: rest, push, rest, push.
+            // Steps only advance on real frames, the zero length pass in between drops its axes.
+            if( DodgeStep > 0 && DeltaSeconds > 0.f )
+            {
+                UBOOL Push = DodgeStep-- % 2;
+                V[SDL_GAMEPAD_AXIS_LEFTX] = Push ? DodgeX : 0.f;
+                V[SDL_GAMEPAD_AXIS_LEFTY] = Push ? DodgeY : 0.f;
+            }
             FLOAT DeadZone = Clamp( Client->PadDeadZone, 0.f, 0.9f );
             ShapeStick( V[SDL_GAMEPAD_AXIS_LEFTX], V[SDL_GAMEPAD_AXIS_LEFTY], DeadZone, 1.f );
             FLOAT Look = ShapeStick( V[SDL_GAMEPAD_AXIS_RIGHTX], V[SDL_GAMEPAD_AXIS_RIGHTY], DeadZone, Max( Client->PadLookExponent, 0.1f ) );
