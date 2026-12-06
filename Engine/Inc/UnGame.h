@@ -80,6 +80,7 @@ class ENGINE_API UGameEngine : public UEngine
 	virtual void NotifyLevelChange();
 	virtual UBOOL GUIActive( const UClient* InClient=NULL ) const;
 	void FixUpLevel();
+	ULinkerLoad* LoadStockPackage( const TCHAR* Name );
 
 	FString InitNewNetConnection(TArray<FString> Packets, int PackageCount, INT Gozer);	// Obscured: ValidatePackages
 	void	AdjustNetConnection(ULevel* Level);	// Obscured: AuthroizeClient.. Have the server authorize any packages with Code in them

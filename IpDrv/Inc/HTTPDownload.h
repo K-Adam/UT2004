@@ -74,6 +74,7 @@ class UAssetDownload : public UDownload
 	void ReceiveFile( UNetConnection* InConnection, INT PackageIndex, const TCHAR *Params, UBOOL InCompression, INT InAttempt );
 	UBOOL TrySkipFile();
 	void Tick();
+	UBOOL FetchStockPackage( const TCHAR* Name, FGuid& Guid );
 
 	// Puts this step in front of the download methods a server names.
 	static void Offer( UNetConnection* Connection );

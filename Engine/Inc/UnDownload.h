@@ -43,9 +43,14 @@ class ENGINE_API UDownload : public UObject
 	virtual void DownloadError( const TCHAR* Error );
 	virtual void DownloadDone();
 	void ShowProgress( INT Received );
+	// Puts a full copy of a stock package the content set lacks into the cache, as its GUID finds it.
+	virtual UBOOL FetchStockPackage( const TCHAR* Name, FGuid& Guid ) { return 0; }
 
 	// The retail size, MD5 and content path of a stock package, from StockPackages.ini.
 	static UBOOL StockPackage( const FGuid& Guid, INT& Size, FString& MD5, FString& Path );
+	// The same for a package name, with its GUID as a string. Maps are left out.
+	static UBOOL StockPackageNamed( const TCHAR* Name, FString& Guid, INT& Size, FString& MD5, FString& Path );
+	static FString FileMD5( const TCHAR* Filename );
 };
 
 class ENGINE_API UChannelDownload : public UDownload

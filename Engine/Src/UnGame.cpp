@@ -1988,7 +1988,9 @@ void UGameEngine::FixUpLevel()
 	{
 		debugf(TEXT("Fixing up DM-DE-Grendelkeep"));
 
-		UTexture* FixedTexture = CastChecked<UTexture>(StaticLoadObject( UTexture::StaticClass(), NULL, TEXT("Grendelfix.Base.ForSplashes"), NULL, LOAD_NoWarn | 0, NULL ));
+		// Not one of the map's imports. The package can still be missing where the asset host is out of reach, such as on the web page.
+		LoadStockPackage( TEXT("Grendelfix") );
+		UTexture* FixedTexture = Cast<UTexture>(StaticLoadObject( UTexture::StaticClass(), NULL, TEXT("Grendelfix.Base.ForSplashes"), NULL, LOAD_NoWarn | LOAD_Quiet, NULL ));
 
 		for ( INT i=0; i<GLevel->Actors.Num(); i++ )
 		{
@@ -2066,6 +2068,35 @@ void UGameEngine::FixUpLevel()
 
 
 //
+// A reduced content set lacks some retail packages. The asset host has the ones StockPackages.ini lists, and the
+// linker of the fetched file stands in for the package, so loads of it by name find it.
+//
+ULinkerLoad* UGameEngine::LoadStockPackage( const TCHAR* Name )
+{
+	guard(UGameEngine::LoadStockPackage);
+	TArray<UObject*> Loaders = GetLoaderList();
+	for( INT i=0; i<Loaders.Num(); i++ )
+	{
+		UObject* Root = ((ULinkerLoad*)Loaders(i))->LinkerRoot;
+		if( !Root->GetOuter() && appStricmp( Root->GetName(), Name )==0 )
+			return NULL;
+	}
+	TCHAR Found[256];
+	if( appFindPackageFile( Name, NULL, Found ) )
+		return NULL;
+
+	UClass* FetcherClass = StaticLoadClass( UDownload::StaticClass(), NULL, TEXT("IpDrv.AssetDownload"), NULL, LOAD_NoWarn | LOAD_Quiet, NULL );
+	FGuid Guid;
+	if( !FetcherClass || !ConstructObject<UDownload>( FetcherClass )->FetchStockPackage( Name, Guid ) )
+		return NULL;
+	BeginLoad();
+	ULinkerLoad* Linker = GetPackageLinker( CreatePackage( NULL, Name ), NULL, LOAD_NoWarn | LOAD_Quiet | LOAD_NoVerify, NULL, &Guid, 1 );
+	EndLoad();
+	return Linker;
+	unguard;
+}
+
+//
 // Load a map.
 //
 ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMap<FString,FString>* TravelInfo, FString& Error )
@@ -2106,6 +2137,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 				}
 		}
 	}
+	ULinkerLoad* MapLinker = NULL;
 	try
 	{
 		BeginLoad();
@@ -2126,6 +2158,29 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 				VerifyLinker( PackageMap->List(i).Linker );
 			if( PackageMap->List.Num() )
 				MapParent = PackageMap->List(0).Parent;
+		}
+		else
+		{
+			// A fetched package can import further stock packages, so its imports are checked as well.
+			TArray<ULinkerLoad*> Scan;
+			TArray<FName> Seen;
+			MapLinker = GetPackageLinker( NULL, *URL.Map, LOAD_NoWarn | LOAD_Quiet | LOAD_NoVerify, NULL, NULL );
+			if( MapLinker )
+				Scan.AddItem( MapLinker );
+			for( INT s=0; s<Scan.Num(); s++ )
+				for( INT i=0; i<Scan(s)->ImportMap.Num(); i++ )
+				{
+					FObjectImport& Import = Scan(s)->ImportMap(i);
+					if( Import.ClassName!=NAME_Package || Import.PackageIndex!=0 || Seen.FindItemIndex( Import.ObjectName )!=INDEX_NONE )
+						continue;
+					Seen.AddItem( Import.ObjectName );
+					ULinkerLoad* Fetched = LoadStockPackage( *Import.ObjectName );
+					if( Fetched )
+						Scan.AddItem( Fetched );
+				}
+			// Opened unverified so a package can import one fetched after it, verified before the level loads from them.
+			for( INT s=Scan.Num()-1; s>=0; s-- )
+				VerifyLinker( Scan(s) );
 		}
 		LoadObject<ULevel>( MapParent, TEXT("MyLevel"), *URL.Map, LOAD_Verify | LOAD_Throw | LOAD_NoWarn, NULL );
 		EndLoad();
@@ -2163,6 +2218,12 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		// Clear the partially initialized level loader from memory.
 		if(Pending && PackageMap->List.Num() && PackageMap->List(0).Parent)
 			ResetLoaders(PackageMap->List(0).Parent,0,1);
+		if( !Pending )
+		{
+			debugf( NAME_Warning, TEXT("Failed to load '%s': %s"), *URL.Map, e );
+			if( MapLinker )
+				ResetLoaders( MapLinker->LinkerRoot, 0, 1 );
+		}
 		return NULL;
 	}
 	unguard;

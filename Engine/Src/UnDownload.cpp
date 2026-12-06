@@ -50,20 +50,58 @@ void UDownload::ReceiveFile( UNetConnection* InConnection, INT InPackageIndex, c
 	ExpectedSize = Info->DownloadSize = Info->FileSize;
 	unguard;
 }
-UBOOL UDownload::StockPackage( const FGuid& Guid, INT& Size, FString& MD5, FString& Path )
+static UBOOL ParseStockLine( FString Line, INT& Size, FString& MD5, FString& Path )
 {
-	guard(UDownload::StockPackage);
-	FString Line;
 	TArray<FString> Parts;
-	if( !GConfig->GetString( TEXT("Stock"), Guid.String(), Line, TEXT("StockPackages.ini") ) || Line.ParseIntoArray( TEXT(" "), &Parts )!=3 )
+	if( Line.ParseIntoArray( TEXT(" "), &Parts )!=3 )
 		return 0;
 	Size = appAtoi( *Parts(0) );
 	MD5 = Parts(1);
 	Path = Parts(2);
 	return 1;
+}
+UBOOL UDownload::StockPackage( const FGuid& Guid, INT& Size, FString& MD5, FString& Path )
+{
+	guard(UDownload::StockPackage);
+	FString Line;
+	return GConfig->GetString( TEXT("Stock"), Guid.String(), Line, TEXT("StockPackages.ini") ) && ParseStockLine( Line, Size, MD5, Path );
 	unguard;
 }
-static FString FileMD5( const TCHAR* Filename )
+UBOOL UDownload::StockPackageNamed( const TCHAR* Name, FString& Guid, INT& Size, FString& MD5, FString& Path )
+{
+	guard(UDownload::StockPackageNamed);
+	TMultiMap<FString,FString>* Stock = GConfig->GetSectionPrivate( TEXT("Stock"), 0, 1, TEXT("StockPackages.ini") );
+	if( !Stock )
+		return 0;
+	const TCHAR* Base = Name;
+	for( const TCHAR* C=Name; *C; C++ )
+		if( *C=='/' || *C=='\\' )
+			Base = C + 1;
+	FString Wanted = Base;
+	UBOOL HasExt = Wanted.InStr( TEXT(".") )>=0;
+
+	// Some names are both a texture and a static mesh package, a bare one of those is left alone.
+	INT Matches = 0;
+	for( TMultiMap<FString,FString>::TIterator It(*Stock); It; ++It )
+	{
+		INT ItSize;
+		FString ItMD5, ItPath;
+		if( !ParseStockLine( It.Value(), ItSize, ItMD5, ItPath ) || ItPath.Left(5)==TEXT("Maps/") )
+			continue;
+		FString File = ItPath.Mid( ItPath.InStr( TEXT("/"), 1 ) + 1 );
+		if( appStricmp( HasExt ? *File : *File.Left( File.InStr( TEXT(".") ) ), *Wanted )==0 )
+		{
+			Matches++;
+			Guid = It.Key();
+			Size = ItSize;
+			MD5 = ItMD5;
+			Path = ItPath;
+		}
+	}
+	return Matches==1;
+	unguard;
+}
+FString UDownload::FileMD5( const TCHAR* Filename )
 {
 	FMD5Context Context;
 	appMD5Init( &Context );
