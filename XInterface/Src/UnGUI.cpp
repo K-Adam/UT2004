@@ -111,6 +111,61 @@ void UGUIPage::Draw(UCanvas* Canvas)
 	RestoreCanvasState(Canvas);		// Restore the Canvas state
 }
 
+static void CallScript( UObject* Object, const TCHAR* Name, void* Parms = NULL )
+{
+	Object->ProcessEvent( Object->FindFunctionChecked(FName(Name)), Parms );
+}
+
+//
+// A read only combo box opens on Enter. While its list is open the arrows only move the highlight, so each step
+// does not apply a setting such as the resolution. Enter picks the item and Escape closes the list, not the page.
+//
+static UBOOL ComboKeyEvent( UGUIPage* Page, UGUIComponent* F, BYTE iKey )
+{
+	UGUIComponent* Part = NULL;
+	UGUIComponent* W = F;
+	while ( W && W != Page && !W->IsA(UGUIComboBox::StaticClass()) )
+	{
+		Part = W;
+		W = W->MenuOwner;
+	}
+	UGUIComboBox* Combo = Cast<UGUIComboBox>(W);
+	if ( !Combo || !Combo->List || !Combo->Edit || !Combo->MyListBox )
+		return 0;
+
+	UGUIList* List = Combo->List;
+	// An editable combo keeps its list open while its text is typed into, then the keys belong to the text.
+	if ( Combo->MyListBox->bVisible && Part != Combo->MyListBox )
+		return 0;
+	if ( !Combo->MyListBox->bVisible )
+	{
+		if ( iKey != IK_Enter || !Combo->Edit->bReadOnly || Combo->bValueReadOnly )
+			return 0;
+		struct { UGUIComponent* Sender; UBOOL ReturnValue; } Parms = { Combo, 0 };
+		CallScript( Combo, TEXT("ShowListBox"), &Parms );
+		return 1;
+	}
+
+	if ( iKey == IK_Up || iKey == IK_Down )
+	{
+		struct { INT NewIndex; INT ReturnValue; } Parms = { Clamp( List->Index + (iKey == IK_Up ? -1 : 1), 0, Max( List->ItemCount - 1, 0 ) ), 0 };
+		CallScript( List, TEXT("SilentSetIndex"), &Parms );
+		return 1;
+	}
+	if ( iKey == IK_Enter || iKey == IK_Escape )
+	{
+		if ( iKey == IK_Enter && !Combo->bValueReadOnly && List->Index >= 0 )
+		{
+			struct { INT I; } Parms = { List->Index };
+			CallScript( Combo, TEXT("SetIndex"), &Parms );
+		}
+		Combo->Edit->eventSetFocus( NULL );
+		CallScript( Combo, TEXT("HideListBox") );
+		return 1;
+	}
+	return iKey == IK_Left || iKey == IK_Right;
+}
+
 UBOOL UGUIPage::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
 {
 	FGuardObj Guard(TEXT("UGUIPage::NativeKeyEvent"), this);
@@ -121,10 +176,26 @@ UBOOL UGUIPage::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
 		return false;
 
 	UGUIController* C = Controller;
-	if ( Super::NativeKeyEvent(iKey, State, Delta) )
+	UGUIComponent* F = C->FocusedControl && C->FocusedControl->PageOwner == this ? C->FocusedControl : NULL;
+
+	// Before the focused list, which would apply each step.
+	if ( State == IST_Press && ComboKeyEvent( this, F, iKey ) )
 		return true;
 
-	UGUIComponent* F = C->FocusedControl && C->FocusedControl->PageOwner == this ? C->FocusedControl : NULL;
+	// A list keeps Up and Down even where they no longer move it, such as at its ends, so then they move focus instead.
+	// An option list focuses its element rather than itself. Scroll text clears its Index on every draw, so only its Top counts.
+	UGUIVertList* List = NULL;
+	if ( State == IST_Press && (iKey == IK_Up || iKey == IK_Down) )
+		for ( UGUIComponent* W = F; W && W != this && !List; W = W->MenuOwner )
+			List = Cast<UGUIVertList>(W);
+	INT OldIndex = List ? List->Index : 0, OldTop = List ? List->Top : 0;
+	if ( Super::NativeKeyEvent(iKey, State, Delta) )
+	{
+		UBOOL Stuck = List && C->FocusedControl == F && List->Top == OldTop
+			&& ( List->Index == OldIndex || List->IsA(UGUIScrollText::StaticClass()) );
+		if ( !Stuck )
+			return true;
+	}
 
 	// Lists act on a double click, such as starting a map or joining a server, so Enter does the same.
 	if ( State == IST_Press && iKey == IK_Enter && F && F->IsA(UGUIListBase::StaticClass()) && OBJ_DELEGATE_IS_SET(F, OnDblClick) )
@@ -147,7 +218,7 @@ UBOOL UGUIPage::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
 					struct { INT I; } Parms;
 					Parms.I = Clamp( Combo->List->Index + (Back ? -1 : 1), 0, Max( Combo->List->ItemCount - 1, 0 ) );
 					if ( Parms.I != Combo->List->Index )
-						Combo->ProcessEvent( Combo->FindFunctionChecked(FName(TEXT("SetIndex"))), &Parms );
+						CallScript( Combo, TEXT("SetIndex"), &Parms );
 					return true;
 				}
 			}
@@ -158,7 +229,13 @@ UBOOL UGUIPage::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
 		else if ( Back )
 			F->eventPrevControl(NULL);
 		else
+		{
+			// Leaving a tab panel forward lands on its strip, which Down would send straight back into the panel.
 			F->eventNextControl(NULL);
+			for ( UGUIComponent* W = F->MenuOwner; W && W != this; W = W->MenuOwner )
+				if ( C->FocusedControl == W && W->IsA(UGUITabControl::StaticClass()) && W->MenuOwner )
+					W->MenuOwner->eventNextControl(W);
+		}
 		return true;
 	}
 
