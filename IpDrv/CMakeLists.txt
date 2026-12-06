@@ -1,9 +1,16 @@
+if(EMSCRIPTEN)
+  set(IPDRV_WEBRTC WebRtc.cpp)
+elseif(USE_MBEDTLS)
+  set(IPDRV_WEBRTC WebRtc.cpp WebRtcCertMbedTls.cpp)
+else()
+  set(IPDRV_WEBRTC WebRtc.cpp WebRtcCertOpenSsl.cpp)
+endif()
 ut_module(IpDrv SHARED
   SOURCES AssetDownload.cpp HTTPDownload.cpp InternetLink.cpp IpDrv.cpp MasterServerClient.cpp
           MasterServerUplink.cpp PackageServer.cpp TcpLink.cpp TcpNetDriver.cpp UCompressCommandlet.cpp
-          UdpLink.cpp UnIpDrvNative.cpp UnSocket.cpp WebMaster.cpp WebRtc.cpp WebRtcCommon.cpp
+          UdpLink.cpp UnIpDrvNative.cpp UnSocket.cpp WebMaster.cpp ${IPDRV_WEBRTC} WebRtcCommon.cpp
   PCH UnIpDrv.h IpDrv.cpp
-  NOPCH AssetDownload.cpp HTTPDownload.cpp PackageServer.cpp TcpNetDriver.cpp WebMaster.cpp WebRtc.cpp WebRtcCommon.cpp
+  NOPCH AssetDownload.cpp HTTPDownload.cpp PackageServer.cpp TcpNetDriver.cpp WebMaster.cpp ${IPDRV_WEBRTC} WebRtcCommon.cpp
   DEPS Engine $<$<PLATFORM_ID:Windows>:ws2_32>)
 find_package(nlohmann_json CONFIG REQUIRED)
 target_link_libraries(IpDrv PRIVATE nlohmann_json::nlohmann_json Http)
@@ -19,7 +26,12 @@ if(EMSCRIPTEN)
   FetchContent_MakeAvailable(datachannel-wasm)
   target_link_libraries(IpDrv PRIVATE datachannel-wasm)
 else()
-  find_package(OpenSSL REQUIRED)
+  if(USE_MBEDTLS)
+    set(IPDRV_TLS MbedTLS::MbedTLS)
+  else()
+    find_package(OpenSSL REQUIRED)
+    set(IPDRV_TLS OpenSSL::Crypto)
+  endif()
   if(VCPKG_TOOLCHAIN)
     find_package(LibDataChannel CONFIG REQUIRED)
     set(IPDRV_DATACHANNEL LibDataChannel::LibDataChannel)
@@ -38,5 +50,5 @@ else()
               . ${CMAKE_SOURCE_DIR}/ports/libdatachannel/ws-windows-verify.patch)
     set(IPDRV_DATACHANNEL datachannel)
   endif()
-  target_link_libraries(IpDrv PRIVATE ${IPDRV_DATACHANNEL} OpenSSL::Crypto)
+  target_link_libraries(IpDrv PRIVATE ${IPDRV_DATACHANNEL} ${IPDRV_TLS})
 endif()

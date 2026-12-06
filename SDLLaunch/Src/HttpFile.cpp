@@ -3,9 +3,9 @@
 #include "SDLLaunchContent.h"
 
 #include "HttpTransfer.h"
+#include "Digest.h"
 
 #pragma pack(push,8)
-#include <openssl/evp.h>
 #include <filesystem>
 #include <utility>
 #pragma pack(pop)
@@ -50,41 +50,28 @@ static bool Download(const char* Url, Sint64 Size, Sint64 ResumeFrom, FPartFile&
     return Ok;
 }
 
-bool PostReport(const char* Url, const char* Text)
+// Reads File to its end into Hex, the lowercase digest.
+static bool HashFile(FInstall& I, SDL_IOStream* File, FDigest::EType Type, char Hex[65])
 {
-    FHttpRequest Request;
-    Request.Url = Url;
-    Request.Body = Text;
-    Request.ContentType = "text/plain";
-    // The player waits on this with the game already gone.
-    Request.ConnectTimeout = 5;
-    Request.Timeout = 10;
-    Request.Receive = [](const char*, size_t) { return true; };
-    // A redirect or an error page is not a stored report.
-    return FHttpTransfer(Request).Run();
+    static unsigned char Buf[1 << 16];
+    FDigest Digest(Type);
+    bool Ok = File != NULL;
+    for (size_t Got; Ok && !SetupQuit && (Got = SDL_ReadIO(File, Buf, sizeof(Buf))) > 0; )
+    {
+        I.Progress(Got);
+        Ok = Digest.Update(Buf, Got);
+    }
+    return Ok && !SetupQuit && Digest.Final(Hex);
 }
 
 static bool FileMatches(FInstall& I, const std::string& Path, const std::vector<FExpected>& Builds)
 {
-    static unsigned char Buf[1 << 16];
     SDL_IOStream* File = SDL_IOFromFile(Path.c_str(), "rb");
-    unsigned char Digest[EVP_MAX_MD_SIZE];
-    unsigned int Len = 0;
-    EVP_MD_CTX* Ctx = EVP_MD_CTX_new();
     Sint64 Size = File ? SDL_GetIOSize(File) : -1;
-    bool Ok = File && Ctx && EVP_DigestInit_ex(Ctx, EVP_md5(), NULL);
-    for (size_t Got; Ok && !SetupQuit && (Got = SDL_ReadIO(File, Buf, sizeof(Buf))) > 0; )
-    {
-        I.Progress(Got);
-        Ok = EVP_DigestUpdate(Ctx, Buf, Got) == 1;
-    }
-    Ok = Ok && !SetupQuit && EVP_DigestFinal_ex(Ctx, Digest, &Len);
-    EVP_MD_CTX_free(Ctx);
+    char Hex[65];
+    bool Ok = HashFile(I, File, FDigest::Md5, Hex);
     if (File)
         SDL_CloseIO(File);
-    char Hex[2 * EVP_MAX_MD_SIZE + 1] = "";
-    for (unsigned int j = 0; Ok && j < Len; j++)
-        SDL_snprintf(Hex + 2 * j, 3, "%02x", Digest[j]);
     for (const FExpected& Want : Builds)
         if (Ok && Size == Want.Size && SDL_strcasecmp(Hex, Want.Md5.c_str()) == 0)
             return true;
@@ -125,9 +112,9 @@ static Sint64 FileSize(const std::string& Path)
     return SDL_GetPathInfo(Path.c_str(), &Info) ? (Sint64)Info.size : 0;
 }
 
-static std::string PartPath(const FInstall& I, const char* Url)
+static std::string PartPath(const char* Root, const char* Url)
 {
-    return std::string(I.Root) + SDL_strrchr(Url, '/') + ".part";
+    return std::string(Root) + SDL_strrchr(Url, '/') + ".part";
 }
 
 // Bad is set when this archive can't be used, because it isn't the retail game or doesn't fit, which a retry of
@@ -137,7 +124,7 @@ static bool InstallFrom(FInstall& I, const char* Url, Sint64 Size, bool& Bad)
     I.Src = Url;
     I.Full = false;
     Bad = false;
-    std::string Path = PartPath(I, Url);
+    std::string Path = PartPath(I.Root, Url);
     Sint64 Have = FileSize(Path);
     // Left from an earlier version of the archive.
     if (Size && Have > Size)
@@ -226,7 +213,7 @@ static bool InstallFrom(FInstall& I, const char* Url, Sint64 Size, bool& Bad)
 // A few seconds of download, kept in the .part, tell how long the rest would take.
 static Sint64 SecondsLeft(FInstall& I, const char* Url, Sint64 Size)
 {
-    std::string Path = PartPath(I, Url);
+    std::string Path = PartPath(I.Root, Url);
     Sint64 Have = FileSize(Path);
     if (Size && Have > Size)
     {
@@ -277,7 +264,97 @@ bool InstallFull(FInstall& I, const char* StockList)
         Ok = InstallFrom(I, Sources[i].Url, Sources[i].Size, Bad);
     // What the other source left, by the speed test or an earlier launch.
     for (int i = 0; Ok && i < Count; i++)
-        SDL_RemovePath(PartPath(I, Sources[i].Url).c_str());
+        SDL_RemovePath(PartPath(I.Root, Sources[i].Url).c_str());
     I.Expected = NULL;
     return Ok;
+}
+
+// The download is deleted once unpacked, so a complete one means an unpack was cut short.
+bool InstallUnfinished(const char* Root, const FDownload& D)
+{
+    return D.Size && FileSize(PartPath(Root, D.Url)) == D.Size;
+}
+
+bool InstallDownload(FInstall& I, const FDownload& D)
+{
+    I.Src = D.Url;
+    SDL_CreateDirectory(I.Root);
+    std::string Path = PartPath(I.Root, D.Url);
+    Sint64 Have = FileSize(Path);
+    if (D.Size && Have > D.Size)
+    {
+        SDL_RemovePath(Path.c_str());
+        Have = 0;
+    }
+    Sint64 Need = D.Size - Have, Free = FreeSpace(I.Root);
+    if (Free >= 0 && Free < Need)
+    {
+        SDL_snprintf(I.Err, sizeof(I.Err), "The game content needs %d GB of free space in %s, there are %d GB.",
+            (int)((Need >> 30) + 1), I.Root, (int)(Free >> 30));
+        return false;
+    }
+
+    I.Verb = "Downloading the game content";
+    I.Size = D.Size;
+    I.Done = I.Drawn = Have;
+    I.Draw();
+    for (int Stalled = 0; !D.Size || Have < D.Size; )
+    {
+        FPartFile Part = { SDL_IOFromFile(Path.c_str(), "ab"), &I };
+        if (!Part.File)
+            return I.Fail("Couldn't write the download of %s. Is the device out of storage?");
+        char Why[256] = "";
+        bool NoResume = false;
+        bool Ok = Download(I.Src, D.Size, Have, Part, Why, sizeof(Why), NoResume);
+        if (!SDL_CloseIO(Part.File))
+            Ok = false;
+        if (SetupQuit)
+            return false;
+        // A server or proxy that ignores the range can only send the file from its start.
+        if (NoResume)
+            SDL_RemovePath(Path.c_str());
+        Sint64 Now = FileSize(Path);
+        // Connections to the archive drop now and then, so it gives up only when retries bring nothing more.
+        Stalled = Now > Have ? 0 : Stalled + 1;
+        Have = Now;
+        I.Done = I.Drawn = Have;
+        if (Ok)
+            break;
+        if (Stalled == 3)
+        {
+            SDL_snprintf(I.Err, sizeof(I.Err), "Couldn't download %s:\n%s\n\nDownloading again goes on where it stopped.", I.Src, Why);
+            return false;
+        }
+        SDL_Delay(2000);
+    }
+
+    FPartFile Part = { SDL_IOFromFile(Path.c_str(), "rb"), &I };
+    if (!Part.File)
+        return I.Fail("Couldn't read the download of %s.");
+    I.Size = Have;
+    I.Done = I.Drawn = 0;
+    bool Ok = !D.Size || Have == D.Size;
+    if (Ok && D.Sha256[0])
+    {
+        I.Verb = "Checking the download";
+        char Hex[65];
+        Ok = HashFile(I, Part.File, FDigest::Sha256, Hex) && SDL_strcasecmp(Hex, D.Sha256) == 0;
+        I.Done = I.Drawn = 0;
+    }
+    if (Ok)
+    {
+        I.Verb = "Unpacking the game content";
+        Ok = SDL_SeekIO(Part.File, 0, SDL_IO_SEEK_SET) == 0 && D.Unpack(Part.File, I);
+        SDL_CloseIO(Part.File);
+        // A failed unpack keeps a checked download, as it is the disk that ran out.
+        if (Ok || !D.Sha256[0])
+            SDL_RemovePath(Path.c_str());
+        return Ok;
+    }
+    SDL_CloseIO(Part.File);
+    // A closed window stopped the check, which says nothing about the file.
+    if (SetupQuit)
+        return false;
+    SDL_RemovePath(Path.c_str());
+    return I.Fail("%s is not the published game content, its size or SHA-256 does not match.");
 }

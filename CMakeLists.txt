@@ -4,18 +4,28 @@ if(EMSCRIPTEN AND EMSCRIPTEN_VERSION VERSION_LESS 7.0.0)
   message(FATAL_ERROR "The web build needs emsdk 7.0.0 or newer, this one is ${EMSCRIPTEN_VERSION}")
 endif()
 
+# UT_NO_DLOPEN: the modules are linked in and looked up in a generated table, there is no dynamic loader.
+# UT_SANDBOXED: the game is an app or a page, it cannot spawn processes, relaunch itself or find its executable.
+# UT_CONTENT_DOWNLOAD: the launcher offers to download the game content on first run.
+set(UT_NO_DLOPEN OFF)
+set(UT_SANDBOXED OFF)
+set(UT_CONTENT_DOWNLOAD ON)
 if(WIN32)
   enable_language(RC)
 elseif(ANDROID)
   if(NOT UT_STATIC_LINK)
     message(FATAL_ERROR "Android needs UT_STATIC_LINK, the app is a single libmain.so: cmake --preset android-arm64")
   endif()
+  set(UT_SANDBOXED ON)
 elseif(EMSCRIPTEN)
   if(NOT UT_STATIC_LINK OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "The web build is a single wasm32 module: cmake --preset web")
   endif()
   add_compile_options(-fwasm-exceptions)
   add_link_options(-fwasm-exceptions)
+  set(UT_NO_DLOPEN ON)
+  set(UT_SANDBOXED ON)
+  set(UT_CONTENT_DOWNLOAD OFF)
 elseif(APPLE)
   if(NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64" OR CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
     message(FATAL_ERROR "macOS is built for Apple Silicon only: cmake --preset mac-arm64")
@@ -69,8 +79,10 @@ if(UT_ASSETS_DIR AND NOT ANDROID AND NOT EXISTS ${CMAKE_BINARY_DIR}/assets)
   endif()
 endif()
 # Copies rather than links, as the game writes CacheRecords.ucl next to the script packages and assets stays the only link.
+# The data folders a game folder has beside System.
+set(UT_DATA_DIRS Help Web KarmaData Foliage HDTextures)
 set(UT_STAGE_DIRS "")
-foreach(dir Help Web KarmaData Foliage HDTextures)
+foreach(dir ${UT_DATA_DIRS})
   # Older configures linked these, removing the link leaves its target alone.
   if(IS_SYMLINK ${CMAKE_BINARY_DIR}/${dir})
     if(CMAKE_HOST_WIN32)
@@ -94,6 +106,7 @@ add_library(ut_common INTERFACE)
 target_compile_features(ut_common INTERFACE cxx_std_17)
 target_compile_definitions(ut_common INTERFACE
   UNICODE _UNICODE __STATIC_LINK=$<BOOL:${UT_STATIC_LINK}>
+  UT_NO_DLOPEN=$<BOOL:${UT_NO_DLOPEN}> UT_SANDBOXED=$<BOOL:${UT_SANDBOXED}>
   DO_GUARD=1 DO_CHECK=1 DO_STAT=1
   # A clock read is a JS call on the web.
   DO_CLOCK=$<IF:$<BOOL:${EMSCRIPTEN}>,0,1>
@@ -166,7 +179,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_compile_options(ut_common INTERFACE $<$<NOT:$<CONFIG:Debug>>:-U_FORTIFY_SOURCE;-D_FORTIFY_SOURCE=2>)
 endif()
 find_package(Threads REQUIRED)
-target_link_libraries(ut_common INTERFACE ${CMAKE_DL_LIBS} Threads::Threads)
+if(NOT UT_NO_DLOPEN)
+  target_link_libraries(ut_common INTERFACE ${CMAKE_DL_LIBS})
+endif()
+target_link_libraries(ut_common INTERFACE Threads::Threads)
 
 # ut_module(<name> SHARED|EXECUTABLE|WIN32 [OUTPUT name] SOURCES ... [PCH hdr create.cpp] [NOPCH files...] [DEPS ...])
 # Sources are relative to <Mod>/Src unless absolute.
@@ -485,7 +501,7 @@ if(TARGET UCC)
   # The physics submodule and the fetched libraries have install rules of their own, the archive only takes this component.
   set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME game)
   include(InstallRequiredSystemLibraries)
-  install(DIRECTORY System Help KarmaData Web Foliage HDTextures DESTINATION ${UT_GAME_DIR})
+  install(DIRECTORY System ${UT_DATA_DIRS} DESTINATION ${UT_GAME_DIR})
   if(APPLE)
     install(DIRECTORY ${UT_SYSTEM_DIR}/ DESTINATION ${UT_APP}/MacOS USE_SOURCE_PERMISSIONS
       FILES_MATCHING PATTERN "*-bin" PATTERN LIPSincData EXCLUDE)
@@ -507,13 +523,8 @@ if(TARGET UCC)
   endif()
   install(DIRECTORY Scripts/ DESTINATION ${UT_GAME_DIR}/System)
   install(CODE "set(UT_GAME_DIR ${UT_GAME_DIR})")
-  install(CODE [[
-    set(ini "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${UT_GAME_DIR}/System/Default.ini")
-    file(READ "${ini}" text)
-    string(REGEX REPLACE "Paths=\\.\\./\\.\\./Scripts/[^\n]*\n" "" text "${text}")
-    string(REPLACE "../../Scripts/" "../System/" text "${text}")
-    file(WRITE "${ini}" "${text}")
-  ]])
+  install(CODE [[set(INI "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${UT_GAME_DIR}/System/Default.ini")]])
+  install(SCRIPT Tools/ReleaseIni.cmake)
   install(FILES README.md NOTICE.md LICENSE DESTINATION .)
   if(APPLE)
     # Ad-hoc unless an identity is given. The modules first, a bundle's signature covers what is signed inside it.

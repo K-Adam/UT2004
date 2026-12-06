@@ -10,6 +10,7 @@ Revision history:
 
 #if !__EMSCRIPTEN__
 #include "SDLLaunchContent.h"
+#include "HttpTransfer.h"
 #endif
 #include "SDLLaunchPrivate.h"
 
@@ -155,11 +156,10 @@ static void ExitSplash(void)
 }
 #endif
 
-#if defined(__ANDROID__) || __EMSCRIPTEN__
+#if UT_SANDBOXED
 static void InitServerTray(void) {}
 static void PumpServerTray(void) {}
 static void ExitServerTray(void) {}
-static bool FindContent(void) { return true; }
 #else
 // A dedicated server has no window, the tray icon is where it can be seen and stopped.
 static SDL_AtomicInt TrayShowLog, TrayStop;
@@ -259,7 +259,53 @@ static void ExitServerTray(void)
     SDL_WaitThread(TrayThread, NULL);
 #endif
 }
+#endif
 
+#if !UT_SANDBOXED
+// Beside the settings, so it is the game folder unless that one is read-only. The default paths look there.
+static TArray<ANSICHAR> DownloadRoot(void)
+{
+    FString Folder = GFileManager->CalcHomeDir();
+    INT End = Folder.Len() - 1;
+    while (End > 0 && Folder[End - 1] != '/' && Folder[End - 1] != '\\')
+        End--;
+    return appToUtf8(*Folder.Left(Max(End - 1, 0)));
+}
+
+// Downloads the full game, or unpacks the zip or ISO at Archive.
+static void InstallGame(const FString& Archive)
+{
+    TArray<ANSICHAR> Root = DownloadRoot();
+    TArray<ANSICHAR> Src = appToUtf8(*Archive);
+    FInstall I = {};
+    I.Root = Root.GetTypedData();
+    I.Src = Src.GetTypedData();
+    bool Ok;
+    if (!Archive.Len())
+        Ok = InstallFull(I, appToUtf8(*(FString(appBaseDir()) + TEXT("StockPackages.ini"))).GetTypedData());
+    else
+    {
+        I.Verb = "Unpacking the game content";
+        Ok = UnpackFile(I) && I.FoundContent();
+    }
+    CloseSetupScreen();
+    if (!Ok && !SetupQuit)
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "UT2004", I.Err, NULL);
+}
+
+static bool ContentFound(void)
+{
+    for (INT i = 0; i < GSys->Paths.Num(); i++)
+        if (GSys->Paths(i).Right(4) == TEXT(".ut2") && GFileManager->FindFiles(*GSys->Paths(i), 1, 0).Num())
+            return true;
+    return false;
+}
+#endif
+
+#if UT_SANDBOXED
+// Android asks for the content before the engine starts, and the page brings its own.
+static bool FindContent(void) { return true; }
+#else
 // SDL may answer on another thread, so the result crosses over without the engine's allocator.
 struct FPick
 {
@@ -306,40 +352,6 @@ static bool ContentFolderFits(const FString& Folder)
         return true;
     FString Message = FString::Printf(TEXT("The path of this folder is too long for the game:\n%s"), *Folder);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "UT2004", appToUtf8(*Message).GetTypedData(), NULL);
-    return false;
-}
-
-// Downloads the full game, or unpacks the zip or ISO at Archive.
-static void InstallGame(const FString& Archive)
-{
-    // Beside the settings, so it is the game folder unless that one is read-only. The default paths look there.
-    FString Folder = GFileManager->CalcHomeDir();
-    INT End = Folder.Len() - 1;
-    while (End > 0 && Folder[End - 1] != '/' && Folder[End - 1] != '\\')
-        End--;
-    TArray<ANSICHAR> Root = appToUtf8(*Folder.Left(Max(End - 1, 0)));
-    TArray<ANSICHAR> Src = appToUtf8(*Archive);
-    FInstall I = {};
-    I.Root = Root.GetTypedData();
-    I.Src = Src.GetTypedData();
-    bool Ok;
-    if (!Archive.Len())
-        Ok = InstallFull(I, appToUtf8(*(FString(appBaseDir()) + TEXT("StockPackages.ini"))).GetTypedData());
-    else
-    {
-        I.Verb = "Unpacking the game content";
-        Ok = UnpackFile(I) && I.FoundContent();
-    }
-    CloseSetupScreen();
-    if (!Ok && !SetupQuit)
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "UT2004", I.Err, NULL);
-}
-
-static bool ContentFound(void)
-{
-    for (INT i = 0; i < GSys->Paths.Num(); i++)
-        if (GSys->Paths(i).Right(4) == TEXT(".ut2") && GFileManager->FindFiles(*GSys->Paths(i), 1, 0).Num())
-            return true;
     return false;
 }
 
@@ -447,6 +459,21 @@ static void ReportPlace( UEngine* Engine )
 	LastPort = Port;
 	LastWebRtc = WebRtc;
 	ut_place( appToUtf8(Map).GetTypedData(), appToUtf8(Host).GetTypedData(), Port, appToUtf8(WebRtc).GetTypedData() );
+}
+#else
+// Blocks until the web master took the crash report or ten seconds passed.
+static bool PostReport(const char* Url, const char* Text)
+{
+	FHttpRequest Request;
+	Request.Url = Url;
+	Request.Body = Text;
+	Request.ContentType = "text/plain";
+	// The player waits on this with the game already gone.
+	Request.ConnectTimeout = 5;
+	Request.Timeout = 10;
+	Request.Receive = [](const char*, size_t) { return true; };
+	// A redirect or an error page is not a stored report.
+	return FHttpTransfer(Request).Run();
 }
 #endif
 
@@ -1106,7 +1133,8 @@ snprintf(&blah, 1, "%d%d%d", GLoadedSDLDrv, GLoadedOpenGLDrv, GLoadedALAudio);
 			TArray<ANSICHAR> Text = appToUtf8( *Shown );
 			const SDL_MessageBoxData Box = { SDL_MESSAGEBOX_ERROR, NULL, "UT2004", Text.GetTypedData(), Url.Len() ? 2 : 1, Buttons, NULL };
 			int Choice = Close;
-			if( SDL_ShowMessageBox( &Box, &Choice ) && Choice==Send )
+			bool Answered = SDL_ShowMessageBox( &Box, &Choice );
+			if( Answered && Choice==Send )
 			{
 				bool Sent = PostReport( appToUtf8(*Url).GetTypedData(), appToUtf8(*(Report + LogText)).GetTypedData() );
 				SDL_ShowSimpleMessageBox( Sent ? SDL_MESSAGEBOX_INFORMATION : SDL_MESSAGEBOX_WARNING, "UT2004",
@@ -1117,7 +1145,7 @@ snprintf(&blah, 1, "%d%d%d", GLoadedSDLDrv, GLoadedOpenGLDrv, GLoadedALAudio);
 	}
 #endif
 
-#if defined(__ANDROID__) || __EMSCRIPTEN__
+#if UT_SANDBOXED
 	// appExit would fork for it. The server starts after appExit, as it reads the inis appExit writes.
 	TCHAR ServerCmd[1024] = TEXT("");
 	if( GUnixSpawnOnExit && GIsClient )

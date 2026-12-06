@@ -122,6 +122,7 @@ public:
 
 	// Shared with the streaming thread.
 	std::atomic<INT>		Destroyed;
+	std::thread				StreamingThread;
 };
 
 #endif
