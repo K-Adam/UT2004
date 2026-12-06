@@ -42,12 +42,17 @@ UBOOL SandboxedLink( AActor* Link )
 	return GSandboxDepth && Link->XLevel->NetDriver && Link->XLevel->NetDriver->ServerConnection;
 }
 
+UBOOL IsServerAddr( AActor* Link, DWORD Addr )
+{
+	UNetDriver* Driver = Link->XLevel->NetDriver;
+	UTcpipConnection* Server = Driver ? Cast<UTcpipConnection>( Driver->ServerConnection ) : NULL;
+	return Addr && Server && Addr==ntohl(Server->RemoteAddr.sin_addr.s_addr);
+}
+
 INT SandboxLinkAnswer( AActor* Link, ELinkUse Use, DWORD Addr, INT Port )
 {
 	guard(SandboxLinkAnswer);
-	UNetDriver* Driver = Link->XLevel->NetDriver;
-	UTcpipConnection* Server = Driver ? Cast<UTcpipConnection>( Driver->ServerConnection ) : NULL;
-	if( Use!=LINK_Listen && Addr && Server && Addr==ntohl(Server->RemoteAddr.sin_addr.s_addr) )
+	if( Use!=LINK_Listen && IsServerAddr( Link, Addr ) )
 		return 1;
 	FString Key, Text;
 	if( Use==LINK_Listen )
@@ -70,6 +75,17 @@ INT SandboxLinkAnswer( AActor* Link, ELinkUse Use, DWORD Addr, INT Port )
 	}
 	return GSandboxConfirm( Link->XLevel->Engine->Client, *Text, *Key, 1 );
 	unguard;
+}
+
+// Names a server's script asked for, looked up once the player answered.
+static TMap<AInternetLink*,FString> GPendingResolves;
+
+// Its own server's name tells a server nothing, other names may map the player's network.
+static INT ResolveAnswer( AInternetLink* Link, const FString& Domain )
+{
+	if( Domain==GSandboxOrigin )
+		return 1;
+	return GSandboxConfirm( Link->XLevel->Engine->Client, TEXT("wants to look up network names"), TEXT("resolve"), 1 );
 }
 
 //
@@ -98,6 +114,7 @@ void AInternetLink::Destroy()
 {
 	guard(AInternetLink::Destroy);
 	ForgetPendingLink( this );
+	GPendingResolves.Remove( this );
     // amb ---
     if (GetSocket() != INVALID_SOCKET)
     {
@@ -116,6 +133,20 @@ UBOOL AInternetLink::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 {
 	guard(AInternetLink::Tick);
 	UBOOL Result = Super::Tick( DeltaTime, TickType );
+
+	if( FString* Pending = GPendingResolves.Find( this ) )
+	{
+		INT Answer = ResolveAnswer( this, *Pending );
+		if( Answer>=0 )
+		{
+			FString Domain = *Pending;
+			GPendingResolves.Remove( this );
+			if( Answer )
+				GetResolveInfo() = new(TEXT("InternetLinkResolve"))FResolveInfo( *Domain );
+			else
+				eventResolveFailed();
+		}
+	}
 
 	if( GetResolveInfo() && GetResolveInfo()->Resolved() )
 	{
@@ -198,7 +229,13 @@ void AInternetLink::execResolve( FFrame& Stack, RESULT_DECL )
 	if( addr==INADDR_NONE && Domain!=TEXT("255.255.255.255") )
 	{
 		// Success or failure will be called from Tick().
-		GetResolveInfo() = new(TEXT("InternetLinkResolve"))FResolveInfo( *Domain );
+		if( SandboxedLink( this ) )
+			GPendingResolves.Set( this, *Domain );
+		else
+		{
+			GPendingResolves.Remove( this );
+			GetResolveInfo() = new(TEXT("InternetLinkResolve"))FResolveInfo( *Domain );
+		}
 	}
 	else if( addr == INADDR_NONE )
 	{

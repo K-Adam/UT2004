@@ -207,9 +207,7 @@ public:
 			{
 				// Reported from Poll, because script pings the next row from the timeout and would nest once per failing row.
 				// It takes no entry either, hosts on the web master's socket often share an address and would take over each other's.
-				INT f = UnsentPings.Add();
-				UnsentPings(f).ServerID = ServerID;
-				UnsentPings(f).PingCause = PingCause;
+				Refuse( ServerID, PingCause );
 				return;
 			}
 		}
@@ -244,6 +242,12 @@ public:
 
 		SendCommand( i );
 		unguard;
+	}
+	void Refuse( INT ServerID, BYTE PingCause )
+	{
+		INT f = UnsentPings.Add();
+		UnsentPings(f).ServerID = ServerID;
+		UnsentPings(f).PingCause = PingCause;
 	}
 	void CancelPings()
 	{
@@ -472,7 +476,10 @@ void AServerQueryClient::execPingServer( FFrame& Stack, RESULT_DECL )
 	P_GET_STRUCT(FServerResponseLine,CurrentState);
 	P_FINISH;
 
+	// A LAN query on a negative port has no link.
 	Init();
+	if( !LinkPtr )
+		return;
 
 	FIpAddr Addr( *IP, Port );
 	FString Id = HostTextSignalId( *IP );
@@ -482,6 +489,17 @@ void AServerQueryClient::execPingServer( FFrame& Stack, RESULT_DECL )
 	else if( Id.Len() )
 		Addr.Addr = 0xF0000000 | (appMemCrc( *Id, Id.Len()*sizeof(TCHAR) ) % 0x0FFFFFFE + 1);
 
+	// A server's script may query its own server only, the player's browser any.
+	if( SandboxedLink( this ) )
+	{
+		if( !IsServerAddr( this, Addr.Addr ) )
+		{
+			((FServerQueryLink*)LinkPtr)->Refuse( ServerID, PingCause );
+			return;
+		}
+		// Its WebRTC details would let it signal any host.
+		CurrentState.ServerInfo.Empty();
+	}
 	((FServerQueryLink*)LinkPtr)->PingServer( ServerID, PingCause, Addr, Command, CurrentState );
 }
 
@@ -490,14 +508,15 @@ void AServerQueryClient::execNetworkError( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 	
 	Init();
-	*(DWORD*)Result = ((FServerQueryLink*)LinkPtr)->NetworkError() ? 1 : 0;
+	*(DWORD*)Result = !LinkPtr || ((FServerQueryLink*)LinkPtr)->NetworkError();
 }
 
 void AServerQueryClient::execCancelPings( FFrame& Stack, RESULT_DECL )
 {
 	P_FINISH;
 	Init();
-	((FServerQueryLink*)LinkPtr)->CancelPings();
+	if( LinkPtr )
+		((FServerQueryLink*)LinkPtr)->CancelPings();
 }
 
 UBOOL AServerQueryClient::Poll( INT WaitTime )
@@ -623,9 +642,16 @@ public:
 		return Client->MSLinkPtr==Link;
 	}
 
+	// The master servers are settings a server's script may have changed.
+	UBOOL MastersTainted()
+	{
+		return GTainted( Actor, FindField<UProperty>( AMasterServerLink::StaticClass(), TEXT("MasterServerList") ) );
+	}
+
 	void StartChildren()
 	{
-		for( INT i=0; i<Actor->MasterServerList.Num(); i++ )
+		INT Count = MastersTainted() ? 0 : Actor->MasterServerList.Num();
+		for( INT i=0; i<Count; i++ )
 		{
 			FMasterServerClientLink* Child = new FMasterServerClientLink( Actor, 1 );
 			Child->QueryType = CTM_Query;
@@ -689,7 +715,21 @@ public:
 
 	void StartMasterQuery()
 	{
+		if( MastersTainted() )
+		{
+			Finish( RI_ConnectionFailed, 0 );
+			return;
+		}
 		Actor->eventGetMasterServer( MasterServerName, MasterServerPort );
+		// The rotation is no setting, so a server's script can write it untracked.
+		UBOOL Listed = 0;
+		for( INT i=0; i<Actor->MasterServerList.Num() && !Listed; i++ )
+			Listed = Actor->MasterServerList(i).Address==MasterServerName && Actor->MasterServerList(i).Port==MasterServerPort;
+		if( !Listed )
+		{
+			Actor->ActiveMasterServerList.Empty();
+			Actor->eventGetMasterServer( MasterServerName, MasterServerPort );
+		}
 		Resolve( *MasterServerName );
 	}
 
@@ -1277,6 +1317,11 @@ void AMasterServerClient::execStartQuery( FFrame& Stack, RESULT_DECL )
 {
 	P_GET_BYTE(QueryType)
 	P_FINISH;
+	if( SandboxedLink( this ) )
+	{
+		delegateOnQueryFinished( RI_ConnectionFailed, 0 );
+		return;
+	}
 	Init();
     ResultCount = 0; // gam
 	((FMasterServerClientLink*)MSLinkPtr)->StartQuery(QueryType);
