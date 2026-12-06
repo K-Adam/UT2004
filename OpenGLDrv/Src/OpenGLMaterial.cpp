@@ -32,6 +32,9 @@
 	"float SampleIntensity(int i, vec3 P, vec3 N)\n" \
 	"{\n" \
 	"	float Type = Lights[i].Params.x;\n" \
+	/* D3D lights actors with Lambert for all but the sun. */ \
+	"	if (Options.x > 1.5 && Type > 0.5 && Type < 3.5)\n" \
+	"		Type = 4.0;\n" \
 	"	if (Type < 0.5)\n" \
 	"	{\n" \
 	"		float D = dot(Lights[i].Direction.xyz, N);\n" \
@@ -45,7 +48,7 @@
 	"		return D < R ? max(0.0, 1.0 - dot(V.xy, V.xy) / (R * R)) * 2.0 : 0.0;\n" \
 	"	float VN = dot(V, N);\n" \
 	/* Per pixel the non incidence lights would end in a hard line where the surface turns away and at the radius, so both ends fade. */ \
-	"	float Soft = Options.x > 1.5 ? 1.0 : smoothstep(0.0, 0.1, VN / max(D, 0.0001)) * (1.0 - smoothstep(0.8, 1.0, D / R));\n" \
+	"	float Soft = smoothstep(0.0, 0.1, VN / max(D, 0.0001)) * (1.0 - smoothstep(0.8, 1.0, D / R));\n" \
 	"	if (Type < 2.5)\n" \
 	"		return sqrt(max(1.02 - D / R, 0.0)) * 2.0 * Soft;\n" \
 	"	if (Type < 3.5)\n" \
@@ -84,7 +87,6 @@
 // Compiled behind a header with the version line, and INSTANCED or SKINNED for the variants of DrawInstanced and SetSkinning.
 const ANSICHAR* OpenGLVertexShader =
 	OGL_SCENE_BLOCK
-	OGL_LIGHT_FUNCTIONS
 	"uniform mat4 LocalToWorld;\n"
 	"uniform mat3 NormalToWorld;\n"
 	"in vec4 aPosition;\n"
@@ -208,7 +210,7 @@ const ANSICHAR* OpenGLVertexShader =
 	"	vWorldNormal = NormalToWorld * Normal;\n"
 	"	vCameraPos = CameraPos.xyz;\n"
 	"	vDiffuse = Diffuse.bgra;\n"
-	"	vSpecular = Options.x > 1.5 ? vec4(clamp(SumLights(WorldPos.xyz, vWorldNormal), 0.0, 1.0), 1.0) : aSpecular.bgra;\n"
+	"	vSpecular = aSpecular.bgra;\n"
 	"	vTexCoord0 = aTexCoord0; vTexCoord1 = aTexCoord1; vTexCoord2 = aTexCoord2; vTexCoord3 = aTexCoord3;\n"
 	"#ifdef INSTANCED\n"
 	// Read where the plant stands at rest, or the light baked on the ground would crawl over the swaying leaves.
@@ -249,13 +251,17 @@ const ANSICHAR* OpenGLFragmentPrologue =
 	OGL_LIGHT_FUNCTIONS
 	// What D3D's lit diffuse colour would be: static vertex lighting as emissive plus
 	// dynamic lights scaled by the specular stream, or the vertex colour when unlit.
-	// Options.x 2: the vertex shader summed the light into vSpecular.
+	// Options.x 2: an actor lit by its sphere's lights. D3D's per vertex clamp would crease per pixel, so the light eases into 1.
 	"vec4 Lighting()\n"
 	"{\n"
 	"	if (Options.x < 0.5)\n"
 	"		return vDiffuse;\n"
 	"	if (Options.x > 1.5)\n"
-	"		return vSpecular;\n"
+	"	{\n"
+	"		const float K = 0.75;\n"
+	"		vec3 L = max(SumLights(vWorldPos, vWorldNormal), 0.0);\n"
+	"		return vec4(mix(L, 1.0 - (1.0 - K) * exp((K - L) / (1.0 - K)), step(K, L)), 1.0);\n"
+	"	}\n"
 	"	vec4 Material = Options.y > 0.5 ? vSpecular : vec4(1.0);\n"
 	"	vec3 Emissive = Options.y > 0.5 ? vDiffuse.rgb : vec3(0.0);\n"
 	"	return clamp(vec4(Emissive + SumLights(vWorldPos, vWorldNormal) * Material.rgb, Material.a), 0.0, 1.0);\n"
