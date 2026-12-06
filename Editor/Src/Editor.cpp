@@ -102,7 +102,7 @@ void autoInitializeRegistrantsEditor(INT &Lookup)
 	UBrushBuilder::StaticClass();
 	GNativeLookupFuncs[Lookup++] = &FindEditorUBrushBuilderNative;
 
-    #if _WIN32
+    #if _WIN32 && !UT_UWP
 	UTrueTypeFontFactory::StaticClass();
     #endif
 }
