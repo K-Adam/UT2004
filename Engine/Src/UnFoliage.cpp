@@ -977,12 +977,17 @@ void FFoliage::ForgetTerrain(ATerrainInfo* Terrain,INT SectorIndex)
 		return;
 	FFoliageTerrain*	Built = *Found;
 	URenderDevice*		RenDev = Terrain->GetLevel() && Terrain->GetLevel()->Engine ? Terrain->GetLevel()->Engine->GRenDev : NULL;
-	// A new group can come back at the address of one deleted here.
+	// A new group can come back at the address of one deleted here. The merge goes too, a set the next
+	// level never sources would otherwise match its empty MergedFrom and keep drawing the old plants.
 	for( INT s=0; s<Library->Sets.Num(); s++ )
 		for( INT v=0; v<Library->Sets(s)->Variants.Num(); v++ )
 			for( INT LOD=0; LOD<FOLIAGE_LODS; LOD++ )
 				for( INT Lightmapped=0; Lightmapped<2; Lightmapped++ )
-					Library->Sets(s)->Variants(v)->MergedFrom[LOD][Lightmapped].Empty();
+				{
+					FFoliageVariant* Variant = Library->Sets(s)->Variants(v);
+					Variant->MergedFrom[LOD][Lightmapped].Empty();
+					Variant->Merged[LOD][Lightmapped].Instances.Empty();
+				}
 	for( INT i=0; i<Built->Groups.Num(); i++ )
 	{
 		if( !Built->Groups(i) || (SectorIndex != INDEX_NONE && i % Built->NumSectors != SectorIndex) )
