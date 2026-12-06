@@ -22,14 +22,23 @@ void PumpSetup()
     SetupQuit |= SDL_HasEvent(SDL_EVENT_QUIT);
 }
 
-// Shared by the unpack and install steps, so the screen doesn't flicker between them.
-void DrawProgress(const char* Label, float Fraction)
+static bool OpenSetupScreen()
 {
     if (!SetupWindow && SDL_Init(SDL_INIT_VIDEO)
         && !SDL_CreateWindowAndRenderer("UT2004", SetupWidth, SetupHeight, SetupFlags, &SetupWindow, &SetupRenderer))
+    {
+        SDL_Log("No setup screen: %s", SDL_GetError());
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+    return SetupRenderer != NULL;
+}
+
+// Shared by the unpack and install steps, so the screen doesn't flicker between them.
+void DrawProgress(const char* Label, float Fraction)
+{
+    bool Open = OpenSetupScreen();
     PumpSetup();
-    if (!SetupRenderer)
+    if (!Open)
         return;
     int W, H;
     SDL_GetCurrentRenderOutputSize(SetupRenderer, &W, &H);

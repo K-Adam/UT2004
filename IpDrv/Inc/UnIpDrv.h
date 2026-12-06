@@ -82,6 +82,8 @@ public:
 	std::atomic<INT>	Done;
 	ANSICHAR	HostName[256];
 	TCHAR		Error[256];
+	// Joined rather than detached, the Switch has no detached threads.
+	std::thread	Thread;
 
 	// Functions.
 	FResolveInfo( const TCHAR* InHostName )
@@ -103,8 +105,14 @@ public:
 		// No threads, and IpResolve takes no host names there.
 		ResolveThreadEntry( this );
 #else
-		std::thread( ResolveThreadEntry, this ).detach();
+		Thread = std::thread( ResolveThreadEntry, this );
 #endif
+	}
+	// Owners delete it once it has resolved, so this does not wait
+	~FResolveInfo()
+	{
+		if( Thread.joinable() )
+			Thread.join();
 	}
 	UBOOL Resolved()
 	{

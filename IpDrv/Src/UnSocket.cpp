@@ -328,6 +328,48 @@ UBOOL SetSocketLinger( INT Socket )
 }
 
 
+INT SelectSocket( INT Socket, INT Check, INT TimeoutSeconds )
+{
+	TimeoutSeconds = Max( TimeoutSeconds, 0 );
+#if __WINSOCK__
+	fd_set Sets[3];
+	for( INT i=0; i<3; i++ )
+	{
+		FD_ZERO( &Sets[i] );
+		if( Check & (1<<i) )
+			FD_SET( Socket, &Sets[i] );
+	}
+	TIMEVAL Time = { TimeoutSeconds, 0 };
+	if( select( Socket + 1, &Sets[0], &Sets[1], &Sets[2], &Time ) == SOCKET_ERROR )
+		return SOCKET_ERROR;
+	INT Ready = 0;
+	for( INT i=0; i<3; i++ )
+		if( FD_ISSET( Socket, &Sets[i] ) )
+			Ready |= 1<<i;
+	return Ready;
+#else
+	pollfd Poll = { Socket, 0, 0 };
+	Poll.events = (Check & SOCKET_Readable ? POLLIN : 0) | (Check & SOCKET_Writable ? POLLOUT : 0) | (Check & SOCKET_Except ? POLLPRI : 0);
+	INT Result = poll( &Poll, 1, TimeoutSeconds * 1000 );
+	if( Result > 0 && (Poll.revents & POLLNVAL) )
+	{
+		errno = EBADF;
+		return SOCKET_ERROR;
+	}
+	if( Result <= 0 )
+		return Result;
+	// Like select, a hangup or an error counts as readable and writable
+	INT Ready = 0;
+	if( Poll.revents & (POLLIN | POLLHUP | POLLERR) )
+		Ready |= SOCKET_Readable;
+	if( Poll.revents & (POLLOUT | POLLHUP | POLLERR) )
+		Ready |= SOCKET_Writable;
+	if( Poll.revents & POLLPRI )
+		Ready |= SOCKET_Except;
+	return Ready & Check;
+#endif
+}
+
 UBOOL SetSocketRecvErr( INT Socket )
 {
 #ifdef __linux__

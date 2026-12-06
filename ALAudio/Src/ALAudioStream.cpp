@@ -370,7 +370,7 @@ void FALAudioStreamManager::Init()
 
 	// No threads without SharedArrayBuffer on the web, UALAudioSubsystem::Update reads the chunks instead
 #if !__EMSCRIPTEN__
-	std::thread( FileStreamingThread, this ).detach();
+	StreamingThread = std::thread( FileStreamingThread, this );
 #endif
 
 	unguard;
@@ -390,8 +390,7 @@ void FALAudioStreamManager::Destroy()
 #else
 		Destroyed = 1;
 		debugf(TEXT("Waiting for file streaming thread to finish..."));
-		while( Destroyed == 1 )
-			appSleep(0.1f);
+		StreamingThread.join();
 #endif
 	}
 	unguard;

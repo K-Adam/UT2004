@@ -3,9 +3,9 @@
 #include "SDLLaunchContent.h"
 
 #include "HttpTransfer.h"
+#include "Sha256.h"
 
 #pragma pack(push,8)
-#include <openssl/evp.h>
 #include <filesystem>
 #pragma pack(pop)
 
@@ -45,36 +45,20 @@ static bool Download(const char* Url, Sint64 ResumeFrom, FPartFile& Part, char* 
     return Ok;
 }
 
-bool PostReport(const char* Url, const char* Text)
-{
-    FHttpRequest Request;
-    Request.Url = Url;
-    Request.Body = Text;
-    Request.ContentType = "text/plain";
-    // The player waits on this with the game already gone.
-    Request.ConnectTimeout = 5;
-    Request.Timeout = 10;
-    Request.Receive = [](const char*, size_t) { return true; };
-    // A redirect or an error page is not a stored report.
-    return FHttpTransfer(Request).Run();
-}
-
 static bool Sha256Matches(FPartFile& Part, const char* Expected)
 {
     static unsigned char Buf[1 << 16];
-    unsigned char Digest[EVP_MAX_MD_SIZE];
-    unsigned int Len = 0;
-    EVP_MD_CTX* Ctx = EVP_MD_CTX_new();
-    bool Ok = Ctx && EVP_DigestInit_ex(Ctx, EVP_sha256(), NULL);
+    unsigned char Digest[32];
+    FSha256 Sha;
+    bool Ok = true;
     for (size_t Got; Ok && !SetupQuit && (Got = SDL_ReadIO(Part.File, Buf, sizeof(Buf))) > 0; )
     {
         Part.I->Progress(Got);
-        Ok = EVP_DigestUpdate(Ctx, Buf, Got) == 1;
+        Ok = Sha.Update(Buf, Got);
     }
-    Ok = Ok && !SetupQuit && EVP_DigestFinal_ex(Ctx, Digest, &Len);
-    EVP_MD_CTX_free(Ctx);
-    char Hex[2 * EVP_MAX_MD_SIZE + 1] = "";
-    for (unsigned int i = 0; Ok && i < Len; i++)
+    Ok = Ok && !SetupQuit && Sha.Final(Digest);
+    char Hex[2 * sizeof(Digest) + 1] = "";
+    for (size_t i = 0; Ok && i < sizeof(Digest); i++)
         SDL_snprintf(Hex + 2 * i, 3, "%02x", Digest[i]);
     return Ok && SDL_strcasecmp(Hex, Expected) == 0;
 }
@@ -93,20 +77,38 @@ static Sint64 FileSize(const std::string& Path)
     return SDL_GetPathInfo(Path.c_str(), &Info) ? (Sint64)Info.size : 0;
 }
 
-// UT_FULL_SIZE, UT_FULL_UNPACKED and UT_FULL_SHA256 are zero and empty for a test URL, which then goes unchecked.
-bool InstallFull(FInstall& I)
+static std::string PartPath(const char* Root, const FDownload& D)
 {
+    return std::string(Root) + "/" + D.Part;
+}
+
+// The download is deleted once unpacked, so a complete one means an unpack was cut short.
+bool InstallUnfinished(const char* Root, const FDownload& D)
+{
+    return D.Size && FileSize(PartPath(Root, D)) == D.Size;
+}
+
+void DiscardDownload(const char* Root, const FDownload& D)
+{
+    SDL_RemovePath(PartPath(Root, D).c_str());
+}
+
+const FDownload FullDownload = { UT_FULL_URL, UT_FULL_SHA256, UT_FULL_SIZE, UT_FULL_UNPACKED, "UT2004.zip.part", Unzip };
+
+bool InstallDownload(FInstall& I, const FDownload& D)
+{
+    I.Src = D.Url;
     SDL_CreateDirectory(I.Root);
-    std::string Path = std::string(I.Root) + "/UT2004.zip.part";
+    std::string Path = PartPath(I.Root, D);
     Sint64 Have = FileSize(Path);
-    if (UT_FULL_SIZE && Have > UT_FULL_SIZE)
+    if (D.Size && Have > D.Size)
     {
         SDL_RemovePath(Path.c_str());
         Have = 0;
     }
-    Sint64 Need = UT_FULL_SIZE - Have + UT_FULL_UNPACKED, Free = FreeSpace(I.Root);
+    Sint64 Need = D.Size - Have + D.Unpacked, Free = FreeSpace(I.Root);
     // A complete download was unpacking before, and what that left on the disk gets overwritten.
-    if (Free >= 0 && Free < Need && (!UT_FULL_SIZE || Have < UT_FULL_SIZE))
+    if (Free >= 0 && Free < Need && (!D.Size || Have < D.Size))
     {
         SDL_snprintf(I.Err, sizeof(I.Err), "The game content needs %d GB of free space in %s, there are %d GB.",
             (int)((Need >> 30) + 1), I.Root, (int)(Free >> 30));
@@ -114,10 +116,10 @@ bool InstallFull(FInstall& I)
     }
 
     I.Verb = "Downloading the game content";
-    I.Size = UT_FULL_SIZE;
+    I.Size = D.Size;
     I.Done = I.Drawn = Have;
     I.Draw();
-    for (int Stalled = 0; !UT_FULL_SIZE || Have < UT_FULL_SIZE; )
+    for (int Stalled = 0; !D.Size || Have < D.Size; )
     {
         FPartFile Part = { SDL_IOFromFile(Path.c_str(), "ab"), &I };
         if (!Part.File)
@@ -152,20 +154,20 @@ bool InstallFull(FInstall& I)
         return I.Fail("Couldn't read the download of %s.");
     I.Size = Have;
     I.Done = I.Drawn = 0;
-    bool Ok = !UT_FULL_SIZE || Have == UT_FULL_SIZE;
-    if (Ok && UT_FULL_SHA256[0])
+    bool Ok = !D.Size || Have == D.Size;
+    if (Ok && D.Sha256[0])
     {
         I.Verb = "Checking the download";
-        Ok = Sha256Matches(Part, UT_FULL_SHA256);
+        Ok = Sha256Matches(Part, D.Sha256);
         I.Done = I.Drawn = 0;
     }
     if (Ok)
     {
         I.Verb = "Unpacking the game content";
-        Ok = Unzip(Part.File, I);
+        Ok = SDL_SeekIO(Part.File, 0, SDL_IO_SEEK_SET) == 0 && D.Unpack(Part.File, I);
         SDL_CloseIO(Part.File);
         // A failed unpack keeps a checked download, as it is the disk that ran out.
-        if (Ok || !UT_FULL_SHA256[0])
+        if (Ok || !D.Sha256[0])
             SDL_RemovePath(Path.c_str());
         return Ok;
     }

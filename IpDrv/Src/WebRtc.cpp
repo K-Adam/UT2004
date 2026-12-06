@@ -9,10 +9,7 @@
 #if __EMSCRIPTEN__
 #include <emscripten.h>
 #else
-#include <openssl/evp.h>
-#include <openssl/pem.h>
-#include <openssl/x509.h>
-#include <random>
+#include "WebRtcCert.h"
 #endif
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -239,10 +236,28 @@ static void OfferDirect( const std::shared_ptr<FWebRtcPeer>& Peer, rtc::Configur
 	Peer->Answer.clear();
 }
 
-// Starts a client peer for the WebRTC details in the URL, null with Error set when that fails.
-// A signaled peer gets its connection in WebRtcSignal, the library takes the STUN server only when it creates one.
+#if !__EMSCRIPTEN__
+// Ryujinx stalls all socket calls while libdatachannel waits in poll, so a native game can turn WebRTC off.
+static UBOOL WebRtcEnabled()
+{
+	UBOOL Enabled = 1;
+	GConfig->GetBool( TEXT("IpDrv.TcpNetDriver"), TEXT("WebRtc"), Enabled );
+	return Enabled;
+}
+#endif
+
+// Starts a client peer for the WebRTC details in the URL, null with Error set when that fails. Joins and server
+// browser queries both start here. A signaled peer gets its connection in WebRtcSignal, the library takes the STUN
+// server only when it creates one.
 static std::shared_ptr<FWebRtcPeer> ConnectPeer( FURL& ConnectURL, FString& Error, const FWebMasterTurn* Relay = nullptr )
 {
+#if !__EMSCRIPTEN__
+	if( !WebRtcEnabled() )
+	{
+		Error = TEXT("WebRTC is turned off");
+		return nullptr;
+	}
+#endif
 	auto Peer = std::make_shared<FWebRtcPeer>();
 	Peer->CreatedTime = appSeconds();
 	Peer->Name = HostTextSignalId( *ConnectURL.Host );
@@ -418,11 +433,8 @@ static bool Signaling( const FWebRtcPeer& Peer )
 	return Peer.SignalId.Len() || !Peer.Answer.empty() || Peer.NeedLookup;
 }
 
-std::string WebRtcJsonString( const nlohmann::json& Object, const char* Key, size_t Max )
-{
-	auto It = Object.find( Key );
-	return It!=Object.end() && It->is_string() && It->get_ref<const std::string&>().size()<=Max ? It->get<std::string>() : std::string();
-}
+// WebMaster.cpp, the header it would go in is read by files without the JSON library
+std::string WebRtcJsonString( const nlohmann::json& Object, const char* Key, size_t Max );
 
 // Natively on a libdatachannel thread, so it only touches standard types
 static void HostSocketMessage( const std::string& Text )
@@ -574,49 +586,17 @@ static bool MakeCertificate( std::string& CertPem, std::string& KeyPem, std::str
 	static std::string Cert, Key, Fp;
 	if( Fp.empty() )
 	{
-		EVP_PKEY* PKey = EVP_EC_gen("P-256");
-		X509* X = X509_new();
-		bool Ok = PKey && X;
-		if( Ok )
-		{
-			std::random_device Random;
-			ASN1_INTEGER_set( X509_get_serialNumber(X), Random() & 0x7fffffff );
-			X509_gmtime_adj( X509_getm_notBefore(X), -3600 );
-			X509_gmtime_adj( X509_getm_notAfter(X), 365L*24*3600 );
-			X509_set_pubkey( X, PKey );
-			X509_NAME* Name = X509_get_subject_name( X );
-			X509_NAME_add_entry_by_txt( Name, "CN", MBSTRING_ASC, (const unsigned char*)"ut2004", -1, -1, 0 );
-			X509_set_issuer_name( X, Name );
-			Ok = X509_sign( X, PKey, EVP_sha256() ) > 0;
-		}
-		BIO* CertBio = BIO_new( BIO_s_mem() );
-		BIO* KeyBio = BIO_new( BIO_s_mem() );
-		unsigned char Md[EVP_MAX_MD_SIZE];
-		unsigned int MdLen = 0;
-		Ok = Ok && PEM_write_bio_X509( CertBio, X ) && PEM_write_bio_PrivateKey( KeyBio, PKey, NULL, NULL, 0, NULL, NULL )
-			&& X509_digest( X, EVP_sha256(), Md, &MdLen );
-		if( Ok )
-		{
-			char* P;
-			long Len = BIO_get_mem_data( CertBio, &P );
-			Cert.assign( P, Len );
-			Len = BIO_get_mem_data( KeyBio, &P );
-			Key.assign( P, Len );
-			static const char Hex[] = "0123456789ABCDEF";
-			for( unsigned int i=0; i<MdLen; i++ )
-			{
-				if( i )
-					Fp += ':';
-				Fp += Hex[Md[i]>>4];
-				Fp += Hex[Md[i]&15];
-			}
-		}
-		BIO_free( CertBio );
-		BIO_free( KeyBio );
-		X509_free( X );
-		EVP_PKEY_free( PKey );
-		if( !Ok )
+		unsigned char Md[32];
+		if( !CreateCertificate( Cert, Key, Md ) )
 			return false;
+		static const char Hex[] = "0123456789ABCDEF";
+		for( unsigned char B : Md )
+		{
+			if( !Fp.empty() )
+				Fp += ':';
+			Fp += Hex[B>>4];
+			Fp += Hex[B&15];
+		}
 	}
 	CertPem = Cert;
 	KeyPem = Key;
@@ -663,6 +643,8 @@ static void AnswerCandidates( rtc::Description& Answer )
 void UTcpNetDriver::WebRtcListen()
 {
 	guard(UTcpNetDriver::WebRtcListen);
+	if( !WebRtcEnabled() )
+		return;
 	FWebRtcHost* Host = new FWebRtcHost;
 	std::string Fingerprint;
 	if( !MakeCertificate( Host->CertPem, Host->KeyPem, Fingerprint ) )

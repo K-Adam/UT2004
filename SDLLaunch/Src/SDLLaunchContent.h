@@ -1,4 +1,4 @@
-// First run setup shared by the desktop and Android launchers: the progress screen and the zip reader.
+// First run setup shared by the desktop, Android and Switch launchers: the progress screen and the zip reader.
 // SDLLaunchContent.cpp uses SDL and zlib only, so it also builds on its own for the test.
 
 #pragma once
@@ -43,8 +43,20 @@ SDL_IOStream* CreateContentFile(const char* Dest);
 // Zip keeps its index at the end, so the stream has to seek.
 bool Unzip(SDL_IOStream* Zip, FInstall& I);
 
-// HttpFile.cpp. Downloads UT_FULL_URL next to the content folders, resuming an earlier attempt, checks it and unpacks it.
-bool InstallFull(FInstall& I);
+// A hosted archive of the content. The digest and sizes are empty and zero for a test URL, which then goes unchecked.
+struct FDownload
+{
+    const char* Url;
+    const char* Sha256;
+    Sint64 Size, Unpacked;
+    // The download's file beside the content folders, kept between attempts.
+    const char* Part;
+    bool (*Unpack)(SDL_IOStream* File, FInstall& I);
+};
 
-// HttpFile.cpp. Blocks until the web master took the crash report or ten seconds passed.
-bool PostReport(const char* Url, const char* Text);
+// HttpFile.cpp. Downloads next to the content folders, resuming an earlier attempt, checks it and unpacks it.
+extern const FDownload FullDownload;
+bool InstallDownload(FInstall& I, const FDownload& D);
+bool InstallUnfinished(const char* Root, const FDownload& D);
+void DiscardDownload(const char* Root, const FDownload& D);
+

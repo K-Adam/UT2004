@@ -82,8 +82,11 @@ static FWebMasterLink& ReceivedLink()
 	return *Link;
 }
 
-// WebRtc.cpp, the header it would go in is read by files without the JSON library
-std::string WebRtcJsonString( const nlohmann::json& Object, const char* Key, size_t Max );
+std::string WebRtcJsonString( const nlohmann::json& Object, const char* Key, size_t Max )
+{
+	auto It = Object.find( Key );
+	return It!=Object.end() && It->is_string() && It->get_ref<const std::string&>().size()<=Max ? It->get<std::string>() : std::string();
+}
 
 // Natively on a network thread, so it only touches standard types
 void WebMasterLinkReceived( const std::string& Json )

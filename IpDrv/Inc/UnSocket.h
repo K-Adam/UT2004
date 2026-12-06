@@ -70,6 +70,9 @@ UBOOL SetSocketReuseAddr( INT Socket, UBOOL ReUse=1 );
 UBOOL SetSocketLinger( INT Socket );
 UBOOL SetSocketRecvErr( INT Socket );
 TCHAR* SocketError( INT Code=-1 );
+// Waits on one socket. Outside Winsock it polls, as the Switch numbers sockets past what select's fd_set holds. Returns the ready bits of Check or SOCKET_ERROR.
+enum { SOCKET_Readable=1, SOCKET_Writable=2, SOCKET_Except=4 };
+INT SelectSocket( INT Socket, INT Check, INT TimeoutSeconds=0 );
 // Addr of a host name or an address in text. Blocks while the system looks a name up.
 UBOOL IpResolve( const ANSICHAR* Host, in_addr& Addr, FString& Error );
 UBOOL IpMatches( sockaddr_in& A, sockaddr_in& B );
