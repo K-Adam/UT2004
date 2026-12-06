@@ -187,3 +187,18 @@ bool UnpackTar(FStreamReader& R, FInstall& I)
     }
     return Untar(R, I);
 }
+
+#if __SWITCH__
+static Sint64 ReadFile(void* Ctx, void* Buf, size_t Size)
+{
+    return (Sint64)SDL_ReadIO((SDL_IOStream*)Ctx, Buf, Size);
+}
+
+static bool UntarFile(SDL_IOStream* File, FInstall& I)
+{
+    FStreamReader R(ReadFile, File, I);
+    return UnpackTar(R, I);
+}
+
+const FDownload AssetsDownload = { UT_ASSETS_URL, UT_ASSETS_SHA256, UT_ASSETS_SIZE, UT_ASSETS_UNPACKED, UntarFile };
+#endif

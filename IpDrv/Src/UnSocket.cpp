@@ -213,7 +213,6 @@ TCHAR* SocketError( INT Code )
 		case EPROTOTYPE:			return TEXT("EPROTOTYPE");
 		case ENOPROTOOPT:			return TEXT("ENOPROTOOPT");
 		case EPROTONOSUPPORT:		return TEXT("EPROTONOSUPPORT");
-		case ESOCKTNOSUPPORT:		return TEXT("ESOCKTNOSUPPORT");
 		case EOPNOTSUPP:			return TEXT("EOPNOTSUPP");
 		case EPFNOSUPPORT:			return TEXT("EPFNOSUPPORT");
 		case EAFNOSUPPORT:			return TEXT("EAFNOSUPPORT");
@@ -227,7 +226,6 @@ TCHAR* SocketError( INT Code )
 		case ENOBUFS:				return TEXT("ENOBUFS");
 		case EISCONN:				return TEXT("EISCONN");
 		case ENOTCONN:				return TEXT("ENOTCONN");
-		case ESHUTDOWN:				return TEXT("ESHUTDOWN");
 		case ETOOMANYREFS:			return TEXT("ETOOMANYREFS");
 		case ETIMEDOUT:				return TEXT("ETIMEDOUT");
 		case ECONNREFUSED:			return TEXT("ECONNREFUSED");
@@ -236,10 +234,15 @@ TCHAR* SocketError( INT Code )
 		case EHOSTDOWN:				return TEXT("EHOSTDOWN");
 		case EHOSTUNREACH:			return TEXT("EHOSTUNREACH");
 		case ENOTEMPTY:				return TEXT("ENOTEMPTY");
-		case EUSERS:				return TEXT("EUSERS");
 		case EDQUOT:				return TEXT("EDQUOT");
 		case ESTALE:				return TEXT("ESTALE");
+#ifdef ESHUTDOWN
+		// newlib has none of these
+		case ESOCKTNOSUPPORT:		return TEXT("ESOCKTNOSUPPORT");
+		case ESHUTDOWN:				return TEXT("ESHUTDOWN");
+		case EUSERS:				return TEXT("EUSERS");
 		case EREMOTE:				return TEXT("EREMOTE");
+#endif
 #if !__EMSCRIPTEN__
 		// Emscripten numbers errno like WASI, where these clash with EACCES and the like. It looks nothing up anyway.
 		case HOST_NOT_FOUND:		return TEXT("HOST_NOT_FOUND");

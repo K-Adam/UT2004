@@ -1518,12 +1518,15 @@ CORE_API const TCHAR* appUserName()
 {
 	guard(appUserName);
 	static TCHAR Result[256]=TEXT("");
+	// Horizon has no user database
+#ifndef __SWITCH__
 	if( !Result[0] )
 	{
 		ANSICHAR *str = getlogin();
 		if( str )
 			appStrncpy( Result, ANSI_TO_TCHAR(str), ARRAY_COUNT(Result) );
 	}
+#endif
 	return Result;
 	unguard;
 }
@@ -1561,6 +1564,9 @@ void appPlatformPreInit()
 #elif __APPLE__
     GRunningOS = OS_LINUX_X86_64;
     appSprintf(GMachineOS, TEXT("arm64 macOS"));
+#elif __SWITCH__
+    GRunningOS = OS_LINUX_X86_64;
+    appSprintf(GMachineOS, TEXT("Nintendo Switch"));
 #elif defined __aarch64__
     GRunningOS = OS_LINUX_X86_64;
     appSprintf(GMachineOS, TEXT("arm64 Linux"));
@@ -1630,6 +1636,8 @@ void appPlatformInit()
 
 	debugf( NAME_Init, TEXT("OS Type=%s"), GMachineOS );
 
+	// Horizon delivers no signals, a crash goes to the system's own report.
+#ifndef __SWITCH__
 	// A stack overflow leaves no stack for the handler to run on.
 	static BYTE SignalStack[256*1024];
 	stack_t AltStack;
@@ -1702,6 +1710,7 @@ void appPlatformInit()
 	sigaction( SIGINT, &SigAction, 0 );
 
 	signal( SIGPIPE, SIG_IGN );
+#endif
 
 #ifdef RLIMIT_NOFILE
     // attempt to change max file handles for this process...

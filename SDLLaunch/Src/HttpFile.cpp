@@ -61,7 +61,8 @@ static bool HashFile(FInstall& I, SDL_IOStream* File, FDigest::EType Type, char 
         I.Progress(Got);
         Ok = Digest.Update(Buf, Got);
     }
-    return Ok && !SetupQuit && Digest.Final(Hex);
+    // SDL_ReadIO gives 0 for a read error as for the end.
+    return Ok && !SetupQuit && SDL_GetIOStatus(File) != SDL_IO_STATUS_ERROR && Digest.Final(Hex);
 }
 
 static bool FileMatches(FInstall& I, const std::string& Path, const std::vector<FExpected>& Builds)
@@ -286,7 +287,8 @@ bool InstallDownload(FInstall& I, const FDownload& D)
         SDL_RemovePath(Path.c_str());
         Have = 0;
     }
-    Sint64 Need = D.Size - Have, Free = FreeSpace(I.Root);
+    // The download stays until its unpack ends.
+    Sint64 Need = D.Size - Have + D.Unpacked, Free = FreeSpace(I.Root);
     if (Free >= 0 && Free < Need)
     {
         SDL_snprintf(I.Err, sizeof(I.Err), "The game content needs %d GB of free space in %s, there are %d GB.",
@@ -338,7 +340,13 @@ bool InstallDownload(FInstall& I, const FDownload& D)
     {
         I.Verb = "Checking the download";
         char Hex[65];
-        Ok = HashFile(I, Part.File, FDigest::Sha256, Hex) && SDL_strcasecmp(Hex, D.Sha256) == 0;
+        bool Read = HashFile(I, Part.File, FDigest::Sha256, Hex);
+        if (!Read && !SetupQuit)
+        {
+            SDL_CloseIO(Part.File);
+            return I.Fail("Couldn't read the download of %s.");
+        }
+        Ok = Read && SDL_strcasecmp(Hex, D.Sha256) == 0;
         I.Done = I.Drawn = 0;
     }
     if (Ok)
