@@ -7,6 +7,10 @@ function InitComponent( GUIController MyController, GUIComponent MyOwner )
 {
 	Super.InitComponent(MyController, MyOwner);
 
+	// Game Type sits beside the tab strip, so it follows the strip in the Tab order instead of coming after the footer.
+	co_GameType.TabOrder = 4;
+	RemapComponents();
+
 	FixBrowserFooter(t_Footer).ch_Web.OnChange = WebOptionChanged;
 	FixBrowserFooter(t_Footer).ch_Web.SetComponentValue(bWebServersOnly, True);
 }
@@ -41,7 +45,7 @@ defaultproperties
 		WinWidth=1.000000
 		WinLeft=0.000000
 		WinTop=0.917943
-		TabOrder=4
+		TabOrder=5
 	End Object
 	t_Footer=FixFooterPanel
 }
