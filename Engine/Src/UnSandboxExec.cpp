@@ -232,6 +232,12 @@ UBOOL GSandboxPromptTap( UViewport* Viewport, FLOAT X, FLOAT Y )
 
 UBOOL GSandboxPromptInput( UViewport* Viewport, EInputKey Key, EInputAction State )
 {
+	// Switch games confirm with A, the right face button, as the menus do.
+#ifdef __SWITCH__
+	constexpr EInputKey PadConfirm = IK_Joy2, PadBack = IK_Joy1;
+#else
+	constexpr EInputKey PadConfirm = IK_Joy1, PadBack = IK_Joy2;
+#endif
 	if( !GPrompt.Shown )
 		return 0;
 	if( State!=IST_Press || !Fresh() )
@@ -242,10 +248,10 @@ UBOOL GSandboxPromptInput( UViewport* Viewport, EInputKey Key, EInputAction Stat
 		case IK_Joy13: case IK_Joy14: case IK_Joy15: case IK_Joy16:
 			GPrompt.Yes = !GPrompt.Yes;
 			break;
-		case IK_Enter: case IK_Joy1:
+		case IK_Enter: case PadConfirm:
 			Answer( GPrompt.Yes );
 			break;
-		case IK_Escape: case IK_Joy2:
+		case IK_Escape: case PadBack:
 			Answer( 0 );
 			break;
 		default:

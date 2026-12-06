@@ -429,14 +429,15 @@ void USDLClient::TeardownSR()
 void USDLClient::ShutdownAfterError()
 {
 	debugf( NAME_Exit, TEXT("Executing USDLClient::ShutdownAfterError") );
-    SDL_Quit();
-	Window = NULL;
-	GLContext = NULL;
-
+	// OpenAL can play through SDL, as on the Switch, so it closes before SDL_Quit takes the audio away
 	if (Engine && Engine->Audio)
 	{
 		Engine->Audio->ConditionalShutdownAfterError();
 	}
+
+    SDL_Quit();
+	Window = NULL;
+	GLContext = NULL;
 
 	for (INT i = Viewports.Num() - 1; i >= 0; i--)
 	{

@@ -26,7 +26,7 @@
 	#include <netinet/in.h>
 	#include <arpa/inet.h>
 	#include <netdb.h>
-	#include <sys/uio.h>
+	#include <poll.h>
 	#include <sys/ioctl.h>
 	#include <sys/time.h>
 	#include <errno.h>
@@ -53,6 +53,12 @@
 	#define closesocket		close
 	#define ioctlsocket		ioctl
 	#define WSAGetLastError()	errno
+
+	#ifdef __SWITCH__
+		// Horizon has no SIGPIPE to suppress, and Ryujinx warns about the flag on every packet.
+		#undef MSG_NOSIGNAL
+		#define MSG_NOSIGNAL	0
+	#endif
 #endif
 
 inline int SetNonBlocking( SOCKET Socket )

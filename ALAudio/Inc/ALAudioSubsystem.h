@@ -16,8 +16,8 @@ Revision history:
 
 #pragma pack (push,8)
 
-// Emscripten's OpenAL is linked in, FindProcs takes the addresses of its functions.
-#if !__EMSCRIPTEN__
+// Without a dynamic loader OpenAL is linked in, FindProcs takes the addresses of its functions.
+#if !UT_NO_DLOPEN
 #define AL_NO_PROTOTYPES
 #define ALC_NO_PROTOTYPES
 #endif

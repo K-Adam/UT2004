@@ -263,19 +263,61 @@ USDLViewport::USDLViewport()
 	unguard;
 }
 
-//
-// Whether the GUI's focused control is an editable GUIEditBox. Drivers don't link XInterface,
-// so its fields are looked up by name.
-//
-static UBOOL EditBoxFocused( UObject* GUIController )
+// Drivers don't link XInterface, so its fields are looked up by name.
+static UBOOL BoolField( UObject* Object, const TCHAR* Name )
+{
+	UBoolProperty* Prop = FindField<UBoolProperty>( Object->GetClass(), Name );
+	return Prop && (*(BITFIELD*)((BYTE*)Object + Prop->Offset) & Prop->BitMask);
+}
+
+static UObject* ObjectField( UObject* Object, const TCHAR* Name )
+{
+	UObjectProperty* Prop = Object ? FindField<UObjectProperty>( Object->GetClass(), Name ) : NULL;
+	return Prop ? *(UObject**)((BYTE*)Object + Prop->Offset) : NULL;
+}
+
+// The GUI's focused control when it is an editable GUIEditBox.
+static UObject* FocusedEditBox( UObject* GUIController )
 {
 	static UClass* EditBox = FindObject<UClass>( ANY_PACKAGE, TEXT("GUIEditBox") );
-	UObjectProperty* Focus = FindField<UObjectProperty>( GUIController->GetClass(), TEXT("FocusedControl") );
-	UObject* Control = Focus ? *(UObject**)((BYTE*)GUIController + Focus->Offset) : NULL;
-	if( !EditBox || !Control || !Control->IsA(EditBox) )
+	UObject* Control = ObjectField( GUIController, TEXT("FocusedControl") );
+	return EditBox && Control && Control->IsA(EditBox) && !BoolField( Control, TEXT("bReadOnly") ) ? Control : NULL;
+}
+
+#if __SWITCH__
+bool SwitchKeyboard( const char* Text, bool Masked, char* Out, size_t OutSize );
+#endif
+
+//
+// The Switch types into the focused edit box in the system keyboard. SDL's text input shows the inline
+// keyboard there, which keeps the controllers after it closes.
+//
+UBOOL USDLViewport::EditInKeyboard( UBOOL Tapped )
+{
+#if __SWITCH__
+	UObject* Box = FocusedEditBox( GUIController );
+	// A tap beside the box leaves it focused.
+	if( Tapped && ObjectField( GUIController, TEXT("ActiveControl") ) != Box )
 		return 0;
-	UBoolProperty* ReadOnly = FindField<UBoolProperty>( EditBox, TEXT("bReadOnly") );
-	return !ReadOnly || !(*(BITFIELD*)((BYTE*)Control + ReadOnly->Offset) & ReadOnly->BitMask);
+	UStrProperty* TextProp = Box ? FindField<UStrProperty>( Box->GetClass(), TEXT("TextStr") ) : NULL;
+	UFunction* SetText = Box ? Box->FindFunction( FName( TEXT("SetText") ) ) : NULL;
+	if( !TextProp || !SetText )
+		return 0;
+	char Text[2048];
+	if( SwitchKeyboard( appToUtf8( **(FString*)((BYTE*)Box + TextProp->Offset) ).GetTypedData(), BoolField( Box, TEXT("bMaskText") ), Text, sizeof(Text) ) )
+	{
+		// Typed rather than set, so the box filters it as it would keys.
+		FString Empty;
+		Box->ProcessEvent( SetText, &Empty );
+		TypeText( Text );
+		// The keyboard's OK is the Enter that sends chat lines.
+		CauseInputEvent( IK_Enter, IST_Press );
+		CauseInputEvent( IK_Enter, IST_Release );
+	}
+	return 1;
+#else
+	return 0;
+#endif
 }
 
 //
@@ -908,7 +950,7 @@ void USDLViewport::SwitchVirtualJoystick( UBOOL On )
 	guard(USDLViewport::SwitchVirtualJoystick);
 	GetOuterUSDLClient()->SetVirtualJoystick( On );
 	// The pad block stops polling once no pad is open, so held pad keys would never release.
-	PadHeld = 0;
+	PadHeld = PadReleaseSkipped = 0;
 	WeaponWheel = WW_None;
 	if( GUIController )
 		GUIController->ResetInput();
@@ -1219,10 +1261,13 @@ void USDLViewport::UpdateTap()
 			break;
 		case TAP_Press:
 		case TAP_PressRelease:
+#if !__SWITCH__
 			// The player may have closed the keyboard while an edit box kept its focus.
 			if( TextWanted && !SDL_TextInputActive( Client->Window ) )
 				SDL_StartTextInput( Client->Window );
+#endif
 			CauseInputEvent( IK_LeftMouse, IST_Press );
+			EditInKeyboard( 1 );
 			TapState = TapState==TAP_PressRelease ? TAP_Release : TAP_None;
 			break;
 		case TAP_Release:
@@ -1286,6 +1331,10 @@ void USDLViewport::UpdateGamepad( UBOOL InMenu, FLOAT DeltaSeconds )
                     WeaponWheelPawn = Actor->Pawn;
                     WeaponWheelPick = NULL;
                 }
+                // A, which the Switch menus take as IK_Joy2, opens the keyboard on an edit box instead, and its
+                // release would send the box's text again.
+                else if( Send && Keys[i] == IK_Joy2 && InMenu && EditInKeyboard( 0 ) )
+                    PadReleaseSkipped |= Bit;
                 else if( Send )
                     CauseInputEvent( Keys[i], IST_Press );
             }
@@ -1294,8 +1343,9 @@ void USDLViewport::UpdateGamepad( UBOOL InMenu, FLOAT DeltaSeconds )
                 PadHeld &= ~Bit;
                 if( Keys[i] == IK_Joy11 && WeaponWheel != WW_None )
                     ReleaseWeaponWheel();
-                else if( Send )
+                else if( Send && !(PadReleaseSkipped & Bit) )
                     CauseInputEvent( Keys[i], IST_Release );
+                PadReleaseSkipped &= ~Bit;
             }
         }
         UpdateWeaponWheel( Pad, InMenu, DeltaSeconds );
@@ -1360,8 +1410,27 @@ void USDLViewport::UpdateTextInput( UBOOL InMenu )
 	FStateFrame* ConsoleState = Console ? Console->GetStateFrame() : NULL;
 	UBOOL ConsoleText = Console && Console->IsA(UConsole::StaticClass())
 		&& (((UConsole*)Console)->bTyping || (ConsoleState && ConsoleState->StateNode && ConsoleState->StateNode->GetFName() == NAME_ConsoleVisible));
+#if __SWITCH__
+	// EditInKeyboard types into the menus. The console gets the keyboard once as it starts reading, its OK ends the line.
+	if( ConsoleText && !TextWanted )
+	{
+		char Text[2048];
+		UBOOL Ok = SwitchKeyboard( "", false, Text, sizeof(Text) );
+		// It ignores what is typed until the next key press, which is meant for the key that opened it.
+		((UConsole*)Console)->bIgnoreKeys = 0;
+		if( Ok )
+			TypeText( Text );
+		CauseInputEvent( Ok ? IK_Enter : IK_Escape, IST_Press );
+		CauseInputEvent( Ok ? IK_Enter : IK_Escape, IST_Release );
+		// The full console stays open after a command, so it asks again until Cancel.
+		TextWanted = !Ok;
+	}
+	else if( !ConsoleText )
+		TextWanted = 0;
+	return;
+#endif
 	UBOOL WantText = IsTouchDevice()
-		? ConsoleText || (InMenu && EditBoxFocused( GUIController ))
+		? ConsoleText || (InMenu && FocusedEditBox( GUIController ))
 		: ConsoleText || InMenu;
 	// Only on a change, so a keyboard the player closed stays closed.
 	if( WantText != TextWanted )
@@ -1372,6 +1441,13 @@ void USDLViewport::UpdateTextInput( UBOOL InMenu )
 		else
 			SDL_StopTextInput( Client->Window );
 	}
+}
+
+void USDLViewport::TypeText( const char* Text )
+{
+	while( Uint32 Char = SDL_StepUTF8( &Text, NULL ) )
+		if( Char < 0x10000 )
+			GetOuterUSDLClient()->Engine->Key( this, Char < 256 ? (EInputKey)Char : IK_Unicode, (TCHAR)Char );
 }
 
 void USDLViewport::KeyEvent( const SDL_KeyboardEvent& Event )
@@ -1541,7 +1617,7 @@ void USDLViewport::GamepadEvent( const SDL_Event& Event )
 				// Falls back to another connected pad, which sends no added event.
 				if( Client->UseJoystick )
 					Client->OpenGamepad();
-				PadHeld = 0;
+				PadHeld = PadReleaseSkipped = 0;
 				WeaponWheel = WW_None;
 				if( GUIController )
 					GUIController->ResetInput();
@@ -1635,13 +1711,8 @@ void USDLViewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 				break;
 
 			case SDL_EVENT_TEXT_INPUT:
-			{
-				const char* Text = Event.text.text;
-				while( Uint32 Char = SDL_StepUTF8( &Text, NULL ) )
-					if( Char < 0x10000 )
-						Client->Engine->Key( this, Char < 256 ? (EInputKey)Char : IK_Unicode, (TCHAR)Char );
+				TypeText( Event.text.text );
 				break;
-			}
 
 			case SDL_EVENT_FINGER_DOWN:
 			case SDL_EVENT_FINGER_MOTION:

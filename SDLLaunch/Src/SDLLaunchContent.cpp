@@ -8,9 +8,15 @@ static SDL_Window* SetupWindow = NULL;
 static SDL_Renderer* SetupRenderer = NULL;
 bool SetupQuit = false;
 
-#ifdef __ANDROID__
+// Their windows are the whole screen.
+#if defined(__ANDROID__) || defined(__SWITCH__)
 static const int SetupWidth = 0, SetupHeight = 0, SetupTextRows = 270;
+#ifdef __SWITCH__
+// SDL's Switch video sets up EGL only for a window made for OpenGL, which the renderer needs.
+static const SDL_WindowFlags SetupFlags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_OPENGL;
+#else
 static const SDL_WindowFlags SetupFlags = SDL_WINDOW_FULLSCREEN;
+#endif
 #else
 static const int SetupWidth = 800, SetupHeight = 180, SetupTextRows = 90;
 static const SDL_WindowFlags SetupFlags = 0;
@@ -22,14 +28,23 @@ void PumpSetup()
     SetupQuit |= SDL_HasEvent(SDL_EVENT_QUIT);
 }
 
-// Shared by the unpack and install steps, so the screen doesn't flicker between them.
-void DrawProgress(const char* Label, float Fraction)
+static bool OpenSetupScreen()
 {
     if (!SetupWindow && SDL_Init(SDL_INIT_VIDEO)
         && !SDL_CreateWindowAndRenderer("UT2004", SetupWidth, SetupHeight, SetupFlags, &SetupWindow, &SetupRenderer))
+    {
+        SDL_Log("No setup screen: %s", SDL_GetError());
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+    return SetupRenderer != NULL;
+}
+
+// Shared by the unpack and install steps, so the screen doesn't flicker between them.
+void DrawProgress(const char* Label, float Fraction)
+{
+    bool Open = OpenSetupScreen();
     PumpSetup();
-    if (!SetupRenderer)
+    if (!Open)
         return;
     int W, H;
     SDL_GetCurrentRenderOutputSize(SetupRenderer, &W, &H);
@@ -62,6 +77,103 @@ void CloseSetupScreen()
     SetupWindow = NULL;
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
+
+#if __SWITCH__
+// The error applet, the only system dialog, has a single button.
+SDL_GamepadButtonLabel AskSetup(const char* const* Lines, int Count)
+{
+    SDL_GamepadButtonLabel Answer = SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
+    if (!OpenSetupScreen() || !SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+        return Answer;
+    size_t Longest = 1;
+    for (int i = 0; i < Count; i++)
+        Longest = SDL_max(Longest, SDL_strlen(Lines[i]));
+    float Char = SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
+    while (Answer == SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN && !SetupQuit)
+    {
+        // Docking changes the size.
+        int W, H;
+        SDL_GetCurrentRenderOutputSize(SetupRenderer, &W, &H);
+        float Scale = SDL_max(1.0f, SDL_floorf(SDL_min((float)H / SetupTextRows, W * 0.9f / (Longest * Char))));
+        SDL_SetRenderDrawColor(SetupRenderer, 0, 0, 0, 255);
+        SDL_RenderClear(SetupRenderer);
+        SDL_SetRenderScale(SetupRenderer, Scale, Scale);
+        SDL_SetRenderDrawColor(SetupRenderer, 220, 220, 220, 255);
+        float X = (W / Scale - Longest * Char) / 2, Y = (H / Scale - Count * 2 * Char) / 2;
+        for (int i = 0; i < Count; i++)
+            SDL_RenderDebugText(SetupRenderer, X, Y + i * 2 * Char, Lines[i]);
+        SDL_SetRenderScale(SetupRenderer, 1.0f, 1.0f);
+        SDL_RenderPresent(SetupRenderer);
+
+        SDL_Event E;
+        if (!SDL_WaitEventTimeout(&E, 250))
+            continue;
+        if (E.type == SDL_EVENT_QUIT)
+            SetupQuit = true;
+        else if (E.type == SDL_EVENT_GAMEPAD_ADDED)
+        {
+            // A new pad reports the buttons already held as presses, such as the A that closed the dialog before.
+            SDL_OpenGamepad(E.gdevice.which);
+            SDL_UpdateGamepads();
+            SDL_FlushEvent(SDL_EVENT_GAMEPAD_BUTTON_DOWN);
+        }
+        // SDL does not know the Switch's own pads as Nintendo ones, so their labels would be Xbox ones by position.
+        else if (E.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && E.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)
+            Answer = SDL_GAMEPAD_BUTTON_LABEL_A;
+        else if (E.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && E.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH)
+            Answer = SDL_GAMEPAD_BUTTON_LABEL_B;
+        else if (E.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && E.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)
+            Answer = SDL_GAMEPAD_BUTTON_LABEL_X;
+    }
+    // Closes the pads it opened, the engine opens its own.
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    return Answer;
+}
+
+bool PollServerScreen()
+{
+    static bool Pads = false;
+    if (!OpenSetupScreen())
+        return false;
+    if (!Pads)
+        Pads = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    bool Stop = false;
+    SDL_Event E;
+    while (SDL_PollEvent(&E))
+    {
+        if (E.type == SDL_EVENT_QUIT)
+            Stop = true;
+        else if (E.type == SDL_EVENT_GAMEPAD_ADDED)
+            SDL_OpenGamepad(E.gdevice.which);
+        // B by position, as in AskSetup, or Plus.
+        else if (E.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && (E.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH || E.gbutton.button == SDL_GAMEPAD_BUTTON_START))
+            Stop = true;
+    }
+    return Stop;
+}
+
+void DrawServerScreen(const char* const* Lines, int Count)
+{
+    if (!SetupRenderer)
+        return;
+    int W, H;
+    SDL_GetCurrentRenderOutputSize(SetupRenderer, &W, &H);
+    float Scale = SDL_max(1.0f, SDL_floorf((float)H / SetupTextRows));
+    float Char = SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
+    int Rows = (int)(H / Scale / (Char + 2)) - 3;
+    SDL_SetRenderDrawColor(SetupRenderer, 0, 0, 0, 255);
+    SDL_RenderClear(SetupRenderer);
+    SDL_SetRenderScale(SetupRenderer, Scale, Scale);
+    SDL_SetRenderDrawColor(SetupRenderer, 40, 120, 230, 255);
+    SDL_RenderDebugText(SetupRenderer, Char, Char, "UT2004 dedicated server        B  Stop server");
+    SDL_SetRenderDrawColor(SetupRenderer, 220, 220, 220, 255);
+    int First = SDL_max(0, Count - Rows);
+    for (int i = First; i < Count; i++)
+        SDL_RenderDebugText(SetupRenderer, Char, Char * 3 + (i - First) * (Char + 2), Lines[i]);
+    SDL_SetRenderScale(SetupRenderer, 1.0f, 1.0f);
+    SDL_RenderPresent(SetupRenderer);
+}
+#endif
 
 void FInstall::Draw()
 {

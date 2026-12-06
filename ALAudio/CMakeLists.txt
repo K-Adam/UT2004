@@ -3,6 +3,9 @@ ut_module(ALAudio SHARED
   PCH ALAudioPrivate.h ALAudio.cpp
   DEPS Engine speex)
 target_include_directories(ALAudio PRIVATE ${OPENAL_INCLUDE_DIR})
+if(UT_NO_DLOPEN AND TARGET OpenAL::OpenAL)
+  target_link_libraries(ALAudio PRIVATE OpenAL::OpenAL)
+endif()
 if(WIN32)
   # Nothing links OpenAL, so it is not copied next to the executables on its own.
   add_custom_command(TARGET ALAudio POST_BUILD
