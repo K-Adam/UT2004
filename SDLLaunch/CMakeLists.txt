@@ -27,6 +27,19 @@ if(ANDROID)
   # System and script files ship xz compressed inside the APK, the content comes as a .tar.xz on first run.
   target_link_libraries(SDLLaunch PRIVATE LibLZMA::LibLZMA)
 endif()
+if(NINTENDO_SWITCH)
+  target_sources(SDLLaunch PRIVATE Src/SDLLaunchSwitch.cpp Src/TarXz.cpp)
+  # The hosted ten maps are a .tar.xz.
+  find_package(LibLZMA REQUIRED)
+  target_link_libraries(SDLLaunch PRIVATE LibLZMA::LibLZMA)
+  # libgcc's unwinder has guarded control stack code (mrs x1, gcspr_el0 and gcspopm) that only runs where CHKFEAT
+  # reports the feature, never on the Switch's CPU. Ryujinx translates whole functions and cannot decode those, so
+  # every exception the engine throws and catches would stop it. They become mov x1, xzr and nop. Any other count of
+  # matches means the bytes turned up elsewhere, so the build stops rather than patch them.
+  add_custom_command(TARGET SDLLaunch POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E env PERLIO=:raw perl -0777 -pi -e "$n = s/\\x21\\x25\\x3b\\xd5/\\xe1\\x03\\x1f\\xaa/g + s/\\x3f\\x77\\x2b\\xd5/\\x1f\\x20\\x03\\xd5/g; die \"patched $n instructions, not 5\\n\" unless $n == 5" $<TARGET_FILE:SDLLaunch>
+    VERBATIM)
+endif()
 if(UT_CONTENT_DOWNLOAD)
   # Engine free, so they are safe in the executable before the allocator is set.
   if(USE_MBEDTLS)

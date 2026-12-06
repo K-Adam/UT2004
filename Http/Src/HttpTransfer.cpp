@@ -175,12 +175,17 @@ FHttpTransfer::FHttpTransfer( const FHttpRequest& InRequest )
 	curl_easy_setopt( Easy, CURLOPT_URL, Request.Url.c_str() );
 	curl_easy_setopt( Easy, CURLOPT_ERRORBUFFER, Impl->Reason );
 	// Schannel otherwise fails when the CA's revocation server is unreachable, WinHTTP never checked it.
+	// devkitPro's older curl has neither option, the Switch's TLS service checks against its own store.
+#ifdef CURLSSLOPT_REVOKE_BEST_EFFORT
 	curl_easy_setopt( Easy, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_REVOKE_BEST_EFFORT );
+#endif
+#ifdef CURL_BLOB_NOCOPY
 	if( const std::string* Ca = SystemCaBundle() )
 	{
 		curl_blob Blob = { (void*)Ca->data(), Ca->size(), CURL_BLOB_NOCOPY };
 		curl_easy_setopt( Easy, CURLOPT_CAINFO_BLOB, &Blob );
 	}
+#endif
 	curl_easy_setopt( Easy, CURLOPT_CONNECTTIMEOUT, Request.ConnectTimeout );
 	curl_easy_setopt( Easy, CURLOPT_TIMEOUT, Request.Timeout );
 	if( Request.StallTime )

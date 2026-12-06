@@ -1,0 +1,434 @@
+diff --git a/src/joystick/switch/SDL_sysjoystick.c b/src/joystick/switch/SDL_sysjoystick.c
+index 5c104be4b..6ef76ade2 100644
+--- a/src/joystick/switch/SDL_sysjoystick.c
++++ b/src/joystick/switch/SDL_sysjoystick.c
+@@ -39,6 +39,8 @@ typedef struct SWITCHJoystickState
+     u32 pad_type_prev;
+     HidNpadStyleTag pad_style;
+     HidNpadStyleTag pad_style_prev;
++    HidSixAxisSensorHandle sixaxis[2];
++    int sixaxis_count;
+ } SWITCHJoystickState;
+ 
+ static SWITCHJoystickState state[JOYSTICK_COUNT];
+@@ -87,6 +89,8 @@ static SDL_JoystickID SWITCH_JoystickGetDeviceInstanceID(int device_index)
+     return (SDL_JoystickID)(device_index + 1);
+ }
+ 
++static bool SWITCH_JoystickSetSensorsEnabled(SDL_Joystick *joystick, bool enabled);
++
+ static void SWITCH_UpdateControllerSupport(Uint64 timestamp, bool handheld)
+ {
+     if (!handheld) {
+@@ -117,6 +121,10 @@ static void SWITCH_UpdateControllerSupport(Uint64 timestamp, bool handheld)
+             // update vibration stuff ?
+             hidInitializeVibrationDevices(&state[i].vibrationDeviceHandles, 1,
+                                           HidNpadIdType_No1 + i, state[i].pad_style);
++            // The sensor handles belong to the old style
++            if (joy->nsensors_enabled) {
++                SWITCH_JoystickSetSensorsEnabled(joy, true);
++            }
+             // reset sdl joysticks states
+             SDL_SendJoystickAxis(timestamp, joy, 0, 0);
+             SDL_SendJoystickAxis(timestamp, joy, 1, 0);
+@@ -242,22 +250,58 @@ static bool SWITCH_JoystickOpen(SDL_Joystick *joystick, int device_index)
+ 
+     SDL_SetBooleanProperty(SDL_GetJoystickProperties(joystick), SDL_PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN, true);
+ 
++    // Every standard controller style has a six-axis sensor, HID samples it at 200 Hz.
++    SDL_PrivateJoystickAddSensor(joystick, SDL_SENSOR_GYRO, 200.0f);
++    SDL_PrivateJoystickAddSensor(joystick, SDL_SENSOR_ACCEL, 200.0f);
++
+     return true;
+ }
+ 
+-static bool SWITCH_JoystickRumble(SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++// Handheld mode reads the attached Joy-Cons under an id of their own
++static HidNpadStyleTag SWITCH_PadStyle(SDL_Joystick *joystick, HidNpadIdType *id)
+ {
+-    int index = joystick->instance_id - 1;
+-
+-    state[index].vibrationValues.amp_low =
+-        state[index].vibrationValues.amp_high = low_frequency_rumble == 0 ? 0.0f : 320.0f;
+-    state[index].vibrationValues.freq_low =
+-        low_frequency_rumble == 0 ? 160.0f : (float)low_frequency_rumble / 204;
+-    state[index].vibrationValues.freq_high =
+-        high_frequency_rumble == 0 ? 320.0f : (float)high_frequency_rumble / 204;
++    SWITCHJoystickState *s = &state[joystick->instance_id - 1];
+ 
+-    hidSendVibrationValues(&state[index].vibrationDeviceHandles, &state[index].vibrationValues, 1);
++    *id = (HidNpadIdType)(HidNpadIdType_No1 + joystick->instance_id - 1);
++    if (padIsHandheld(&s->pad)) {
++        *id = HidNpadIdType_Handheld;
++        return HidNpadStyleTag_NpadHandheld;
++    }
++    if (s->pad_style & HidNpadStyleTag_NpadJoyDual) {
++        return HidNpadStyleTag_NpadJoyDual;
++    }
++    if (s->pad_style & HidNpadStyleTag_NpadJoyLeft) {
++        return HidNpadStyleTag_NpadJoyLeft;
++    }
++    if (s->pad_style & HidNpadStyleTag_NpadJoyRight) {
++        return HidNpadStyleTag_NpadJoyRight;
++    }
++    return HidNpadStyleTag_NpadFullKey;
++}
+ 
++static bool SWITCH_JoystickRumble(SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble)
++{
++    HidNpadIdType id;
++    HidNpadStyleTag style = SWITCH_PadStyle(joystick, &id);
++    // A single Joy-Con has one motor, the other styles one in each hand
++    int count = style == HidNpadStyleTag_NpadJoyLeft || style == HidNpadStyleTag_NpadJoyRight ? 1 : 2;
++    HidVibrationDeviceHandle handles[2];
++    HidVibrationValue values[2];
++
++    // Fetched each time, as the handles change with the style when Joy-Cons are attached or detached
++    if (R_FAILED(hidInitializeVibrationDevices(handles, count, id, style))) {
++        return SDL_SetError("Could not get the vibration devices");
++    }
++    for (int i = 0; i < count; i++) {
++        // The two bands of the motors, at their default frequencies
++        values[i].amp_low = low_frequency_rumble / 65535.0f;
++        values[i].freq_low = 160.0f;
++        values[i].amp_high = high_frequency_rumble / 65535.0f;
++        values[i].freq_high = 320.0f;
++    }
++    if (R_FAILED(hidSendVibrationValues(handles, values, count))) {
++        return SDL_SetError("Could not send the vibration");
++    }
+     return true;
+ }
+ 
+@@ -278,7 +322,48 @@ static bool SWITCH_JoystickSendEffect(SDL_Joystick *joystick, const void *data,
+ 
+ static bool SWITCH_JoystickSetSensorsEnabled(SDL_Joystick *joystick, bool enabled)
+ {
+-    return SDL_Unsupported();
++    SWITCHJoystickState *s = &state[joystick->instance_id - 1];
++    HidNpadIdType id;
++    HidNpadStyleTag style = SWITCH_PadStyle(joystick, &id);
++
++    for (int i = 0; i < s->sixaxis_count; i++) {
++        hidStopSixAxisSensor(s->sixaxis[i]);
++    }
++    s->sixaxis_count = 0;
++    if (!enabled) {
++        return true;
++    }
++
++    // A Joy-Con pair has a sensor in each, the right one is read
++    s->sixaxis_count = style == HidNpadStyleTag_NpadJoyDual ? 2 : 1;
++    if (R_FAILED(hidGetSixAxisSensorHandles(s->sixaxis, s->sixaxis_count, id, style))) {
++        s->sixaxis_count = 0;
++        return SDL_SetError("Could not get the six-axis sensor");
++    }
++    for (int i = 0; i < s->sixaxis_count; i++) {
++        hidStartSixAxisSensor(s->sixaxis[i]);
++    }
++    return true;
++}
++
++// HID reports G and turns per second with Y pointing away from the player and Z up, SDL wants SI units
++// with Y up and Z towards the player.
++static void SWITCH_SendSensors(Uint64 timestamp, SDL_Joystick *joystick, SWITCHJoystickState *s)
++{
++    HidSixAxisSensorState six;
++    float gyro[3], accel[3];
++
++    if (s->sixaxis_count == 0 || hidGetSixAxisSensorStates(s->sixaxis[s->sixaxis_count - 1], &six, 1) == 0) {
++        return;
++    }
++    gyro[0] = six.angular_velocity.x * SDL_PI_F * 2.0f;
++    gyro[1] = six.angular_velocity.z * SDL_PI_F * 2.0f;
++    gyro[2] = -six.angular_velocity.y * SDL_PI_F * 2.0f;
++    accel[0] = -six.acceleration.x * SDL_STANDARD_GRAVITY;
++    accel[1] = -six.acceleration.z * SDL_STANDARD_GRAVITY;
++    accel[2] = six.acceleration.y * SDL_STANDARD_GRAVITY;
++    SDL_SendJoystickSensor(timestamp, joystick, SDL_SENSOR_GYRO, timestamp, gyro, 3);
++    SDL_SendJoystickSensor(timestamp, joystick, SDL_SENSOR_ACCEL, timestamp, accel, 3);
+ }
+ 
+ /* Function to update the state of a joystick - called as a device poll.
+@@ -346,11 +431,14 @@ static void SWITCH_JoystickUpdate(SDL_Joystick *joystick)
+             }
+         }
+     }
++
++    SWITCH_SendSensors(timestamp, joystick, &state[index]);
+ }
+ 
+ /* Function to close a joystick after use */
+ static void SWITCH_JoystickClose(SDL_Joystick *joystick)
+ {
++    SWITCH_JoystickSetSensorsEnabled(joystick, false);
+ }
+ 
+ /* Function to perform any system-specific joystick related cleanup */
+diff --git a/src/thread/pthread/SDL_systhread.c b/src/thread/pthread/SDL_systhread.c
+index 1df1d5548..c515b4453 100644
+--- a/src/thread/pthread/SDL_systhread.c
++++ b/src/thread/pthread/SDL_systhread.c
+@@ -194,7 +194,8 @@ bool SDL_SYS_SetThreadPriority(SDL_ThreadPriority priority)
+     return true;
+ #elif SDL_PLATFORM_SWITCH
+     Result res;
+-    if (priority == SDL_THREAD_PRIORITY_HIGH) {
++    // Above the main thread's 0x2C, so audio keeps playing while a frame takes long.
++    if (priority >= SDL_THREAD_PRIORITY_HIGH) {
+         res = svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2B);
+     } else {
+         // 0x3B = preemptive threading
+@@ -205,7 +206,7 @@ bool SDL_SYS_SetThreadPriority(SDL_ThreadPriority priority)
+         return SDL_SetError("SDL_SYS_SetThreadPriority: svcSetThreadPriority failed (%x)", res);
+     }
+ 
+-    return 0;
++    return true;
+ #else
+     struct sched_param sched;
+     int policy;
+diff --git a/src/video/switch/SDL_switchtouch.c b/src/video/switch/SDL_switchtouch.c
+index b4c67165af..a21f0b32d8 100644
+--- a/src/video/switch/SDL_switchtouch.c
++++ b/src/video/switch/SDL_switchtouch.c
+@@ -35,7 +35,6 @@ void SWITCH_InitTouch(void)
+ {
+     hidInitializeTouchScreen();
+     SDL_AddTouch(touch_id, SDL_TOUCH_DEVICE_DIRECT, "Switch");
+-    SDL_SetHintWithPriority(SDL_HINT_TOUCH_MOUSE_EVENTS, "0", SDL_HINT_DEFAULT);
+     SDL_memset(&touchState, 0, sizeof(HidTouchScreenState));
+     SDL_memset(&touchStateOld, 0, sizeof(HidTouchScreenState));
+ }
+@@ -60,35 +59,13 @@ void SWITCH_PollTouch(Uint64 timestamp)
+     SDL_memcpy(&touchStateOld, &touchState, sizeof(touchState));
+ 
+     if (hidGetTouchScreenStates(&touchState, 1)) {
+-        /* Finger down */
+-        if (touchStateOld.count < touchState.count) {
+-            for (i = 0; i < touchState.count; i++) {
+-                found = false;
+-
+-                for (j = 0; j < touchStateOld.count; j++) {
+-                    if (touchStateOld.touches[j].finger_id == touchState.touches[i].finger_id) {
+-                        found = false;
+-                        break;
+-                    }
+-                }
+-
+-                if (!found) {
+-                    SDL_SendTouch(timestamp, id,
+-                                  (SDL_FingerID)touchState.touches[i].finger_id + 1,
+-                                  window, false,
+-                                  (float)touchState.touches[i].x / rel_w,
+-                                  (float)touchState.touches[i].y / rel_h, 1);
+-                }
+-            }
+-        }
+-
+-        /* Scan for moves or up */
++        /* Scan for moves or up first, so a finger that lands as another lifts becomes the mouse */
+         for (i = 0; i < touchStateOld.count; i++) {
+             found = false;
+ 
+             for (j = 0; j < touchState.count; j++) {
+                 if (touchState.touches[j].finger_id == touchStateOld.touches[i].finger_id) {
+-                    found = false;
++                    found = true;
+                     /* Finger moved */
+                     if (touchState.touches[j].x != touchStateOld.touches[i].x || touchState.touches[j].y != touchStateOld.touches[i].y) {
+                         SDL_SendTouchMotion(timestamp, id,
+@@ -111,6 +88,26 @@ void SWITCH_PollTouch(Uint64 timestamp)
+                               (float)touchStateOld.touches[i].y / rel_h, 1);
+             }
+         }
++
++        /* Finger down */
++        for (i = 0; i < touchState.count; i++) {
++            found = false;
++
++            for (j = 0; j < touchStateOld.count; j++) {
++                if (touchStateOld.touches[j].finger_id == touchState.touches[i].finger_id) {
++                    found = true;
++                    break;
++                }
++            }
++
++            if (!found) {
++                SDL_SendTouch(timestamp, id,
++                              (SDL_FingerID)touchState.touches[i].finger_id + 1,
++                              window, true,
++                              (float)touchState.touches[i].x / rel_w,
++                              (float)touchState.touches[i].y / rel_h, 1);
++            }
++        }
+     }
+ }
+ 
+diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvideo.c
+index 87428777b..32728f231 100644
+--- a/src/video/switch/SDL_switchvideo.c
++++ b/src/video/switch/SDL_switchvideo.c
+@@ -45,6 +45,7 @@ static void SWITCH_SetWindowTitle(SDL_VideoDevice *_this, SDL_Window *window);
+ static bool SWITCH_SetWindowIcon(SDL_VideoDevice *_this, SDL_Window *window, SDL_Surface *icon);
+ static bool SWITCH_SetWindowPosition(SDL_VideoDevice *_this, SDL_Window *window);
+ static void SWITCH_SetWindowSize(SDL_VideoDevice *_this, SDL_Window *window);
++static SDL_FullscreenResult SWITCH_SetWindowFullscreen(SDL_VideoDevice *_this, SDL_Window *window, SDL_VideoDisplay *display, SDL_FullscreenOp fullscreen);
+ static void SWITCH_ShowWindow(SDL_VideoDevice *_this, SDL_Window *window);
+ static void SWITCH_HideWindow(SDL_VideoDevice *_this, SDL_Window *window);
+ static void SWITCH_RaiseWindow(SDL_VideoDevice *_this, SDL_Window *window);
+@@ -91,6 +92,7 @@ static SDL_VideoDevice *SWITCH_CreateDevice()
+     device->SetWindowIcon = SWITCH_SetWindowIcon;
+     device->SetWindowPosition = SWITCH_SetWindowPosition;
+     device->SetWindowSize = SWITCH_SetWindowSize;
++    device->SetWindowFullscreen = SWITCH_SetWindowFullscreen;
+     device->ShowWindow = SWITCH_ShowWindow;
+     device->HideWindow = SWITCH_HideWindow;
+     device->RaiseWindow = SWITCH_RaiseWindow;
+@@ -120,10 +122,35 @@ static SDL_VideoDevice *SWITCH_CreateDevice()
+     return device;
+ }
+ 
++// The application error type aborts the applet when the caller is not an application, the system type serves the rest.
++static bool SWITCH_ShowMessageBox(const SDL_MessageBoxData *messageboxdata, int *buttonID)
++{
++    ErrorApplicationConfig app;
++    ErrorSystemConfig sys;
++    int i;
++
++    if (appletGetAppletType() == AppletType_Application
++            ? R_FAILED(errorApplicationCreate(&app, messageboxdata->message, NULL)) || R_FAILED(errorApplicationShow(&app))
++            : R_FAILED(errorSystemCreate(&sys, messageboxdata->message, NULL)) || R_FAILED(errorSystemShow(&sys))) {
++        return SDL_SetError("Could not show the error applet");
++    }
++
++    *buttonID = messageboxdata->numbuttons > 0 ? messageboxdata->buttons[0].buttonID : -1;
++    // Closing the applet is the only answer, so it is the cancel button's
++    for (i = 0; i < messageboxdata->numbuttons; i++) {
++        if (messageboxdata->buttons[i].flags & SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT) {
++            *buttonID = messageboxdata->buttons[i].buttonID;
++            break;
++        }
++    }
++    return true;
++}
++
+ VideoBootStrap SWITCH_bootstrap = {
+     .name = "Switch",
+     .desc = "Nintendo Switch Video Driver",
+-    .create = SWITCH_CreateDevice
++    .create = SWITCH_CreateDevice,
++    .ShowMessageBox = SWITCH_ShowMessageBox
+ };
+ 
+ /*****************************************************************************/
+@@ -137,7 +164,8 @@ bool SWITCH_VideoInit(SDL_VideoDevice *_this)
+ 
+     SDL_zero(current_mode);
+ 
+-    if (appletGetOperationMode() == AppletOperationMode_Handheld) {
++    operationMode = appletGetOperationMode();
++    if (operationMode == AppletOperationMode_Handheld) {
+         current_mode.w = 1280;
+         current_mode.h = 720;
+     } else {
+@@ -267,9 +295,6 @@ static bool SWITCH_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_
+     window->internal = window_data;
+     switch_window = window;
+ 
+-    /* starting operation mode */
+-    operationMode = appletGetOperationMode();
+-
+     /* One window, it always has focus */
+     SDL_SetMouseFocus(window);
+     SDL_SetKeyboardFocus(window);
+@@ -310,22 +335,42 @@ static bool SWITCH_SetWindowPosition(SDL_VideoDevice *_this, SDL_Window *window)
+     return true;
+ }
+ 
+-static void SWITCH_SetWindowSize(SDL_VideoDevice *_this, SDL_Window *window)
++// The NWindow and its EGL surface have the window's size, so a new size needs a new surface.
++static void SWITCH_ResizeSurface(SDL_VideoDevice *_this, SDL_Window *window, int w, int h)
+ {
+-    u32 w = 0, h = 0;
+     SDL_WindowData *data = (SDL_WindowData *)window->internal;
+     SDL_GLContext ctx = SDL_GL_GetCurrentContext();
+     NWindow *nWindow = nwindowGetDefault();
+ 
+-    if (window->w != w || window->h != h) {
+-        if (data != NULL && data->egl_surface != EGL_NO_SURFACE) {
+-            SDL_EGL_MakeCurrent(_this, NULL, NULL);
+-            SDL_EGL_DestroySurface(_this, data->egl_surface);
+-            nwindowSetDimensions(nWindow, window->w, window->h);
+-            data->egl_surface = SDL_EGL_CreateSurface(_this, window, nWindow);
+-            SDL_EGL_MakeCurrent(_this, data->egl_surface, ctx);
+-        }
++    if (data != NULL && data->egl_surface != EGL_NO_SURFACE) {
++        SDL_EGL_MakeCurrent(_this, NULL, NULL);
++        SDL_EGL_DestroySurface(_this, data->egl_surface);
++        nwindowSetDimensions(nWindow, w, h);
++        data->egl_surface = SDL_EGL_CreateSurface(_this, window, nWindow);
++        SDL_EGL_MakeCurrent(_this, data->egl_surface, ctx);
++    }
++}
++
++static void SWITCH_SetWindowSize(SDL_VideoDevice *_this, SDL_Window *window)
++{
++    // A fullscreen window keeps the screen's size, the new one applies when it leaves fullscreen
++    if (window->flags & SDL_WINDOW_FULLSCREEN) {
++        return;
+     }
++    SWITCH_ResizeSurface(_this, window, window->pending.w, window->pending.h);
++    SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, window->pending.w, window->pending.h);
++}
++
++// SDL reports the fullscreen size to the application afterwards, the surface has to follow.
++static SDL_FullscreenResult SWITCH_SetWindowFullscreen(SDL_VideoDevice *_this, SDL_Window *window, SDL_VideoDisplay *display, SDL_FullscreenOp fullscreen)
++{
++    if (fullscreen) {
++        SWITCH_ResizeSurface(_this, window, display->current_mode->w, display->current_mode->h);
++    } else {
++        SWITCH_ResizeSurface(_this, window, window->windowed.w, window->windowed.h);
++        SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, window->windowed.w, window->windowed.h);
++    }
++    return SDL_FULLSCREEN_SUCCEEDED;
+ }
+ 
+ static void SWITCH_ShowWindow(SDL_VideoDevice *_this, SDL_Window *window)
+@@ -373,17 +418,25 @@ static void SWITCH_PumpEvents(SDL_VideoDevice *_this)
+     SWITCH_PollSwkb(timestamp);
+ 
+     // handle docked / un-docked modes
+-    // note that SDL_WINDOW_RESIZABLE is only possible in windowed mode,
+-    // so we don't care about current fullscreen/windowed status
+-    if (switch_window != NULL && switch_window->flags & SDL_WINDOW_RESIZABLE) {
+-        om = appletGetOperationMode();
+-        if (om != operationMode) {
+-            operationMode = om;
+-            if (operationMode == AppletOperationMode_Handheld) {
+-                SDL_SetWindowSize(switch_window, 1280, 720);
+-            } else {
+-                SDL_SetWindowSize(switch_window, 1920, 1080);
+-            }
++    om = appletGetOperationMode();
++    if (om != operationMode) {
++        SDL_VideoDisplay *display = SDL_GetVideoDisplay(SDL_GetPrimaryDisplay());
++        SDL_DisplayMode mode;
++
++        operationMode = om;
++        SDL_zero(mode);
++        mode.w = operationMode == AppletOperationMode_Handheld ? 1280 : 1920;
++        mode.h = operationMode == AppletOperationMode_Handheld ? 720 : 1080;
++        mode.refresh_rate = 60.0f;
++        mode.format = SDL_PIXELFORMAT_RGBA8888;
++        SDL_SetDesktopDisplayMode(display, &mode);
++
++        // A fullscreen window has the screen's size, a resizable one is given it
++        if (switch_window != NULL && (switch_window->flags & SDL_WINDOW_FULLSCREEN)) {
++            SWITCH_ResizeSurface(_this, switch_window, mode.w, mode.h);
++            SDL_SendWindowEvent(switch_window, SDL_EVENT_WINDOW_RESIZED, mode.w, mode.h);
++        } else if (switch_window != NULL && (switch_window->flags & SDL_WINDOW_RESIZABLE)) {
++            SDL_SetWindowSize(switch_window, mode.w, mode.h);
+         }
+     }
+ }

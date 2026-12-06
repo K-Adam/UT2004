@@ -47,6 +47,9 @@ elseif(UT_WEBRTC)
     # v0.24.7 as in ports/libdatachannel, by hash so a moved tag cannot change what gets built. libjuice is a submodule here.
     ut_fetch(libdatachannel https://github.com/paullouisageneau/libdatachannel.git 800e849a1ede5667caaf8f6caa1eb21e4906dd87
       PATCHES deps/libjuice ${CMAKE_SOURCE_DIR}/ports/libjuice/zero-tiebreaker.patch
+              deps/libjuice ${CMAKE_SOURCE_DIR}/ports/libjuice/switch.patch
+              deps/usrsctp ${CMAKE_SOURCE_DIR}/ports/usrsctp/switch-random.patch
+              . ${CMAKE_SOURCE_DIR}/ports/libdatachannel/newlib.patch
               . ${CMAKE_SOURCE_DIR}/ports/libdatachannel/url-regex.patch
               . ${CMAKE_SOURCE_DIR}/ports/libdatachannel/ws-ca-pem.patch
               . ${CMAKE_SOURCE_DIR}/ports/libdatachannel/ws-windows-verify.patch)

@@ -53,6 +53,12 @@
 	#define closesocket		close
 	#define ioctlsocket		ioctl
 	#define WSAGetLastError()	errno
+
+	#ifdef __SWITCH__
+		// Horizon has no SIGPIPE to suppress, and Ryujinx warns about the flag on every packet.
+		#undef MSG_NOSIGNAL
+		#define MSG_NOSIGNAL	0
+	#endif
 #endif
 
 inline int SetNonBlocking( SOCKET Socket )

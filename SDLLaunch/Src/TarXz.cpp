@@ -183,3 +183,17 @@ bool UnpackTar(FStreamReader& R, FInstall& I)
     return I.Fail("%s is not a .tar.xz, .tar or .zip archive.");
 }
 
+#if __SWITCH__
+static Sint64 ReadFile(void* Ctx, void* Buf, size_t Size)
+{
+    return (Sint64)SDL_ReadIO((SDL_IOStream*)Ctx, Buf, Size);
+}
+
+static bool UntarFile(SDL_IOStream* File, FInstall& I)
+{
+    FStreamReader R(ReadFile, File, I);
+    return UnpackTar(R, I);
+}
+
+const FDownload AssetsDownload = { UT_ASSETS_URL, UT_ASSETS_SHA256, UT_ASSETS_SIZE, 0, "assets.tar.xz.part", UntarFile };
+#endif

@@ -60,3 +60,14 @@ bool InstallDownload(FInstall& I, const FDownload& D);
 bool InstallUnfinished(const char* Root, const FDownload& D);
 void DiscardDownload(const char* Root, const FDownload& D);
 
+#if __SWITCH__
+// TarXz.cpp
+extern const FDownload AssetsDownload;
+// SDLLaunchContent.cpp. The pad's A, B or X, the buttons the lines name, or unknown when the app closes.
+SDL_GamepadButtonLabel AskSetup(const char* const* Lines, int Count);
+// The dedicated server's screen. SDL reads the Switch pads' state when polled, so polling only with each redraw
+// misses short presses. True when the pad asks it to stop.
+bool PollServerScreen();
+// The newest lines of the log, like a terminal.
+void DrawServerScreen(const char* const* Lines, int Count);
+#endif

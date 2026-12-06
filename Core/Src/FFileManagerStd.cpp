@@ -96,11 +96,14 @@ static FString PlayerDir()
 	return Local.Len() ? Local + TEXT("\\UT2004\\System\\") : FString();
 #else
 	const char* Env = getenv( "HOME" );
+	// Horizon has no user database
+#ifndef __SWITCH__
 	if( !Env || Env[0]!='/' )
 	{
 		struct passwd* Pwd = getpwuid( getuid() );
 		Env = Pwd ? Pwd->pw_dir : NULL;
 	}
+#endif
 	if( !Env || Env[0]!='/' || strlen(Env)>900 )
 		return FString();
 	FString Dir = appFromUtf8( Env );

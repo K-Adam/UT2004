@@ -225,9 +225,36 @@ jobs:
         with:
           path: build/web/site
 
+  switch:
+    needs: setup
+    if: github.ref_type == 'tag' || needs.setup.outputs.tagged != '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # Pinned, as SDLLaunch patches exact instructions of the toolchain's unwinder.
+    container: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 0
+      # The container runs as root over a checkout it does not own, and git refuses it, leaving the build without a version.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: cmake --preset switch
+      - run: cmake --build --preset switch-release --target ut_switch_zip
+      - name: Package
+        run: |
+          mkdir out
+          mv build/switch/UT2004-*-switch.zip out/UT2004-${{ github.ref_type == 'tag' && github.ref_name || github.sha }}-switch.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: switch
+          path: out/*
+          if-no-files-found: error
+          compression-level: 0
+
   release:
     if: github.ref_type == 'tag'
-    needs: [tidy, build]
+    needs: [tidy, build, switch]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

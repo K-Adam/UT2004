@@ -8,10 +8,12 @@ endif()
 # UT_SANDBOXED: the game is an app or a page, it cannot spawn processes, relaunch itself or find its executable.
 # UT_WEBRTC: the game joins and hosts over WebRTC beside UDP.
 # UT_CONTENT_DOWNLOAD: the launcher offers to download the game content on first run.
+# UT_FILE_NOCASE: file names are matched without case on a file system that has case.
 set(UT_NO_DLOPEN OFF)
 set(UT_SANDBOXED OFF)
 set(UT_WEBRTC ON)
 set(UT_CONTENT_DOWNLOAD ON)
+set(UT_FILE_NOCASE ON)
 if(WIN32)
   enable_language(RC)
 elseif(ANDROID)
@@ -28,8 +30,16 @@ elseif(EMSCRIPTEN)
   set(UT_NO_DLOPEN ON)
   set(UT_SANDBOXED ON)
   set(UT_CONTENT_DOWNLOAD OFF)
+elseif(NINTENDO_SWITCH)
+  if(NOT UT_STATIC_LINK)
+    message(FATAL_ERROR "The Switch build is a single NRO: cmake --preset switch")
+  endif()
+  set(UT_NO_DLOPEN ON)
+  set(UT_SANDBOXED ON)
+  # The SD card's FAT has no case.
+  set(UT_FILE_NOCASE OFF)
 elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|i.86|aarch64")
-  message(FATAL_ERROR "Only Windows, x86, x64 or arm64 Linux, arm64 Android and the web are supported: cmake --preset win32|win64|linux64|linux32|android-arm64|web")
+  message(FATAL_ERROR "Only Windows, x86, x64 or arm64 Linux, arm64 Android, the web and the Switch are supported: cmake --preset win32|win64|linux64|linux32|android-arm64|web|switch")
 endif()
 # Linux loads the modules as shared libraries, and Android links the static ones into libmain.so.
 if(NOT WIN32 AND NOT EMSCRIPTEN)
@@ -165,7 +175,7 @@ else()
   # Modules are dlopen()ed by bare name, so they and the executables look next to themselves.
   set(CMAKE_BUILD_RPATH "$ORIGIN")
   # 32-bit stat fails with EOVERFLOW on large inode numbers (WSL drives, XFS) without 64-bit file offsets.
-  target_compile_definitions(ut_common INTERFACE __FILE_NOCASE=1 _FILE_OFFSET_BITS=64)
+  target_compile_definitions(ut_common INTERFACE __FILE_NOCASE=$<BOOL:${UT_FILE_NOCASE}> _FILE_OFFSET_BITS=64)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # The NDK and Emscripten libraries have no glibc fortify checks.
@@ -249,9 +259,14 @@ endfunction()
 
 # Builds a dependency from a fixed commit with the patches its vcpkg port applies, for where vcpkg is not used.
 # PATCHES takes pairs of a subdirectory and a patch file, COPY files go into the source root.
+# OVERRIDE_FIND_PACKAGE makes find_package(<name>) take the fetched targets.
 # A changed patch or patch command gets a fresh source dir, since patching an already patched tree fails.
 function(ut_fetch name repo commit)
-  cmake_parse_arguments(A "" "" "PATCHES;COPY" ${ARGN})
+  cmake_parse_arguments(A "OVERRIDE_FIND_PACKAGE" "" "PATCHES;COPY" ${ARGN})
+  set(override "")
+  if(A_OVERRIDE_FIND_PACKAGE)
+    set(override OVERRIDE_FIND_PACKAGE)
+  endif()
   find_package(Git REQUIRED)
   set(hash ${commit})
   set(commands "")
@@ -277,13 +292,12 @@ function(ut_fetch name repo commit)
     GIT_TAG ${commit}
     # A git source updates on every configure, which would patch the tree again and fail
     UPDATE_DISCONNECTED ON
-    PATCH_COMMAND ${commands})
+    PATCH_COMMAND ${commands}
+    ${override})
   FetchContent_MakeAvailable(${name})
 endfunction()
 
 find_package(ZLIB REQUIRED)
-# OpenAL itself is loaded at runtime (ALFuncs.h), only its headers are needed.
-find_path(OPENAL_INCLUDE_DIR AL/al.h REQUIRED)
 if(VCPKG_TOOLCHAIN)
   find_package(Vorbis CONFIG REQUIRED)
   if(ANDROID)
@@ -312,19 +326,25 @@ else()
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(VORBISFILE REQUIRED IMPORTED_TARGET GLOBAL vorbisfile)
   add_library(Vorbis::vorbisfile ALIAS PkgConfig::VORBISFILE)
-  pkg_check_modules(GLESV2 REQUIRED IMPORTED_TARGET GLOBAL glesv2)
-  set(GLES_TARGET PkgConfig::GLESV2)
-  # Ubuntu's libsquish.pc has an empty prefix and a wrong library name.
-  # Sonames differ between distributions (libsquish.so.0, libsquish.so.0.0), so the archive is preferred.
-  find_path(SQUISH_INCLUDE_DIR squish.h REQUIRED)
-  find_library(SQUISH_LIBRARY NAMES libsquish.a squish REQUIRED)
-  add_library(squish UNKNOWN IMPORTED)
-  set_target_properties(squish PROPERTIES IMPORTED_LOCATION ${SQUISH_LIBRARY} INTERFACE_INCLUDE_DIRECTORIES ${SQUISH_INCLUDE_DIR})
-  if(SQUISH_LIBRARY MATCHES "\\.a$")
-    # Debian's archive is built with OpenMP.
-    target_link_libraries(squish INTERFACE gomp)
+  if(NINTENDO_SWITCH)
+    include(Switch/Dependencies.cmake)
+  else()
+    pkg_check_modules(GLESV2 REQUIRED IMPORTED_TARGET GLOBAL glesv2)
+    set(GLES_TARGET PkgConfig::GLESV2)
+    # Ubuntu's libsquish.pc has an empty prefix and a wrong library name.
+    # Sonames differ between distributions (libsquish.so.0, libsquish.so.0.0), so the archive is preferred.
+    find_path(SQUISH_INCLUDE_DIR squish.h REQUIRED)
+    find_library(SQUISH_LIBRARY NAMES libsquish.a squish REQUIRED)
+    add_library(squish UNKNOWN IMPORTED)
+    set_target_properties(squish PROPERTIES IMPORTED_LOCATION ${SQUISH_LIBRARY} INTERFACE_INCLUDE_DIRECTORIES ${SQUISH_INCLUDE_DIR})
+    if(SQUISH_LIBRARY MATCHES "\\.a$")
+      # Debian's archive is built with OpenMP.
+      target_link_libraries(squish INTERFACE gomp)
+    endif()
+    set(SQUISH_TARGET squish)
+    pkg_check_modules(SPEEXDSP REQUIRED IMPORTED_TARGET GLOBAL speexdsp)
+    set(SPEEXDSP_TARGET PkgConfig::SPEEXDSP)
   endif()
-  set(SQUISH_TARGET squish)
   # No distribution ships the patched Speex, so it is built from the commit and patch of the vcpkg port.
   file(STRINGS ${CMAKE_SOURCE_DIR}/ports/speex/portfile.cmake SPEEX_REF REGEX "^ *REF [0-9a-f]+")
   if(NOT SPEEX_REF MATCHES "REF ([0-9a-f]+)")
@@ -333,8 +353,7 @@ else()
   ut_fetch(speex https://github.com/xiph/speex.git ${CMAKE_MATCH_1}
     PATCHES . ${CMAKE_SOURCE_DIR}/ports/speex/ut2004.patch
     COPY ${CMAKE_SOURCE_DIR}/ports/speex/CMakeLists.txt)
-  pkg_check_modules(SPEEXDSP REQUIRED IMPORTED_TARGET GLOBAL speexdsp)
-  target_link_libraries(speex PUBLIC PkgConfig::SPEEXDSP)
+  target_link_libraries(speex PUBLIC ${SPEEXDSP_TARGET})
   # Distributions change Bullet's soname every release, so it is linked statically, at the version vcpkg ships.
   # Its own CMake is skipped, the unity sources build the three libraries Karma needs.
   include(FetchContent)
@@ -353,6 +372,8 @@ else()
   file(WRITE ${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/bullet-config.cmake
     "set(BULLET_ROOT_DIR ${bullet3_SOURCE_DIR})\nset(BULLET_INCLUDE_DIRS ${bullet3_SOURCE_DIR}/src)\nset(BULLET_LIBRARIES \$<BUILD_INTERFACE:BulletDynamics>)\n")
 endif()
+# OpenAL itself is loaded at runtime (ALFuncs.h) unless UT_NO_DLOPEN, only its headers are needed.
+find_path(OPENAL_INCLUDE_DIR AL/al.h REQUIRED)
 find_package(SDL3 3.2 CONFIG REQUIRED)
 add_subdirectory(Tools/NVTriStrip)
 add_subdirectory(metoolkit-karma)
@@ -394,6 +415,10 @@ if(ANDROID)
 endif()
 if(EMSCRIPTEN)
   add_subdirectory(Emscripten)
+  return()
+endif()
+if(NINTENDO_SWITCH)
+  add_subdirectory(Switch)
   return()
 endif()
 

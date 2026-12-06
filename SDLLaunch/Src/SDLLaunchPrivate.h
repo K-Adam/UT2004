@@ -34,6 +34,17 @@ void StartServerService(const TCHAR* Cmd);
 #elif __EMSCRIPTEN__
 // SDLLaunchWeb.cpp
 extern FOutputDevice* GWebLogHook;
+#elif __SWITCH__
+// SDLLaunchSwitch.cpp
+extern FOutputDevice* GSwitchLogHook;
+// Nothing passes arguments to a homebrew app, so they can sit in System/CommandLine.txt.
+void LoadCommandLineFile( TCHAR* CmdLine, INT MaxLen );
+bool StartedAsApplication();
+int RunEngineWithLargeStack( const TCHAR* CmdLine );
+// A dedicated server has the screen to itself. True when the player stops it.
+bool PumpServerScreen();
+void RememberProgram( const char* Argv0 );
+void RelaunchAsServer( const TCHAR* Cmd );
 #endif
 
 /*-----------------------------------------------------------------------------

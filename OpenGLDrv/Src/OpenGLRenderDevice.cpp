@@ -56,6 +56,8 @@ static INT GpuTier(const TCHAR* Renderer,UBOOL Capable)
 	{
 		{ TEXT("llvmpipe"), 3 }, { TEXT("softpipe"), 3 }, { TEXT("SwiftShader"), 3 }, { TEXT("Basic Render"), 3 },
 		{ TEXT("Mali-4"), 2 }, { TEXT("Mali-T"), 2 }, { TEXT("Mali-G3"), 2 }, { TEXT("Mali-G5"), 2 }, { TEXT("PowerVR"), 2 }, { TEXT("VideoCore"), 2 },
+		// The Switch's Tegra X1 under nouveau, which runs desktop Maxwell cards at their boot clocks too
+		{ TEXT("NV120"), 2 },
 		{ TEXT("HD Graphics"), 1 },
 	};
 	for( INT i=0; i<ARRAY_COUNT(Known); i++ )

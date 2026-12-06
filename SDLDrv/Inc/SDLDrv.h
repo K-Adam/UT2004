@@ -151,6 +151,7 @@ class USDLViewport : public UViewport
 
 	// One bit per SDL button, then LT, RT and the four left stick directions.
 	DWORD				PadHeld;
+	DWORD				PadReleaseSkipped;
 	// How long the look stick has been at full deflection, for PadTurnBoost.
 	FLOAT				PadEdgeTime;
 
@@ -224,6 +225,8 @@ class USDLViewport : public UViewport
 	void UpdateGamepad( UBOOL InMenu, FLOAT DeltaSeconds );
 	void UpdateCursor( UBOOL InMenu );
 	void UpdateTextInput( UBOOL InMenu );
+	void TypeText( const char* Text );
+	UBOOL EditInKeyboard( UBOOL Tapped );
 	void KeyEvent( const SDL_KeyboardEvent& Event );
 	void MouseButtonEvent( const SDL_MouseButtonEvent& Event, UBOOL InMenu, FLOAT& DX, FLOAT& DY );
 	void MouseWheelEvent( const SDL_MouseWheelEvent& Event );

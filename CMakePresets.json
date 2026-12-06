@@ -84,6 +84,15 @@
         "VCPKG_TARGET_TRIPLET": "wasm32-emscripten"
       }
     },
+    {
+      "name": "switch",
+      "inherits": ["base", "static"],
+      "generator": "Ninja",
+      "toolchainFile": "$env{DEVKITPRO}/cmake/Switch.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
     { "name": "win32-static", "inherits": ["static", "win32"] },
     { "name": "win64-static", "inherits": ["static", "win64"] },
     { "name": "linux64-static", "inherits": ["static", "linux64"] },
@@ -102,6 +111,7 @@
     { "name": "linux32-release", "inherits": "release", "configurePreset": "linux32" },
     { "name": "android-arm64-release", "configurePreset": "android-arm64", "targets": ["ut_apk"] },
     { "name": "web-release", "configurePreset": "web", "targets": ["ut_web"] },
+    { "name": "switch-release", "configurePreset": "switch", "targets": ["ut_switch"] },
     { "name": "win32-static-debug", "inherits": "debug", "configurePreset": "win32-static" },
     { "name": "win32-static-release", "inherits": "release", "configurePreset": "win32-static" },
     { "name": "win64-static-debug", "inherits": "debug", "configurePreset": "win64-static" },

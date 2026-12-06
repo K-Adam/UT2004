@@ -1540,11 +1540,18 @@ UBOOL UGUIController::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
 	}
 	UBOOL CursorHidden = Viewport->bHideCursor;
 
+	// Switch games confirm with A, the right face button, and go back with B below it.
+#ifdef __SWITCH__
+	constexpr EInputKey PadConfirm = IK_Joy2, PadBack = IK_Joy1;
+#else
+	constexpr EInputKey PadConfirm = IK_Joy1, PadBack = IK_Joy2;
+#endif
+
 	// Pad buttons reach the menus as the keys the retail pages already handle.
 	switch ( iKey )
 	{
-	case IK_Joy1:	iKey = IK_Enter; break;
-	case IK_Joy2:
+	case PadConfirm:	iKey = IK_Enter; break;
+	case PadBack:
 	case IK_Joy7:	iKey = IK_Escape; break;
 	case IK_Joy3:	iKey = IK_Backspace; break;
 	case IK_Joy13:

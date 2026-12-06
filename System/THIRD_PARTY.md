@@ -1,6 +1,6 @@
 # Third party software
 
-The builds link or bundle the libraries below. Each keeps its own license, which follows its name. Which ones a build holds depends on the platform: ANGLE is Windows only, liblzma is Android only, and the web build uses the browser in place of OpenAL Soft, curl and OpenSSL, and through datachannel-wasm in place of libdatachannel.
+The builds link or bundle the libraries below. Each keeps its own license, which follows its name. Which ones a build holds depends on the platform: ANGLE is Windows only, liblzma is Android only, and the web build uses the browser in place of OpenAL Soft, curl and OpenSSL, and through datachannel-wasm in place of libdatachannel. The Nintendo Switch build links its libraries into a single program, OpenAL Soft included, so its LGPL lets you relink it: this repository has the source and the build steps. It adds libnx and Mesa below, libdrm_nouveau under the MIT license (the libdrm repository at gitlab.freedesktop.org), newlib under the notices in its `COPYING.NEWLIB`, and takes SDL from devkitPro's fork under the same license.
 
 ## Files kept in this repository
 
@@ -1067,6 +1067,16 @@ XZ Utils Licensing
     The contact information is in the README file.
 ```
 
+## libnx
+
+```
+Copyright 2017-2018 libnx Authors
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
 ## libogg
 
 ```
@@ -1156,6 +1166,34 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## mbedtls
+
+The Switch build's TLS in place of OpenSSL. Copyright The Mbed TLS Contributors, under the Apache License 2.0, whose text is under openssl below.
+
+## mesa
+
+```
+Copyright (C) 1999-2007  Brian Paul   All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included
+in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## nlohmann-json
