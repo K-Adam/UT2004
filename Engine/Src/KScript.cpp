@@ -954,6 +954,30 @@ void AActor::execKFreezeRagdoll( FFrame& Stack, RESULT_DECL )
 	unguard;
 }
 
+// A body shorter than this on every local screen gets the scripted death animation instead of a rag-doll, which
+// looks the same at that size. It saves the simulation and keeps slots for rag-dolls the player can see.
+static const FLOAT KRagdollMinScreenHeight = 20.f;
+
+static UBOOL KRagdollTooSmallToSee(AActor* Actor)
+{
+	UBOOL bViewed = 0;
+	for( AController* C = Actor->Level->ControllerList; C; C = C->nextController )
+	{
+		APlayerController* PC = C->GetAPlayerController();
+		UViewport* Viewport = PC ? Cast<UViewport>(PC->Player) : NULL;
+		if( !Viewport )
+			continue;
+		bViewed = 1;
+		FLOAT Dist = Max((Actor->Location - PC->CalcViewLocation).Size(), 1.f);
+		FLOAT HalfWidth = appTan(Clamp(PC->FovAngle, 1.f, 170.f) * (FLOAT)PI / 360.f) * Dist;
+		// FovAngle spans the width of a 4:3 view, wider views only add to the sides.
+		FLOAT Width = Min<FLOAT>(Viewport->SizeX, Viewport->SizeY * 4.f / 3.f);
+		if( Actor->CollisionHeight * Width / HalfWidth >= KRagdollMinScreenHeight )
+			return 0;
+	}
+	return bViewed;
+}
+
 // Find if there is a free ragdoll
 void AActor::execKIsRagdollAvailable( FFrame& Stack, RESULT_DECL )
 {
@@ -961,7 +985,7 @@ void AActor::execKIsRagdollAvailable( FFrame& Stack, RESULT_DECL )
 
 	P_FINISH;
 
-	if(XLevel && Level && (XLevel->Ragdolls.Num() < Level->MaxRagdolls) )
+	if(XLevel && Level && (XLevel->Ragdolls.Num() < Level->MaxRagdolls) && !KRagdollTooSmallToSee(this))
 		*(DWORD*)Result = 1;
 	else
 		*(DWORD*)Result = 0;
@@ -981,8 +1005,9 @@ void AActor::execKMakeRagdollAvailable( FFrame& Stack, RESULT_DECL )
 	if(!Level || !XLevel)
 		return;
 
-	// We can never make a ragdoll available if the max is zero.
-	if(Level->MaxRagdolls == 0)
+	// We can never make a ragdoll available if the max is zero, and a death too small to see should not take a
+	// visible rag-doll's slot.
+	if(Level->MaxRagdolls == 0 || KRagdollTooSmallToSee(this))
 		return;
 
 	// If there is already one available, we don't need to do anything.
