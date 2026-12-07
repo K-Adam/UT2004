@@ -18,6 +18,7 @@
 #include <speex/speex.h>
 #include <speex/speex_preprocess.h>
 #pragma pack(pop)
+#include <opus.h>
 
 /*------------------------------------------------------------------------------------
 	FALVoiceModule.
@@ -51,6 +52,16 @@ protected:
 	TMap<USound*,void*>			SpeexDecoders;
 	SpeexBits*					SpeexData;
 	EVoiceCodec					VoiceCodec;
+
+	struct FOpusVoice
+	{
+		OpusDecoder*	Decoder;
+		BYTE			Expected;
+	};
+	OpusEncoder*				OpusEnc;
+	TMap<USound*,FOpusVoice>	OpusDecoders;
+
+	static INT DecodeOpus( FOpusVoice& Voice, const FVoiceInfo* VoiceInfo, SHORT* Dest, INT FrameSize );
 };
 
 #endif

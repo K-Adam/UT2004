@@ -205,6 +205,12 @@ struct FVoiceInfo
 	BYTE*		PacketData;
 	BYTE		VoiceIndex;
 
+	// Opus frames vary in size and carry a Speex copy while original clients listen.
+	INT			OpusLen = 0;
+	BYTE		Seq = 0;
+	UBOOL		HasLegacy = 0;
+	BYTE		LegacyData[24];
+
 	// You need to serialize VoiceSound and PacketData manually; this is
 	//  just to send the pertinent bits over the wire.
 	friend FArchive &operator<<( FArchive& Ar, FVoiceInfo& V );
@@ -216,6 +222,7 @@ enum EVoicePacketType
 	VOICEPACKET_AddChatter,
 	VOICEPACKET_RemoveChatter,
 	VOICEPACKET_AckChatter,
+	VOICEPACKET_Duplex,
 	VOICEPACKET_Max				= 255,
 };
 
@@ -251,6 +258,7 @@ class ENGINE_API UVoiceChannel : public UChannel
 	void SendStatusPacket( FVoiceInfo* VoiceInfo, EVoicePacketType PacketType );
 	void ReceivedStatusPacket( FVoiceInfo* VoiceInfo, EVoicePacketType PacketType );
 	void SendVoicePacket( FVoiceInfo* VoiceInfo );
+	FVoiceInfo* RecipientVoiceInfo( FVoiceInfo* VoiceInfo, FVoiceInfo& Legacy ) const;
 		
 	UBOOL AllowVoiceTransmission( APlayerController* Dest, FVoiceInfo& VoiceInfo ) const;
 };

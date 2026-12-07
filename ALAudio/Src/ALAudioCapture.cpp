@@ -68,6 +68,16 @@ UBOOL FALAudioCaptureDevice::Init()
 		// Emscripten's OpenAL drops samples to reach the asked rate without filtering first, so sibilants above 8 kHz fold
 		// back into the voice band. A capture context at that rate makes the browser resample the microphone properly.
 		EM_ASM( try { AL.sharedCaptureAudioCtx ??= new AudioContext({ sampleRate: $0 }); } catch (e) {} , freq );
+		// Emscripten asks for the browser's default processing. Its echo canceller takes the game's own sound, which plays
+		// all the time, for echo and cuts the voice away with it. Naming one setting turns the others off, so they are named too.
+		EM_ASM(
+			const md = navigator.mediaDevices;
+			if (md?.getUserMedia && !md.utNoEcho) {
+				const gum = md.getUserMedia.bind(md);
+				md.getUserMedia = (c) => gum(c?.audio === true ? { audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } } : c);
+				md.utNoEcho = true;
+			}
+		);
 #endif
 		ALCaptureDevice = UALAudioSubsystem::alcCaptureOpenDevice(NULL, freq, fmt, samples);
 		if (ALCaptureDevice != NULL)

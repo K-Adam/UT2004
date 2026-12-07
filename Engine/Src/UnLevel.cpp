@@ -1482,8 +1482,8 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 	
 			if( VoiceChatManager->bEnableVoiceChat && (appStrcmp(Text,TEXT("")) != 0) )
 			{
-				// Every client decodes both codecs, so wideband is granted whenever it is asked for.
-				EVoiceCodec VoiceCodec = appAtoi(Text)==CODEC_96WB ? CODEC_96WB : CODEC_48NB;
+				// Every client decodes both Speex codecs, so wideband is granted whenever it is asked for.
+				EVoiceCodec VoiceCodec = appStrfind(Text,TEXT("OPUS")) ? CODEC_OPUS : appAtoi(Text)==CODEC_96WB ? CODEC_96WB : CODEC_48NB;
 
 				// Create and set up voice channel.
 				if( Connection->Actor && Connection->Actor->PlayerReplicationInfo && Connection->Actor->PlayerReplicationInfo->PlayerID )
@@ -1504,6 +1504,9 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 						DWORD ServerOptions = 0;
 						if( GameEngine->VoIPAllowVAD )
 							ServerOptions |= VOICE_AllowVAD;
+						// The first frames carry Speex until the forwarding sees that no original client listens.
+						if( VoiceCodec==CODEC_OPUS )
+							ServerOptions |= VOICE_SendLegacy;
 
 						Connection->Driver->VoiceInfos[i] = new FVoiceInfo;
 

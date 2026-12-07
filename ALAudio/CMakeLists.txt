@@ -1,7 +1,7 @@
 ut_module(ALAudio SHARED
   SOURCES ALAudio.cpp ALAudioCapture.cpp ALAudioStream.cpp ALAudioSubsystem.cpp ALAudioVoice.cpp
   PCH ALAudioPrivate.h ALAudio.cpp
-  DEPS Engine speex)
+  DEPS Engine speex Opus::opus)
 target_include_directories(ALAudio PRIVATE ${OPENAL_INCLUDE_DIR})
 if(WIN32)
   # Nothing links OpenAL, so it is not copied next to the executables on its own.

@@ -290,6 +290,7 @@ if(VCPKG_TOOLCHAIN)
   add_library(speex INTERFACE)
   target_include_directories(speex INTERFACE ${SPEEX_INCLUDE_DIR})
   target_link_libraries(speex INTERFACE ${SPEEX_LIBRARY} ${SPEEXDSP_LIBRARY})
+  find_package(Opus CONFIG REQUIRED)
 else()
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(VORBISFILE REQUIRED IMPORTED_TARGET GLOBAL vorbisfile)
@@ -317,6 +318,12 @@ else()
     COPY ${CMAKE_SOURCE_DIR}/ports/speex/CMakeLists.txt)
   pkg_check_modules(SPEEXDSP REQUIRED IMPORTED_TARGET GLOBAL speexdsp)
   target_link_libraries(speex PUBLIC PkgConfig::SPEEXDSP)
+  # Static at the version vcpkg ships, distributions lag behind.
+  FetchContent_Declare(opus
+    URL https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz
+    URL_HASH SHA256=6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1)
+  FetchContent_MakeAvailable(opus)
+  set_target_properties(opus PROPERTIES POSITION_INDEPENDENT_CODE ON)
   # Distributions change Bullet's soname every release, so it is linked statically, at the version vcpkg ships.
   # Its own CMake is skipped, the unity sources build the three libraries Karma needs.
   include(FetchContent)

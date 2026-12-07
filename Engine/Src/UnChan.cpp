@@ -1578,6 +1578,26 @@ void UVoiceChannel::Init( UNetConnection* InConnection, INT InChannelIndex, INT 
 	unguard;
 }
 
+// Opus frames are only exchanged between our builds: Seq, Flags, length, Opus bytes, then the Speex copy if Flags has 1.
+static UBOOL ReadVoiceFrame( FInBunch& Bunch, FVoiceInfo* VoiceInfo )
+{
+	if( VoiceInfo->VoiceCodec != CODEC_OPUS )
+	{
+		Bunch.Serialize( VoiceInfo->PacketData, VoiceInfo->PacketSize );
+		return !Bunch.IsError();
+	}
+	BYTE Flags = 0, OpusLen = 0;
+	Bunch << VoiceInfo->Seq << Flags << OpusLen;
+	if( Bunch.IsError() || !OpusLen || OpusLen>VoiceInfo->PacketSize )
+		return 0;
+	VoiceInfo->OpusLen = OpusLen;
+	Bunch.Serialize( VoiceInfo->PacketData, OpusLen );
+	VoiceInfo->HasLegacy = Flags & 1;
+	if( VoiceInfo->HasLegacy )
+		Bunch.Serialize( VoiceInfo->LegacyData, sizeof(VoiceInfo->LegacyData) );
+	return !Bunch.IsError();
+}
+
 //
 // SendVoicePacket.
 //
@@ -1592,11 +1612,39 @@ void UVoiceChannel::SendVoicePacket( FVoiceInfo* VoiceInfo )
 	BYTE PacketType = VoiceInfo->VoiceIndex;
 
 	Bunch << PacketType;
-	Bunch.Serialize( VoiceInfo->PacketData, VoiceInfo->PacketSize );
+	if( VoiceInfo->VoiceCodec == CODEC_OPUS )
+	{
+		// The Speex copy only goes up to the server.
+		BYTE Flags = VoiceInfo->HasLegacy && Connection->Driver->ServerConnection;
+		BYTE OpusLen = VoiceInfo->OpusLen;
+		Bunch << VoiceInfo->Seq << Flags << OpusLen;
+		Bunch.Serialize( VoiceInfo->PacketData, OpusLen );
+		if( Flags )
+			Bunch.Serialize( VoiceInfo->LegacyData, sizeof(VoiceInfo->LegacyData) );
+	}
+	else
+		Bunch.Serialize( VoiceInfo->PacketData, VoiceInfo->PacketSize );
 
 	SendBunch( &Bunch, 1 );
 
 	unguard;
+}
+
+//
+// RecipientVoiceInfo.
+//
+FVoiceInfo* UVoiceChannel::RecipientVoiceInfo( FVoiceInfo* VoiceInfo, FVoiceInfo& Legacy ) const
+{
+	// Original clients crash on a codec they don't know, so they only ever see an Opus chatter's Speex copy.
+	FVoiceInfo* Own = Connection->Driver->VoiceInfos[VoiceIndex];
+	if( VoiceInfo->VoiceCodec!=CODEC_OPUS || (Own && Own->VoiceCodec==CODEC_OPUS) )
+		return VoiceInfo;
+	Legacy					= *VoiceInfo;
+	Legacy.VoiceCodec		= CODEC_96WB;
+	Legacy.PacketSize		= sizeof(Legacy.LegacyData);
+	Legacy.ServerOptions	&= ~VOICE_SendLegacy;
+	Legacy.PacketData		= VoiceInfo->HasLegacy ? VoiceInfo->LegacyData : NULL;
+	return &Legacy;
 }
 
 //
@@ -1657,10 +1705,22 @@ void UVoiceChannel::ReceivedStatusPacket( FVoiceInfo* InVoiceInfo, EVoicePacketT
 	if( InVoiceInfo->VoiceIndex>=VOICE_MAX_CHATTERS || IsServer!=(PacketType==VOICEPACKET_AckChatter) )
 		return;
 	FVoiceInfo*& VoiceInfo = Connection->Driver->VoiceInfos[ InVoiceInfo->VoiceIndex ];
+	if( PacketType == VOICEPACKET_Duplex )
+	{
+		// Client. Our server tells whether original clients listen and need the Speex copy.
+		if( VoiceInfo && InVoiceInfo->VoiceIndex==VoiceIndex )
+			VoiceInfo->ServerOptions = (VoiceInfo->ServerOptions & ~VOICE_SendLegacy) | (InVoiceInfo->ServerOptions & VOICE_SendLegacy);
+		return;
+	}
 	if( !IsServer && PacketType!=VOICEPACKET_RemoveChatter )
 	{
+		// An Opus frame only needs to fit, so the size can change without breaking older builds of ours.
 		EVoiceCodec Codec = InVoiceInfo->VoiceCodec;
-		if( VoiceInfo || (Codec!=CODEC_48NB && Codec!=CODEC_96WB) || InVoiceInfo->PacketSize!=UAudioSubsystem::CodecPacketSize[CODEC_TO_INDEX(Codec)] )
+		INT PacketSize = InVoiceInfo->PacketSize;
+		UBOOL Valid = Codec==CODEC_OPUS
+			? PacketSize>0 && PacketSize<=UAudioSubsystem::CodecPacketSize[CODEC_TO_INDEX(CODEC_OPUS)]
+			: (Codec==CODEC_48NB || Codec==CODEC_96WB) && PacketSize==UAudioSubsystem::CodecPacketSize[CODEC_TO_INDEX(Codec)];
+		if( VoiceInfo || !Valid )
 			return;
 	}
 
@@ -1750,9 +1810,10 @@ void UVoiceChannel::Destroy()
 		for( INT i=0; i<Connection->Driver->ClientConnections.Num(); i++ )
 		{
 			UVoiceChannel* VoiceChannel = Connection->Driver->ClientConnections(i)->VoiceChannel;
+			FVoiceInfo Legacy;
 			if( VoiceChannel && !VoiceChannel->Closing && VoiceChannel->VoiceIndex<VOICE_MAX_CHATTERS
 			&&	Connection->Driver->VoiceAckMap[VoiceIndex][VoiceChannel->VoiceIndex] != USOCK_Closed )
-				VoiceChannel->SendStatusPacket( VoiceInfo, VOICEPACKET_RemoveChatter );
+				VoiceChannel->SendStatusPacket( VoiceChannel->RecipientVoiceInfo(VoiceInfo, Legacy), VOICEPACKET_RemoveChatter );
 		}
 
 		// [Sender][Recipient]
@@ -1824,11 +1885,7 @@ void UVoiceChannel::ReceivedBunch( FInBunch& Bunch )
 			if( PacketType!=VoiceIndex )
 				break;
 			FVoiceInfo* VoiceInfo = Connection->Driver->VoiceInfos[PacketType];
-			if( !VoiceInfo )
-				break;
-
-			Bunch.Serialize( VoiceInfo->PacketData, VoiceInfo->PacketSize );
-			if( Bunch.IsError() )
+			if( !VoiceInfo || !ReadVoiceFrame(Bunch, VoiceInfo) )
 				break;
 
 			// We must have either an active room or be a logged in admin to transmit.
@@ -1838,6 +1895,7 @@ void UVoiceChannel::ReceivedBunch( FInBunch& Bunch )
 			}
 
 			// Iterate over clients.
+			UBOOL AnyLegacy = 0;
 			for( INT i=Connection->Driver->ClientConnections.Num()-1; i>=0; i-- )
 			{
 				UNetConnection* ClientConnection	= Connection->Driver->ClientConnections(i);
@@ -1850,26 +1908,34 @@ void UVoiceChannel::ReceivedBunch( FInBunch& Bunch )
 					{
 						// Don't send data till connection has been established by the other end as packet size is variable.
 						check( VoiceInfo->VoiceIndex == VoiceIndex );
-						if( Connection->Driver->VoiceAckMap[VoiceInfo->VoiceIndex][VoiceChannel->VoiceIndex] == USOCK_Open )
-							VoiceChannel->SendVoicePacket( VoiceInfo );
+						FVoiceInfo Legacy;
+						FVoiceInfo* Info = VoiceChannel->RecipientVoiceInfo( VoiceInfo, Legacy );
+						AnyLegacy |= Info != VoiceInfo;
+						if( Connection->Driver->VoiceAckMap[VoiceInfo->VoiceIndex][VoiceChannel->VoiceIndex] == USOCK_Open && Info->PacketData )
+							VoiceChannel->SendVoicePacket( Info );
 						else
 						if( Connection->Driver->VoiceAckMap[VoiceInfo->VoiceIndex][VoiceChannel->VoiceIndex] == USOCK_Closed )
-							VoiceChannel->SendStatusPacket( VoiceInfo, VOICEPACKET_AddChatter );
+							VoiceChannel->SendStatusPacket( Info, VOICEPACKET_AddChatter );
 					}
 				}
+			}
+
+			// Decided here rather than on joins and leaves, where the reliable buffer may be full or the channel closing.
+			// A full buffer retries on the next frame.
+			if( AnyLegacy != ((VoiceInfo->ServerOptions & VOICE_SendLegacy) != 0) && NumOutRec < RELIABLE_BUFFER/2 )
+			{
+				VoiceInfo->ServerOptions ^= VOICE_SendLegacy;
+				SendStatusPacket( VoiceInfo, VOICEPACKET_Duplex );
+				debugf( NAME_DevNet, TEXT("Voice slot %i sends Speex: %i"), VoiceIndex, AnyLegacy );
 			}
 		}
 		else
 		{
 			// Client.
 			FVoiceInfo* VoiceInfo = Connection->Driver->VoiceInfos[PacketType];
-			if( !VoiceInfo )
+			if( !VoiceInfo || !ReadVoiceFrame(Bunch, VoiceInfo) )
 				break;
 
-			Bunch.Serialize( VoiceInfo->PacketData, VoiceInfo->PacketSize );
-			if( Bunch.IsError() )
-				break;
-			
 			if( UTexture::__Client && UTexture::__Client->Engine->Audio )
 			{
 				if( !VoiceInfo->VoiceSound )

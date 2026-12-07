@@ -66,6 +66,7 @@ enum EVoiceCodec
 	CODEC_None					= 0,
 	CODEC_48NB					= 1,
 	CODEC_96WB					= 2,
+	CODEC_OPUS					= 4,
 };
 
 // Below is a bitflag so don't add e.g. 3
@@ -74,6 +75,7 @@ enum EVoiceServerOptions
 	VOICE_None					= 0,
 	VOICE_AllowVAD				= 1,
 	VOICE_AllowSpatialization	= 2,
+	VOICE_SendLegacy			= 4,
 };
 
 // Stream types low level audio supports.

@@ -15,10 +15,10 @@ Revision history:
 FAudioCaptureDevice* UAudioSubsystem::CaptureDevice = NULL;
 
 // Lookup tables for codec/ packet size & time and frame size.
-INT UAudioSubsystem::CodecPacketSize[32]	= {    18,    24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
-INT UAudioSubsystem::CodecPacketTime[32]	= {    30,    20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
-INT UAudioSubsystem::CodecFrameSize[32]		= {   240,   320, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
-INT UAudioSubsystem::CodecFrequency[32]		= {  8000, 16000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+INT UAudioSubsystem::CodecPacketSize[32]	= {    18,    24,   120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+INT UAudioSubsystem::CodecPacketTime[32]	= {    30,    20,    20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+INT UAudioSubsystem::CodecFrameSize[32]		= {   240,   320,   320, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+INT UAudioSubsystem::CodecFrequency[32]		= {  8000, 16000, 16000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 //
 // UAudioSubsystem::StaticConstructor

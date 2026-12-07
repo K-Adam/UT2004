@@ -991,8 +991,8 @@ void UNetConnection::HandleClientPlayer( APlayerController *PC )
 	unguard;
 
 	// Request voice channel.
-	// A server that does not allow wideband answers with narrowband.
-	Logf( *FString::Printf(TEXT("OPENVOICE %i"),CODEC_96WB) );
+	// A retail server reads only the number, and one that does not allow wideband answers with narrowband.
+	Logf( *FString::Printf(TEXT("OPENVOICE %i OPUS"),CODEC_96WB) );
 	
 	// Mark this connection as open.
 	check(State==USOCK_Pending);

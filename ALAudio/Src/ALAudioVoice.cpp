@@ -33,6 +33,7 @@ FALVoiceModule::FALVoiceModule( UALAudioSubsystem* InAudioSubsystem )
 	// Initialize encoder state.
 	SpeexEncoder		= NULL;
 	SpeexPreprocessor	= NULL;
+	OpusEnc				= NULL;
 
 	unguard;
 }
@@ -53,6 +54,10 @@ FALVoiceModule::~FALVoiceModule() noexcept(false)
 		speex_bits_destroy( SpeexData );
 	for( TMap<USound*,void*>::TIterator It(SpeexDecoders); It; ++It )
 		speex_decoder_destroy( It.Value() );
+	if( OpusEnc )
+		opus_encoder_destroy( OpusEnc );
+	for( TMap<USound*,FOpusVoice>::TIterator It(OpusDecoders); It; ++It )
+		opus_decoder_destroy( It.Value().Decoder );
 
 	delete SpeexData;
 
@@ -81,15 +86,21 @@ void FALVoiceModule::SetEncoder( EVoiceCodec InVoiceCodec )
 		speex_preprocess_state_destroy( SpeexPreprocessor );
 	SpeexEncoder		= NULL;
 	SpeexPreprocessor	= NULL;
+	if( OpusEnc )
+		opus_encoder_destroy( OpusEnc );
+	OpusEnc				= NULL;
 
 	VoiceCodec = InVoiceCodec;
+
+	// An Opus chatter keeps the Speex WB encoder for the copy original clients get, and its preprocessor.
+	const EVoiceCodec SpeexCodec = VoiceCodec==CODEC_OPUS ? CODEC_96WB : VoiceCodec;
 
 	INT FrameSize,
 		SamplingRate,
 		BitRate;
 
 	// Initialize speex encoder/ denoiser based on codec.
-	switch( VoiceCodec )
+	switch( SpeexCodec )
 	{
 	case CODEC_48NB:
 		SpeexEncoder	= speex_encoder_init(&speex_nb_48k_mode);
@@ -131,9 +142,15 @@ void FALVoiceModule::SetEncoder( EVoiceCodec InVoiceCodec )
 
 	INT		Enable		= 1;
 	FLOAT	AGCLevel	= 18000.f;
+#if __EMSCRIPTEN__
+	// The browser already suppresses noise and levels the microphone, a second pass makes voice watery and pumping.
+	INT		Clean		= 0;
+#else
+	INT		Clean		= 1;
+#endif
 
-	speex_preprocess_ctl( SpeexPreprocessor, SPEEX_PREPROCESS_SET_DENOISE	, &Enable	);
-	speex_preprocess_ctl( SpeexPreprocessor, SPEEX_PREPROCESS_SET_AGC		, &Enable	);
+	speex_preprocess_ctl( SpeexPreprocessor, SPEEX_PREPROCESS_SET_DENOISE	, &Clean	);
+	speex_preprocess_ctl( SpeexPreprocessor, SPEEX_PREPROCESS_SET_AGC		, &Clean	);
 	speex_preprocess_ctl( SpeexPreprocessor, SPEEX_PREPROCESS_SET_VAD		, &Enable	);
 	speex_preprocess_ctl( SpeexPreprocessor, SPEEX_PREPROCESS_SET_AGC_LEVEL	, &AGCLevel );
 
@@ -149,7 +166,20 @@ void FALVoiceModule::SetEncoder( EVoiceCodec InVoiceCodec )
 
 	delete [] Src;
 	delete [] Dst;
-	check( PacketSize == UAudioSubsystem::CodecPacketSize[CODEC_TO_INDEX(VoiceCodec)]);
+	check( PacketSize == UAudioSubsystem::CodecPacketSize[CODEC_TO_INDEX(SpeexCodec)]);
+
+	if( VoiceCodec == CODEC_OPUS )
+	{
+		INT Error = 0;
+		OpusEnc = opus_encoder_create( SamplingRate, 1, OPUS_APPLICATION_VOIP, &Error );
+		check( OpusEnc );
+		opus_encoder_ctl( OpusEnc, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE) );
+		opus_encoder_ctl( OpusEnc, OPUS_SET_BITRATE(24000) );
+		opus_encoder_ctl( OpusEnc, OPUS_SET_COMPLEXITY(10) );
+		// Each frame carries a coarse copy of the previous one, so a listener recovers a single lost packet.
+		opus_encoder_ctl( OpusEnc, OPUS_SET_INBAND_FEC(1) );
+		opus_encoder_ctl( OpusEnc, OPUS_SET_PACKET_LOSS_PERC(10) );
+	}
 
 	unguard;
 }
@@ -271,17 +301,33 @@ INT FALVoiceModule::Encode()
 						AudioSubsystem->Viewport->Actor->myHUD->LastVoiceGainTime	= AudioSubsystem->Viewport->Actor->Level->TimeSeconds;
 					}
 
-					// Compress.
-					speex_bits_reset( SpeexData );
-					speex_encode( SpeexEncoder, Src, SpeexData );
-
-					// Create voice packet.
 					check( VoiceInfo->PacketData );
-					check( VoiceInfo->PacketSize == PacketSize );
-					verify( speex_bits_write( SpeexData, (char*) VoiceInfo->PacketData, PacketSize ) == PacketSize );
+					INT Bytes = PacketSize;
+					BYTE* SpeexOut = VoiceInfo->PacketData;
+					INT SpeexSize = PacketSize;
+					if( VoiceCodec == CODEC_OPUS )
+					{
+						VoiceInfo->OpusLen = opus_encode( OpusEnc, Frame, FrameSize, VoiceInfo->PacketData, VoiceInfo->PacketSize );
+						if( VoiceInfo->OpusLen <= 0 )
+							continue;
+						VoiceInfo->Seq++;
+						// The server asks for the Speex copy while original clients listen.
+						VoiceInfo->HasLegacy = (VoiceInfo->ServerOptions & VOICE_SendLegacy) != 0;
+						SpeexOut = VoiceInfo->HasLegacy ? VoiceInfo->LegacyData : NULL;
+						SpeexSize = sizeof(VoiceInfo->LegacyData);
+						Bytes = 3 + VoiceInfo->OpusLen + (SpeexOut ? sizeof(VoiceInfo->LegacyData) : 0);
+					}
+					else
+						check( VoiceInfo->PacketSize == PacketSize );
+					if( SpeexOut )
+					{
+						speex_bits_reset( SpeexData );
+						speex_encode( SpeexEncoder, Src, SpeexData );
+						verify( speex_bits_write( SpeexData, (char*) SpeexOut, SpeexSize ) == SpeexSize );
+					}
 
 					// Send voice packet to server.
-					VoiceBandwidth = PacketSize * UAudioSubsystem::CodecFrequency[CODEC_TO_INDEX(VoiceCodec)] / FrameSize;
+					VoiceBandwidth = Bytes * UAudioSubsystem::CodecFrequency[CODEC_TO_INDEX(VoiceCodec)] / FrameSize;
 					VoiceChannel->SendVoicePacket( VoiceInfo );
 
 					EncodedPackets++;
@@ -314,9 +360,32 @@ UBOOL FALVoiceModule::Decode( FVoiceInfo* VoiceInfo )
 	INT		PlayerID		= VoiceInfo->PlayerID;
 	BYTE*	PacketData		= VoiceInfo->PacketData;
 	void*	SpeexDecoder	= SpeexDecoders.FindRef( VoiceSound );
+	// A freed sound's address can come back with another codec.
+	FOpusVoice* Opus		= VoiceSound->VoiceCodec==CODEC_OPUS ? OpusDecoders.Find( VoiceSound ) : NULL;
 
 	check(VoiceSound);
 
+	if( VoiceSound->VoiceCodec == CODEC_OPUS )
+	{
+		if( PacketData && !Opus )
+		{
+			FOpusVoice Voice;
+			INT Error	= 0;
+			Voice.Decoder	= opus_decoder_create( UAudioSubsystem::CodecFrequency[CODEC_TO_INDEX(CODEC_OPUS)], 1, &Error );
+			// The first packet of a burst only starts the source, the next one recovers it.
+			Voice.Expected	= VoiceInfo->Seq;
+			if( !Voice.Decoder )
+				return 0;
+			Opus = &OpusDecoders.Set( VoiceSound, Voice );
+		}
+		else if( !PacketData && Opus )
+		{
+			opus_decoder_destroy( Opus->Decoder );
+			OpusDecoders.Remove( VoiceSound );
+			Opus = NULL;
+		}
+	}
+	else
 	if( PacketData && !SpeexDecoder )
 	{
 		INT Mode			= 3,
@@ -425,8 +494,9 @@ UBOOL FALVoiceModule::Decode( FVoiceInfo* VoiceInfo )
 				10.f, 1000000.f );
 			AudioSubsystem->UAudioSubsystem::PlaySound( VoicePawn, SLOT_None, VoiceSound, Location, 1.f, Radius, 1.f, Flags, 0 );
 	
-			// Reset decoder to avoid popping.
-			speex_decoder_ctl( SpeexDecoder, SPEEX_RESET_STATE, NULL );
+			// Reset decoder to avoid popping. Opus conceals the gap itself.
+			if( SpeexDecoder )
+				speex_decoder_ctl( SpeexDecoder, SPEEX_RESET_STATE, NULL );
 		}
 
 		// One frame latency as PlaySound queues (or to sound more American, lines up) to be played sounds.
@@ -464,26 +534,34 @@ UBOOL FALVoiceModule::Decode( FVoiceInfo* VoiceInfo )
 		check(VoiceSound);
 		check(PacketData);
 		check(SpeexData);
-		check(SpeexDecoder);
-		check(VoiceSound->VoiceCodec == CODEC_48NB || VoiceSound->VoiceCodec == CODEC_96WB);
+		check(Opus || SpeexDecoder);
+		check(VoiceSound->VoiceCodec == CODEC_48NB || VoiceSound->VoiceCodec == CODEC_96WB || VoiceSound->VoiceCodec == CODEC_OPUS);
 
 		INT		FrameSize			= UAudioSubsystem::CodecFrameSize[CODEC_TO_INDEX(VoiceSound->VoiceCodec)];
-		FLOAT*	FDest				= new FLOAT[FrameSize];
-		SHORT*	SDest				= new SHORT[FrameSize];
+		INT		Samples				= FrameSize;
+		SHORT	SDest[4 * 320];
 		INT&	BufferQueueIndex	= Source->Buffer->BufferQueueIndex;
 		INT&	BufferUnqueueIndex	= Source->Buffer->BufferUnqueueIndex;
+		check( 4 * FrameSize <= ARRAY_COUNT(SDest) );
 
 		// Decode.
 		guard(Decode);
-		// The packet size comes from the network, so never read past either buffer.
-		speex_bits_read_from( SpeexData, (char*) PacketData, Min( VoiceInfo->PacketSize, UAudioSubsystem::CodecPacketSize[CODEC_TO_INDEX(VoiceSound->VoiceCodec)] ) );
-		if( speex_decode( SpeexDecoder, SpeexData, FDest ) != 0 )
-			appMemzero( FDest, FrameSize * sizeof(FLOAT) );
+		if( Opus )
+			Samples = DecodeOpus( *Opus, VoiceInfo, SDest, FrameSize );
+		else
+		{
+			FLOAT FDest[320];
+			check( FrameSize <= ARRAY_COUNT(FDest) );
+			// The packet size comes from the network, so never read past either buffer.
+			speex_bits_read_from( SpeexData, (char*) PacketData, Min( VoiceInfo->PacketSize, UAudioSubsystem::CodecPacketSize[CODEC_TO_INDEX(VoiceSound->VoiceCodec)] ) );
+			if( speex_decode( SpeexDecoder, SpeexData, FDest ) != 0 )
+				appMemzero( FDest, FrameSize * sizeof(FLOAT) );
+			for( INT i=0; i<FrameSize; i++ )
+				SDest[i] = Clamp( FDest[i], -32767.f, 32767.f );
+		}
 		unguard;
-
-		// Float to int.
-		for( INT i=0; i<FrameSize; i++ )
-			SDest[i] = Clamp( FDest[i], -32767.f, 32767.f );
+		if( !Samples )
+			return 0;
 
 		// Unqueue buffers as necessary.
 		guard(UnqueueBuffers);
@@ -499,7 +577,7 @@ UBOOL FALVoiceModule::Decode( FVoiceInfo* VoiceInfo )
 
 		// Queue data (note that queue index should always point to an already processed (and hence unqueued) buffer).		
 		guard(QueueBuffers);
-		UALAudioSubsystem::alBufferData( Source->Buffer->BufferIds(BufferQueueIndex), AL_FORMAT_MONO16, SDest, FrameSize * sizeof(SHORT), UAudioSubsystem::CodecFrequency[CODEC_TO_INDEX(VoiceSound->VoiceCodec)] );
+		UALAudioSubsystem::alBufferData( Source->Buffer->BufferIds(BufferQueueIndex), AL_FORMAT_MONO16, SDest, Samples * sizeof(SHORT), UAudioSubsystem::CodecFrequency[CODEC_TO_INDEX(VoiceSound->VoiceCodec)] );
 		UALAudioSubsystem::alSourceQueueBuffers( Source->SourceId, 1, &Source->Buffer->BufferIds(BufferQueueIndex) );
 		++BufferQueueIndex %= Source->Buffer->BufferIds.Num();
 		unguard;
@@ -510,12 +588,18 @@ UBOOL FALVoiceModule::Decode( FVoiceInfo* VoiceInfo )
 			Source->Play();
 		unguard;
 
-		delete [] FDest;
-		delete [] SDest;
 		return 1;
 	}
 	else
 	{
+		// The queue is full, so this frame is dropped rather than concealed later.
+		if( Opus )
+		{
+			const BYTE Late = Opus->Expected - VoiceInfo->Seq;
+			if( Late<1 || Late>16 )
+				Opus->Expected = VoiceInfo->Seq + 1;
+		}
+
 		// Start playing again so buffers can become processed.
 		guard(PlayStoppedSource);
 		if( Idle )
@@ -526,6 +610,28 @@ UBOOL FALVoiceModule::Decode( FVoiceInfo* VoiceInfo )
 	unguard;
 
 	unguard;
+}
+
+//
+//	FALVoiceModule::DecodeOpus.
+//
+INT FALVoiceModule::DecodeOpus( FOpusVoice& Voice, const FVoiceInfo* VoiceInfo, SHORT* Dest, INT FrameSize )
+{
+	// Up to four frames: two concealed, one recovered from this packet's FEC data and the packet itself.
+	const BYTE Late = Voice.Expected - VoiceInfo->Seq;
+	const BYTE Lost = VoiceInfo->Seq - Voice.Expected;
+	if( Late>=1 && Late<=16 )
+		return 0;
+	Voice.Expected = VoiceInfo->Seq + 1;
+
+	INT Samples = 0;
+	if( Lost>=1 && Lost<=16 )
+	{
+		for( INT i=Min<INT>(Lost-1,2); i>0; i-- )
+			Samples += Max( opus_decode( Voice.Decoder, NULL, 0, Dest+Samples, FrameSize, 0 ), 0 );
+		Samples += Max( opus_decode( Voice.Decoder, VoiceInfo->PacketData, VoiceInfo->OpusLen, Dest+Samples, FrameSize, 1 ), 0 );
+	}
+	return Samples + Max( opus_decode( Voice.Decoder, VoiceInfo->PacketData, VoiceInfo->OpusLen, Dest+Samples, FrameSize, 0 ), 0 );
 }
 
 //
