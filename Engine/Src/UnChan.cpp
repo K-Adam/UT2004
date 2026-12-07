@@ -1717,8 +1717,8 @@ void UVoiceChannel::ReceivedStatusPacket( FVoiceInfo* InVoiceInfo, EVoicePacketT
 	else
 	if( PacketType == VOICEPACKET_AckChatter )
 	{
-		// Server.
-		if( VoiceIndex<VOICE_MAX_CHATTERS && Connection->Driver->VoiceAckMap[InVoiceInfo->VoiceIndex][VoiceIndex] == USOCK_Pending )
+		// Server. A late ack for the slot's previous chatter must not open the pair.
+		if( VoiceIndex<VOICE_MAX_CHATTERS && VoiceInfo && VoiceInfo->PlayerID==InVoiceInfo->PlayerID && Connection->Driver->VoiceAckMap[InVoiceInfo->VoiceIndex][VoiceIndex] == USOCK_Pending )
 			Connection->Driver->VoiceAckMap[InVoiceInfo->VoiceIndex][VoiceIndex] = USOCK_Open;
 	}
 
@@ -1746,15 +1746,18 @@ void UVoiceChannel::Destroy()
 		// Server.
 		FVoiceInfo*& VoiceInfo = Connection->Driver->VoiceInfos[VoiceIndex];
 
+		// Whoever takes the slot next must not inherit this chatter's codec and packet size on the clients.
 		for( INT i=0; i<Connection->Driver->ClientConnections.Num(); i++ )
 		{
 			UVoiceChannel* VoiceChannel = Connection->Driver->ClientConnections(i)->VoiceChannel;
-			if( VoiceInfo && VoiceChannel && (Connection->Driver->VoiceAckMap[VoiceInfo->VoiceIndex][VoiceIndex] != USOCK_Closed) )
+			if( VoiceChannel && !VoiceChannel->Closing && VoiceChannel->VoiceIndex<VOICE_MAX_CHATTERS
+			&&	Connection->Driver->VoiceAckMap[VoiceIndex][VoiceChannel->VoiceIndex] != USOCK_Closed )
 				VoiceChannel->SendStatusPacket( VoiceInfo, VOICEPACKET_RemoveChatter );
-		}			
+		}
 
+		// [Sender][Recipient]
 		for( INT i=0; i<VOICE_MAX_CHATTERS; i++ )
-			Connection->Driver->VoiceAckMap[i][VoiceIndex] = USOCK_Closed; // [Sender][Recipient]
+			Connection->Driver->VoiceAckMap[VoiceIndex][i] = Connection->Driver->VoiceAckMap[i][VoiceIndex] = USOCK_Closed;
 
 		delete [] VoiceInfo->PacketData;
 		VoiceInfo->PacketData	= NULL;
