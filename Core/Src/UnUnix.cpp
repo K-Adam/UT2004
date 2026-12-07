@@ -1166,6 +1166,14 @@ static pid_t mainPID;
 static INT AlreadyAborting	= 0;
 static INT SignalExit		= 0;
 static INT SignalCritical	= 0;
+static DOUBLE SignalExitTime	= 0;
+
+static DOUBLE SignalClock()
+{
+	timespec Now;
+	clock_gettime( CLOCK_MONOTONIC, &Now );
+	return Now.tv_sec + Now.tv_nsec * 1e-9;
+}
 
 static void HandleSignal( int Signal )
 {
@@ -1216,6 +1224,15 @@ static void HandleSignal( int Signal )
 			sig_text = "Signal: UNKNOWN SIGNAL [%i]";
 			SignalCritical++;
 			break;
+	}
+
+	// Process managers often signal the child and then its whole group. That copy must not abort the clean exit the first one began.
+	if ( SignalExit == 1 && !SignalCritical && !GIsRequestingExit )
+		SignalExitTime = SignalClock();
+	else if ( SignalExit > 1 && !SignalCritical && SignalExitTime > 0 && SignalClock() - SignalExitTime < 1.0 )
+	{
+		SignalExit--;
+		return;
 	}
 
 	if ( (SignalCritical > 0) || (SignalExit > 1) )
