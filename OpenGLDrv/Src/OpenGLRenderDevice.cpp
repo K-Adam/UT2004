@@ -406,6 +406,10 @@ UBOOL UOpenGLRenderDevice::InitContext()
 	glPixelStorei(GL_PACK_ALIGNMENT,1);
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_SCISSOR_TEST);
+#ifndef __EMSCRIPTEN__
+	// WebGL 2 always restarts at the highest index and refuses the enum. Without it ANGLE checks each draw's indices for that value.
+	glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+#endif
 	// Attributes a stream lacks read these, D3D treats missing vertex colours as white.
 	glVertexAttrib4f(GLA_Diffuse,1.f,1.f,1.f,1.f);
 	glVertexAttrib4f(GLA_Specular,1.f,1.f,1.f,1.f);
