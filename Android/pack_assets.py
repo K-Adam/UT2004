@@ -1,7 +1,7 @@
 """Packs the System and script files into APK assets as one .xz per file plus manifest.txt.
 
 The APK zip only offers deflate, xz at its strongest preset makes the APK about a fifth smaller.
-SDLLaunch unpacks the files on first run, because the engine reads them with fopen.
+SDLLaunch unpacks the files whose line in the manifest changed, because the engine reads them with fopen.
 """
 import argparse
 import hashlib
@@ -45,10 +45,11 @@ def main():
     files = collect(a.source, a.scripts, 'UT2004/')
 
     jobs = []
-    stamp = hashlib.sha256(repr(OVERRIDES).encode())
+    lines = []
     for src, rel in files:
         st = os.stat(src)
-        stamp.update(('%s %d %d\n' % (rel, st.st_size, st.st_mtime_ns)).encode())
+        # Content, not file times, so a fresh checkout doesn't make every device unpack all files again.
+        lines.append('%s %s\n' % (hashlib.sha256(read(src, rel, OVERRIDES)).hexdigest()[:16], rel))
         out = os.path.join(a.out, rel + '.xz')
         # Overridden files are small and follow edits to this script.
         if rel in OVERRIDES or not os.path.exists(out) or os.stat(out).st_mtime_ns != st.st_mtime_ns:
@@ -68,7 +69,7 @@ def main():
             if i % 50 == 0 or i == len(jobs):
                 print('  %d/%d' % (i, len(jobs)), flush=True)
 
-    manifest = stamp.hexdigest() + '\n' + ''.join(rel + '\n' for _, rel in files)
+    manifest = ''.join(lines)
     path = os.path.join(a.out, 'manifest.txt')
     if not os.path.exists(path) or open(path, newline='').read() != manifest:
         with open(path, 'w', newline='\n') as f:

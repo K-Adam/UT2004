@@ -9,6 +9,10 @@
 #pragma pack(pop)
 #include <errno.h>
 #include <unistd.h>
+#include <string>
+#include <string_view>
+#include <unordered_set>
+#include <vector>
 
 // Android has one window, so SDLDrv takes this one over and the logo stays up until the game draws.
 // It gets the GL ES 3 context OpenGLDrv asks for, so the window's EGL config suits that one too.
@@ -87,47 +91,54 @@ static bool ExtractAsset(const char* Rel, const char* Dest, lzma_stream& Strm)
     return Ok;
 }
 
-// The engine reads its files with fopen, which can't see into the APK, so they are unpacked once per APK build.
+// The engine reads its files with fopen, which can't see into the APK, so the ones a new APK changed are unpacked.
 bool ExtractAssets(const char* Root)
 {
     char* Manifest = (char*)SDL_LoadFile("manifest.txt", NULL);
-    char* Rel = Manifest ? SDL_strchr(Manifest, '\n') : NULL;
-    if (!Rel)
+    if (!Manifest || !*Manifest)
         return AndroidFail("The APK has no %s, it was built without assets.", "manifest.txt");
-    *Rel++ = 0;
 
     char StampPath[1024];
     SDL_snprintf(StampPath, sizeof(StampPath), "%s/assets.stamp", Root);
     char* Stamp = (char*)SDL_LoadFile(StampPath, NULL);
-    bool Ok = Stamp && SDL_strcmp(Stamp, Manifest) == 0;
-    SDL_free(Stamp);
-    if (Ok)
+    if (Stamp && SDL_strcmp(Stamp, Manifest) == 0)
     {
+        SDL_free(Stamp);
         SDL_free(Manifest);
         return true;
     }
 
-    INT Total = 0;
-    for (const char* C = Rel; *C; C++)
-        Total += *C == '\n';
+    // Each line is "<content hash> <file>", so a line the last unpack wrote needs nothing.
+    // The lines are what the APK shipped, not what is on disk: a file the game deleted stays deleted,
+    // it drops the cache records of the maps it doesn't have.
+    std::unordered_set<std::string_view> Unpacked;
+    std::string_view Rest(Stamp ? Stamp : "");
+    for (size_t End; (End = Rest.find('\n')) != std::string_view::npos; Rest.remove_prefix(End + 1))
+        Unpacked.insert(Rest.substr(0, End));
+    std::vector<std::string> Changed;
+    Rest = Manifest;
+    for (size_t End; (End = Rest.find('\n')) != std::string_view::npos; Rest.remove_prefix(End + 1))
+    {
+        std::string_view Entry = Rest.substr(0, End);
+        if (!Unpacked.count(Entry))
+            Changed.emplace_back(Entry.substr(Entry.find(' ') + 1));
+    }
+    SDL_free(Stamp);
 
     lzma_stream Strm = LZMA_STREAM_INIT;
-    Ok = true;
-    for (INT Done = 0; Ok && !SetupQuit && *Rel; Done++)
+    bool Ok = true;
+    for (size_t i = 0; Ok && !SetupQuit && i < Changed.size(); i++)
     {
-        char* End = SDL_strchr(Rel, '\n');
-        *End = 0;
-        DrawProgress("Unpacking game files", (float)Done / Total);
+        DrawProgress("Unpacking game files", (float)i / Changed.size());
         char Dest[1024];
-        SDL_snprintf(Dest, sizeof(Dest), "%s/%s", Root, Rel);
-        Ok = ExtractAsset(Rel, Dest, Strm);
+        SDL_snprintf(Dest, sizeof(Dest), "%s/%s", Root, Changed[i].c_str());
+        Ok = ExtractAsset(Changed[i].c_str(), Dest, Strm);
         if (!Ok)
-            AndroidFail("Couldn't unpack %s. Is the device out of storage?", Rel);
-        Rel = End + 1;
+            AndroidFail("Couldn't unpack %s. Is the device out of storage?", Changed[i].c_str());
     }
     lzma_end(&Strm);
 
-    // Written last, so an interrupted unpack starts over on the next launch.
+    // Written last, so an interrupted unpack does the changed files again on the next launch.
     Ok = Ok && !SetupQuit;
     if (Ok)
         SDL_SaveFile(StampPath, Manifest, SDL_strlen(Manifest));
