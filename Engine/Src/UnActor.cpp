@@ -2951,17 +2951,78 @@ public:
 	}
 };
 
+// Retail behind view aims along the pawn rotation, whose pitch is 0 while walking, so every shot goes level.
+class UBehindViewAim : public APlayerController
+{
+public:
+	void Run( FFrame& Stack, RESULT_DECL )
+	{
+		UBOOL Lift = bBehindView && Pawn && !Pawn->IsA(AVehicle::StaticClass());
+		if( Lift )
+			bBehindView = 0;
+		ProcessInternal( Stack, Result );
+		if( Lift )
+			bBehindView = 1;
+	}
+};
+
+// Retail behind view puts the camera on the aim line, so the pawn covers the crosshair. The camera goes over a
+// shoulder instead and turns to where the aim line hits, which keeps the crosshair on the shot.
+class UShoulderCamera : public APlayerController
+{
+public:
+	void Run( FFrame& Stack, RESULT_DECL )
+	{
+		struct FParms { FVector CameraLocation; FRotator CameraRotation; FLOAT Dist; };
+		FParms& Parms = *(FParms*)Stack.Locals;
+		FLOAT Dist = Parms.Dist + CameraDeltaRad;
+		ProcessInternal( Stack, Result );
+		if( !Pawn || ViewTarget!=Pawn || Pawn->IsA(AVehicle::StaticClass()) || !CameraDeltaRotation.IsZero() || !CameraSwivel.IsZero() )
+			return;
+
+		const FLOAT ShoulderSide = 40.f, ShoulderUp = 20.f, MinAimDist = 512.f;
+		const FVector Extent(10.f,10.f,10.f);
+		FRotator Aim = Rotation;
+		Aim.Roll = 0;
+		FCoords Axes = GMath.UnitCoords / Aim;
+		FVector Eye = Pawn->Location + FVector(0.f,0.f,Pawn->EyeHeight);
+
+		FCheckResult Hit(1.f);
+		FVector Shoulder = Eye + (Handedness<0.f ? -ShoulderSide : ShoulderSide) * Axes.YAxis + ShoulderUp * Axes.ZAxis;
+		if( !XLevel->SingleLineCheck( Hit, Pawn, Shoulder, Eye, TRACE_World, Extent ) )
+			Shoulder = Hit.Location;
+		FVector Camera = Shoulder - Dist * Axes.XAxis;
+		if( !XLevel->SingleLineCheck( Hit, Pawn, Camera, Shoulder, TRACE_World, Extent ) )
+			Camera = Hit.Location;
+
+		FVector Target = Eye + 10000.f * Axes.XAxis;
+		if( !XLevel->SingleLineCheck( Hit, Pawn, Target, Eye, TRACE_ProjTargets ) )
+			Target = Hit.Location;
+		if( ((Target - Eye) | Axes.XAxis) < MinAimDist )
+			Target = Eye + MinAimDist * Axes.XAxis;
+
+		Parms.CameraLocation = Camera;
+		Parms.CameraRotation = (Target - Camera).Rotation();
+	}
+};
+
 static void (*NextBind)( UFunction* Function );
 
-static void BindVoiceIDOverflow( UFunction* Function )
+static void BindScriptFixes( UFunction* Function )
 {
 	if( NextBind )
 		NextBind( Function );
 	if( Function->GetOwnerClass()==AGameReplicationInfo::StaticClass() && !appStricmp( Function->GetName(), TEXT("AddPRI") ) )
 		Function->Func = (Native)&UVoiceIDOverflow::Run;
+	if( Function->GetOuter()!=APlayerController::StaticClass() )
+		return;
+	if( !appStricmp( Function->GetName(), TEXT("AdjustAim") ) || !appStricmp( Function->GetName(), TEXT("GetViewRotation") ) )
+		Function->Func = (Native)&UBehindViewAim::Run;
+	else if( !appStricmp( Function->GetName(), TEXT("CalcBehindView") ) )
+		Function->Func = (Native)&UShoulderCamera::Run;
 }
 
-static INT InstallVoiceIDOverflow = (NextBind = GBindScriptFunction, GBindScriptFunction = BindVoiceIDOverflow, 0);
+static INT InstallScriptFixes = (NextBind = GBindScriptFunction, GBindScriptFunction = BindScriptFixes, 0);
 
 /*-----------------------------------------------------------------------------
 	The end.

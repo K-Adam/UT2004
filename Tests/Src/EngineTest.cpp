@@ -194,6 +194,37 @@ TEST( Engine, MaxPlayersAboveRetailLimit )
 	EXPECT_EQ( 1, ZeroIDs );
 }
 
+TEST( Engine, BehindViewAimsAtTheCrosshair )
+{
+	Travel( DeathmatchURL );
+	AGameInfo* Game = GTestEngine->GLevel->GetLevelInfo()->Game;
+	ASSERT_TRUE( Game );
+	FString Error;
+	APlayerController* PC = Game->eventLogin( TEXT(""), TEXT("?Name=Viewer"), Error );
+	ASSERT_TRUE( PC ) << TCHAR_TO_ANSI(*Error);
+	Game->ProcessEvent( Game->FindFunctionChecked( FName(TEXT("RestartPlayer")) ), &PC );
+	APawn* Pawn = PC->Pawn;
+	ASSERT_TRUE( Pawn );
+
+	PC->bBehindView = 1;
+	PC->Rotation = FRotator( 65536-1500, 12000, 0 );
+	AActor* ViewActor = NULL;
+	FVector Camera = PC->Location;
+	FRotator CameraRotation = PC->Rotation;
+	PC->eventPlayerCalcView( ViewActor, Camera, CameraRotation );
+
+	FVector Eye = Pawn->Location + FVector(0.f,0.f,Pawn->EyeHeight);
+	FVector Aim = PC->Rotation.Vector(), View = CameraRotation.Vector();
+	FVector Normal = (Aim ^ View).SafeNormal();
+	EXPECT_LT( Abs((Camera - Eye) | Normal), 1.f ) << "the crosshair is off the aim line";
+	FVector ToPawn = Eye - Camera;
+	EXPECT_GT( (ToPawn - (ToPawn | View) * View).Size(), Pawn->CollisionRadius ) << "the pawn covers the crosshair";
+
+	FRotator ViewRotation;
+	PC->ProcessEvent( PC->FindFunctionChecked( FName(TEXT("GetViewRotation")) ), &ViewRotation );
+	EXPECT_EQ( PC->Rotation.Pitch, ViewRotation.Pitch );
+}
+
 TEST( Engine, MapChangesDoNotLeak )
 {
 	const INT Changes = 10;
