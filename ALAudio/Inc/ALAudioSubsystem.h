@@ -30,6 +30,9 @@ Revision history:
 
 #define DYNAMIC_BIND 1
 
+// ALC_SOFT_system_events, which the system OpenAL headers on older Linux lack.
+typedef void (CDECL *ALEventProc)(ALCenum EventType, ALCenum DeviceType, ALCdevice* Device, ALCsizei Length, const ALCchar* Message, void* UserParam);
+
 #if SUPPORTS_EAX
 typedef ALenum (*EAXSet)(const GUID*, ALuint, ALuint, ALvoid*, ALuint);
 typedef ALenum (*EAXGet)(const GUID*, ALuint, ALuint, ALvoid*, ALuint);
@@ -151,6 +154,9 @@ class ALAUDIO_API UALAudioSubsystem : public UAudioSubsystem
 	void FindProc( void*& ProcAddress, char* Name, char* SupportName, UBOOL& Supports, UBOOL AllowExt, UBOOL IsALC );
 	void FindProcs( UBOOL AllowExt );
 	UBOOL FindExt( const TCHAR* Name, UBOOL IsALC );
+#if !__EMSCRIPTEN__
+	void FollowDefaultDevice();
+#endif
 
 	// OpenAL
 #if DYNAMIC_BIND

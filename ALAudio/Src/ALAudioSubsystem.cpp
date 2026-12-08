@@ -60,6 +60,28 @@ static bool OnVisibilityChange( int, const EmscriptenVisibilityChangeEvent* Even
 }
 #endif
 
+static ALint DeviceAttributes[] = { ALC_FREQUENCY, 44100, 0 };
+
+#if !__EMSCRIPTEN__
+#include <atomic>
+#include "AL/alext.h"
+
+#ifndef ALC_SOFT_system_events
+#define ALC_PLAYBACK_DEVICE_SOFT					0x19D4
+#define ALC_EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT	0x19D6
+#endif
+
+static const ALCenum DefaultDeviceEvent = ALC_EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT;
+static std::atomic<bool> DefaultDeviceChanged{ false };
+
+// Runs on an OpenAL thread.
+static void CDECL OnDeviceEvent( ALCenum EventType, ALCenum DeviceType, ALCdevice*, ALCsizei, const ALCchar*, void* )
+{
+	if( EventType == ALC_EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT && DeviceType == ALC_PLAYBACK_DEVICE_SOFT )
+		DefaultDeviceChanged = true;
+}
+#endif
+
 #if SUPPORTS_EAX
 // The below two headers are not standard EAX SDK headers!
 #include "eax3.h"
@@ -200,6 +222,10 @@ void UALAudioSubsystem::Shutdown()
 		SetDevicePaused( 0 );
 		VisibilityDevice = NULL;
 #endif
+#if !__EMSCRIPTEN__
+		if( SUPPORTS_ALC_SOFT_system_events && SUPPORTS_ALC_SOFT_reopen_device )
+			alcEventCallbackSOFT( NULL, NULL );
+#endif
 		alcCloseDevice( SoundDevice );
 
 		SetViewport(NULL);
@@ -314,9 +340,8 @@ UBOOL UALAudioSubsystem::Init()
 		return 0;
 	}
 
-	ALint Caps[] = { ALC_FREQUENCY, 44100, 0 };
 	guard(alcCreateContext);
-	SoundContext = alcCreateContext( SoundDevice, Caps );
+	SoundContext = alcCreateContext( SoundDevice, DeviceAttributes );
 	unguard;
 	if( !SoundContext )
 	{
@@ -346,6 +371,16 @@ UBOOL UALAudioSubsystem::Init()
 	unguard;
 
 	FindProcs( 1 );
+
+#if !__EMSCRIPTEN__
+	// The device is opened as the default, and OpenAL Soft does not move it when the default changes.
+	if( SUPPORTS_ALC_SOFT_system_events && SUPPORTS_ALC_SOFT_reopen_device )
+	{
+		DefaultDeviceChanged = false;
+		alcEventCallbackSOFT( OnDeviceEvent, NULL );
+		alcEventControlSOFT( 1, &DefaultDeviceEvent, ALC_TRUE );
+	}
+#endif
 
 	// No channels, no sound.
 	if ( MaxChannels <= 4 )
@@ -644,6 +679,40 @@ INT UALAudioSubsystem::SeekStream( INT Handle, FLOAT Time )
 	unguard;
 }
 
+#if !__EMSCRIPTEN__
+//
+//	UALAudioSubsystem::FollowDefaultDevice
+//
+void UALAudioSubsystem::FollowDefaultDevice()
+{
+	guard(UALAudioSubsystem::FollowDefaultDevice);
+	if( !SUPPORTS_ALC_SOFT_reopen_device )
+		return;
+
+	// Opening a device stalls the game thread, and plugging one in raises the event anyway.
+	static DOUBLE LastReopenTry = 0.0;
+	static UBOOL ReopenFailed = 0;
+	ALint Connected = ALC_TRUE;
+	alcGetIntegerv( SoundDevice, ALC_CONNECTED, 1, &Connected );
+	UBOOL Changed = DefaultDeviceChanged.exchange( false );
+	if( !Changed && (Connected || appSeconds() - LastReopenTry < 5.0) )
+		return;
+
+	LastReopenTry = appSeconds();
+	if( alcReopenDeviceSOFT( SoundDevice, NULL, DeviceAttributes ) )
+	{
+		debugf( NAME_Init, TEXT("ALAudio: moved to %s"), appFromAnsi((ANSICHAR*)alcGetString( SoundDevice, ALC_ALL_DEVICES_SPECIFIER )) );
+		ReopenFailed = 0;
+	}
+	else if( !ReopenFailed )
+	{
+		debugf( NAME_Init, TEXT("ALAudio: reopening the playback device failed") );
+		ReopenFailed = 1;
+	}
+	unguard;
+}
+#endif
+
 //
 //	UALAudioSubsystem::Update
 //
@@ -656,6 +725,8 @@ UBOOL UALAudioSubsystem::Update( FSceneNode* SceneNode )
 #if __EMSCRIPTEN__
 	// Before the early return, so music keeps playing while nothing is viewed.
 	StreamManager->ReadChunks();
+#else
+	FollowDefaultDevice();
 #endif
 
 	// Update.

@@ -100,6 +100,15 @@ ALC_PROC(_ALC_EXT_capture,ALvoid,alcCaptureStart,(ALCdevice *device))
 ALC_PROC(_ALC_EXT_capture,ALvoid,alcCaptureStop,(ALCdevice *device))
 ALC_PROC(_ALC_EXT_capture,ALvoid,alcCaptureSamples,(ALCdevice *device, ALvoid *buf, ALsizei samps))
 
+#if !__EMSCRIPTEN__
+ALC_EXT(_ALC_SOFT_reopen_device)
+ALC_PROC(_ALC_SOFT_reopen_device,ALCboolean,alcReopenDeviceSOFT,(ALCdevice *device, const ALCchar *deviceName, const ALCint *attribs))
+
+ALC_EXT(_ALC_SOFT_system_events)
+ALC_PROC(_ALC_SOFT_system_events,ALCboolean,alcEventControlSOFT,(ALCsizei count, const ALCenum *events, ALCboolean enable))
+ALC_PROC(_ALC_SOFT_system_events,void,alcEventCallbackSOFT,(ALEventProc callback, void *userParam))
+#endif
+
 #endif
 
 /*-----------------------------------------------------------------------------
