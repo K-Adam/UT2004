@@ -3,12 +3,12 @@ class FixInputSettings extends UT2K4Tab_IForceSettings;
 var automated GUISectionBackground i_BG4;
 var automated moComboBox co_VirtualJoystick;
 var automated moCheckBox ch_Gyro, ch_PadInvertY, ch_VJSwap, ch_VJSwipe;
-var automated moSlider sl_VJScale;
+var automated moSlider sl_VJScale, sl_PadLook;
 var() localized string VirtualJoystickText[3];
 
 var int iVJ;
 var bool bGyro, bPadInvertY, bVJSwap, bVJSwipe;
-var float fVJScale;
+var float fVJScale, fPadLook;
 
 const VIEWPORT = "ini:Engine.Engine.ViewportManager";
 
@@ -32,6 +32,7 @@ event InitComponent(GUIController MyController, GUIComponent MyOwner)
 	i_BG1.ManageComponent(co_VirtualJoystick);
 	i_BG1.ManageComponent(ch_Gyro);
 	i_BG1.ManageComponent(ch_PadInvertY);
+	i_BG1.ManageComponent(sl_PadLook);
 
 	i_BG4.ManageComponent(sl_VJScale);
 	i_BG4.ManageComponent(ch_VJSwap);
@@ -67,6 +68,10 @@ function InternalOnLoadINI(GUIComponent Sender, string s)
 		bPadInvertY = bool(PC.ConsoleCommand("get" @ VIEWPORT @ "PadInvertY"));
 		ch_PadInvertY.SetComponentValue(bPadInvertY, true);
 		break;
+	case sl_PadLook:
+		fPadLook = float(PC.ConsoleCommand("get" @ VIEWPORT @ "PadLookSensitivity"));
+		sl_PadLook.SetComponentValue(fPadLook, true);
+		break;
 	case sl_VJScale:
 		fVJScale = float(PC.ConsoleCommand("get" @ VIEWPORT @ "VirtualJoystickScale"));
 		sl_VJScale.SetComponentValue(fVJScale, true);
@@ -98,6 +103,9 @@ function InternalOnChange(GUIComponent Sender)
 	case ch_PadInvertY:
 		bPadInvertY = ch_PadInvertY.IsChecked();
 		break;
+	case sl_PadLook:
+		fPadLook = sl_PadLook.GetValue();
+		break;
 	case sl_VJScale:
 		fVJScale = sl_VJScale.GetValue();
 		break;
@@ -120,6 +128,7 @@ function SaveSettings()
 	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualJoystick" @ iVJ);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "PadGyro" @ bGyro);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "PadInvertY" @ bPadInvertY);
+	PC.ConsoleCommand("set" @ VIEWPORT @ "PadLookSensitivity" @ fPadLook);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualJoystickScale" @ fVJScale);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualJoystickSwap" @ bVJSwap);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualJoystickSwipe" @ bVJSwipe);
@@ -133,6 +142,7 @@ function ResetClicked()
 	ViewportClass.static.ResetConfig("VirtualJoystick");
 	ViewportClass.static.ResetConfig("PadGyro");
 	ViewportClass.static.ResetConfig("PadInvertY");
+	ViewportClass.static.ResetConfig("PadLookSensitivity");
 	ViewportClass.static.ResetConfig("VirtualJoystickScale");
 	ViewportClass.static.ResetConfig("VirtualJoystickSwap");
 	ViewportClass.static.ResetConfig("VirtualJoystickSwipe");
@@ -219,6 +229,23 @@ defaultproperties
 	End Object
 	ch_PadInvertY=PadInvertYCheck
 
+	Begin Object class=moSlider Name=PadLookSlider
+		Caption="Look Speed"
+		Hint="How fast the look stick and gesture looking turn the view. Applies to gamepads and the virtual joystick."
+		MinValue=0.25
+		MaxValue=3.0
+		IniOption="@Internal"
+		CaptionWidth=0.4
+		ComponentWidth=-1
+		LabelJustification=TXTA_Left
+		bHeightFromComponent=false
+		SliderCaptionStyleName=""
+		OnLoadINI=InternalOnLoadINI
+		OnChange=InternalOnChange
+		TabOrder=19
+	End Object
+	sl_PadLook=PadLookSlider
+
 	Begin Object class=moSlider Name=VJScaleSlider
 		Caption="Size"
 		Hint="Makes the on-screen sticks and buttons smaller or larger."
@@ -232,7 +259,7 @@ defaultproperties
 		SliderCaptionStyleName=""
 		OnLoadINI=InternalOnLoadINI
 		OnChange=InternalOnChange
-		TabOrder=19
+		TabOrder=20
 	End Object
 	sl_VJScale=VJScaleSlider
 
@@ -245,7 +272,7 @@ defaultproperties
 		ComponentJustification=TXTA_Left
 		OnLoadINI=InternalOnLoadINI
 		OnChange=InternalOnChange
-		TabOrder=20
+		TabOrder=21
 	End Object
 	ch_VJSwap=VJSwapCheck
 
@@ -258,7 +285,7 @@ defaultproperties
 		ComponentJustification=TXTA_Left
 		OnLoadINI=InternalOnLoadINI
 		OnChange=InternalOnChange
-		TabOrder=21
+		TabOrder=22
 	End Object
 	ch_VJSwipe=VJSwipeCheck
 

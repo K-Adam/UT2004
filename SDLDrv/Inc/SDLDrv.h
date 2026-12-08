@@ -60,6 +60,7 @@ class USDLClient : public UClient, public FNotifyHook
 	FStringNoInit       TextToSpeechFile;
 	FLOAT               PadDeadZone;
 	FLOAT               PadLookExponent;
+	FLOAT               PadLookSensitivity;
 	FLOAT               PadTurnBoost;
 	UBOOL               PadGyro;
 	FLOAT               PadGyroSensitivity;
@@ -69,7 +70,6 @@ class USDLClient : public UClient, public FNotifyHook
 	FLOAT               VirtualJoystickScale;
 	UBOOL               VirtualJoystickSwap;
 	UBOOL               VirtualJoystickSwipe;
-	FLOAT               VirtualJoystickLookSpeed;
 	FLOAT               VirtualJoystickOpacity;
 
 	// Variables.

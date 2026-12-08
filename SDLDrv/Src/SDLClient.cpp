@@ -46,6 +46,7 @@ void USDLClient::StaticConstructor()
 	new(GetClass(),TEXT("TextToSpeechFile"),     RF_Public)UStrProperty(CPP_PROPERTY(TextToSpeechFile),      TEXT("Display"),  CPF_Config );
 	new(GetClass(),TEXT("PadDeadZone"),          RF_Public)UFloatProperty(CPP_PROPERTY(PadDeadZone),         TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("PadLookExponent"),      RF_Public)UFloatProperty(CPP_PROPERTY(PadLookExponent),     TEXT("Joystick"), CPF_Config );
+	new(GetClass(),TEXT("PadLookSensitivity"),   RF_Public)UFloatProperty(CPP_PROPERTY(PadLookSensitivity),  TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("PadTurnBoost"),         RF_Public)UFloatProperty(CPP_PROPERTY(PadTurnBoost),        TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("PadGyro"),              RF_Public)UBoolProperty(CPP_PROPERTY(PadGyro),              TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("PadGyroSensitivity"),   RF_Public)UFloatProperty(CPP_PROPERTY(PadGyroSensitivity),  TEXT("Joystick"), CPF_Config );
@@ -55,17 +56,16 @@ void USDLClient::StaticConstructor()
 	new(GetClass(),TEXT("VirtualJoystickScale"), RF_Public)UFloatProperty(CPP_PROPERTY(VirtualJoystickScale), TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("VirtualJoystickSwap"),  RF_Public)UBoolProperty(CPP_PROPERTY(VirtualJoystickSwap),  TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("VirtualJoystickSwipe"), RF_Public)UBoolProperty(CPP_PROPERTY(VirtualJoystickSwipe), TEXT("Joystick"), CPF_Config );
-	new(GetClass(),TEXT("VirtualJoystickLookSpeed"), RF_Public)UFloatProperty(CPP_PROPERTY(VirtualJoystickLookSpeed), TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("VirtualJoystickOpacity"), RF_Public)UFloatProperty(CPP_PROPERTY(VirtualJoystickOpacity), TEXT("Joystick"), CPF_Config );
 
 	// This runs on the default object before the config loads, so inis without the keys get these.
 	PadDeadZone = 0.1f;
 	PadLookExponent = 2.f;
+	PadLookSensitivity = 1.f;
 	PadTurnBoost = 1.5f;
 	PadGyroSensitivity = 2.f;
 	VirtualJoystickScale = 1.f;
 	VirtualJoystickSwipe = 1;
-	VirtualJoystickLookSpeed = 1.f;
 	VirtualJoystickOpacity = 1.f;
 	PadWeaponWheel = 1;
 

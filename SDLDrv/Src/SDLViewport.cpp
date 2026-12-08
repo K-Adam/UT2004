@@ -947,7 +947,7 @@ UBOOL USDLViewport::VJPointer( SDL_TouchID Touch, SDL_FingerID Finger, Uint32 Ph
 	// The look finger and fingers on the right thumb's buttons turn the view by their own movement, like a mouse.
 	if( Client->VirtualJoystickSwipe && Phase == SDL_EVENT_FINGER_MOTION && (i == VJ_Look || (i >= VJ_Fire && i <= VJ_Crouch) || i == VJ_Dodge) && WeaponWheel != WW_Open )
 	{
-		FLOAT Scale = 1000.f / SizeY * Clamp( Client->VirtualJoystickLookSpeed, 0.25f, 3.f );
+		FLOAT Scale = 1000.f / SizeY * Clamp( Client->PadLookSensitivity, 0.25f, 3.f );
 		CauseInputEvent( IK_MouseX, IST_Axis, (X - VJX[i]) * Scale );
 		CauseInputEvent( IK_MouseY, IST_Axis, (VJY[i] - Y) * Scale );
 	}
@@ -1388,12 +1388,13 @@ void USDLViewport::UpdateGamepad( UBOOL InMenu, FLOAT DeltaSeconds )
             FLOAT DeadZone = Clamp( Client->PadDeadZone, 0.f, 0.9f );
             ShapeStick( V[SDL_GAMEPAD_AXIS_LEFTX], V[SDL_GAMEPAD_AXIS_LEFTY], DeadZone, 1.f );
             FLOAT Look = ShapeStick( V[SDL_GAMEPAD_AXIS_RIGHTX], V[SDL_GAMEPAD_AXIS_RIGHTY], DeadZone, Max( Client->PadLookExponent, 0.1f ) );
+            FLOAT LookScale = Clamp( Client->PadLookSensitivity, 0.25f, 3.f );
             // A space fighter binds the look stick's Y to throttle.
-            if( Client->PadInvertY && !Actor->bIsSpaceFighter )
-                V[SDL_GAMEPAD_AXIS_RIGHTY] = -V[SDL_GAMEPAD_AXIS_RIGHTY];
+            if( !Actor->bIsSpaceFighter )
+                V[SDL_GAMEPAD_AXIS_RIGHTY] *= Client->PadInvertY ? -LookScale : LookScale;
             // Holding the look stick at the edge ramps up the turn rate, so fine aim and quick turns both work.
             PadEdgeTime = Look > 0.95f ? PadEdgeTime + DeltaSeconds : 0.f;
-            V[SDL_GAMEPAD_AXIS_RIGHTX] *= 1.f + Client->PadTurnBoost * Clamp( (PadEdgeTime - 0.15f) / 0.3f, 0.f, 1.f );
+            V[SDL_GAMEPAD_AXIS_RIGHTX] *= LookScale * (1.f + Client->PadTurnBoost * Clamp( (PadEdgeTime - 0.15f) / 0.3f, 0.f, 1.f ));
             V[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] *= 0.5f;
             V[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] *= 0.5f;
             // The look stick points at the wheel, the view holds still.
