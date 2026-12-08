@@ -532,8 +532,8 @@ var Module = {
     Promise.all(resident.map(async (node) => (node.contents = new Uint8Array(await (await readContent(node.contentPath, node.contentHash)).arrayBuffer()))))
       .then(() => Module.removeRunDependency('content'), (e) => stop(e.message, true));
   }],
-  showSplash: (bmp) => {
-    splash.src = URL.createObjectURL(new Blob([bmp], { type: 'image/bmp' }));
+  showSplash: (image) => {
+    splash.src = URL.createObjectURL(new Blob([image]));
     splash.hidden = false;
   },
   hideSplash: () => splash.remove(),

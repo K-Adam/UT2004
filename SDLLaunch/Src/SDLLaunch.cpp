@@ -124,19 +124,19 @@ static void InitSplash(const TCHAR *filename)
     if (!SDL_Init(SDL_INIT_VIDEO))
         return;
 
-    SDL_Surface *bmp = SDL_LoadBMP(appToUtf8(filename).GetTypedData());
-    if (bmp == NULL)
+    SDL_Surface *image = SDL_LoadSurface(appToUtf8(filename).GetTypedData());
+    if (image == NULL)
         return;
 
-    SplashWindow = SDL_CreateWindow("", bmp->w, bmp->h, SDL_WINDOW_BORDERLESS);
+    SplashWindow = SDL_CreateWindow("", image->w, image->h, SDL_WINDOW_BORDERLESS);
     SDL_Surface *screen = SplashWindow ? SDL_GetWindowSurface(SplashWindow) : NULL;
     if (screen != NULL)
     {
-        SDL_BlitSurface(bmp, NULL, screen, NULL);
+        SDL_BlitSurface(image, NULL, screen, NULL);
         SDL_UpdateWindowSurface(SplashWindow);
     }
 
-    SDL_DestroySurface(bmp);
+    SDL_DestroySurface(image);
 }
 
 
@@ -890,13 +890,18 @@ snprintf(&blah, 1, "%d%d%d", GLoadedSDLDrv, GLoadedOpenGLDrv, GLoadedALAudio);
 
 		TCHAR *LogoFName = appStaticString1024();
 		if( !Parse( appCmdLine(), TEXT("-USERLOGO="), LogoFName, 1024 ) )
-			appSprintf( LogoFName, TEXT("%sLogo.bmp"), GPackage );
+			appSprintf( LogoFName, TEXT("%sLogo.png"), GPackage );
 
 		FString Filename = FString(TEXT("../Help")) * LogoFName;
 		if ( appStrlen(GModPath)>0 )
-			Filename = FString(GModPath) * FString(TEXT("Help")) * GModName + TEXT("Logo.bmp");
+		{
+			// Mods made for retail ship their logo as a bmp.
+			Filename = FString(GModPath) * FString(TEXT("Help")) * GModName + TEXT("Logo.png");
+			if( GFileManager->FileSize(*Filename)<0 )
+				Filename = FString(GModPath) * FString(TEXT("Help")) * GModName + TEXT("Logo.bmp");
+		}
 		if( GFileManager->FileSize(*Filename)<0 )
-			Filename = FString(TEXT("../Help")) * GPackage + TEXT("Logo.bmp"); // gam
+			Filename = FString(TEXT("../Help")) * GPackage + TEXT("Logo.png");
 		if( HasContent && (!ShowLog) &&
             (!ParseParam(appCmdLine(),TEXT("server"))) &&
             (!ParseParam(appCmdLine(),TEXT("nosplash"))) )

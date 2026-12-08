@@ -18,10 +18,10 @@
 // It gets the GL ES 3 context OpenGLDrv asks for, so the window's EGL config suits that one too.
 void InitSplash(const TCHAR *filename)
 {
-    SDL_Surface *bmp = filename ? SDL_LoadBMP(appToUtf8(filename).GetTypedData()) : NULL;
-    if (bmp == NULL || !SDL_Init(SDL_INIT_VIDEO))
+    SDL_Surface *image = filename ? SDL_LoadSurface(appToUtf8(filename).GetTypedData()) : NULL;
+    if (image == NULL || !SDL_Init(SDL_INIT_VIDEO))
     {
-        SDL_DestroySurface(bmp);
+        SDL_DestroySurface(image);
         return;
     }
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
@@ -33,18 +33,18 @@ void InitSplash(const TCHAR *filename)
     SDL_Renderer *renderer = NULL;
     if (SDL_CreateWindowAndRenderer("UT2004", 0, 0, SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN, &window, &renderer))
     {
-        SDL_Texture *texture = SDL_CreateTextureFromSurface(renderer, bmp);
+        SDL_Texture *texture = SDL_CreateTextureFromSurface(renderer, image);
         int w, h;
         SDL_GetCurrentRenderOutputSize(renderer, &w, &h);
-        float scale = SDL_min(0.6f * w / bmp->w, 0.6f * h / bmp->h);
-        SDL_FRect dest = { (w - bmp->w * scale) / 2, (h - bmp->h * scale) / 2, bmp->w * scale, bmp->h * scale };
+        float scale = SDL_min(0.6f * w / image->w, 0.6f * h / image->h);
+        SDL_FRect dest = { (w - image->w * scale) / 2, (h - image->h * scale) / 2, image->w * scale, image->h * scale };
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
         SDL_RenderTexture(renderer, texture, NULL, &dest);
         SDL_RenderPresent(renderer);
         SDL_DestroyTexture(texture);
     }
-    SDL_DestroySurface(bmp);
+    SDL_DestroySurface(image);
 }
 
 bool AndroidFail(const char* Fmt, const char* Arg)

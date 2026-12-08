@@ -1,4 +1,4 @@
-"""Packs System, the script packages, KarmaData and the splash bitmaps into an Emscripten preload package.
+"""Packs System, the script packages, KarmaData and the splash images into an Emscripten preload package.
 
 The files keep the layout of a build folder (/System, /Scripts, ...), so Default.ini's paths work unchanged.
 The content folders are not packed, the page downloads them.

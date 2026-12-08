@@ -19,7 +19,7 @@ def collect(source, scripts, prefix=''):
     files += walk(os.path.join(source, 'KarmaData'), prefix + 'KarmaData')
     files += walk(os.path.join(source, 'Foliage'), prefix + 'Foliage')
     files += walk(os.path.join(source, 'HDTextures'), prefix + 'HDTextures')
-    for f in ('UT2004Logo.bmp', 'Unreal.bmp'):
+    for f in ('UT2004Logo.png', 'Unreal.bmp'):
         files.append((os.path.join(source, 'Help', f), prefix + 'Help/' + f))
     return files
 
