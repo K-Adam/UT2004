@@ -51,6 +51,11 @@ public class UT2004Activity extends SDLActivity {
     private WifiManager.MulticastLock lanLock;
     private boolean imeVisible;
 
+    // SDL only shrinks the edit box when text input stops, the focus moving back to the surface is what tells.
+    private static boolean textInputActive() {
+        return mTextEdit != null && mTextEdit.hasFocus();
+    }
+
     @Override
     protected String[] getLibraries() {
         // SDL is linked into libmain.so.
@@ -87,7 +92,7 @@ public class UT2004Activity extends SDLActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> {
                 // This Back closed the on-screen keyboard, SDLDummyEdit already told the game.
-                if (isScreenKeyboardShown())
+                if (imeVisible && textInputActive())
                     return;
                 onNativeKeyDown(KeyEvent.KEYCODE_ESCAPE);
                 onNativeKeyUp(KeyEvent.KEYCODE_ESCAPE);
@@ -95,7 +100,7 @@ public class UT2004Activity extends SDLActivity {
             // The back gesture and the IME's own button close it without a key event, which SDL needs to stop text input.
             getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
                 boolean visible = insets.isVisible(WindowInsets.Type.ime());
-                if (imeVisible && !visible && isScreenKeyboardShown())
+                if (imeVisible && !visible && textInputActive())
                     onNativeKeyboardFocusLost();
                 imeVisible = visible;
                 return view.onApplyWindowInsets(insets);
