@@ -71,6 +71,7 @@ class ENGINE_API UInput : public USubsystem
 	virtual int FindKeyName( const TCHAR* KeyName, EInputKey& iKey ) const;
 	virtual UBOOL IsBoundTo( const TCHAR* Command, const BYTE& iKey ) const;
 	virtual const TCHAR* TranslateAlias( const TCHAR* Alias ) const;
+	virtual void ExecInputCommands( const TCHAR* Cmd, FOutputDevice& Ar );
 
 	// Accessors.
 	void SetInputAction( EInputAction NewAction, FLOAT NewDelta=0.f )
@@ -93,7 +94,6 @@ protected:
 	BYTE KeyDownTable[IK_MAX];
 	virtual BYTE* FindButtonName( AActor* Actor, const TCHAR* ButtonName ) const;
 	virtual FLOAT* FindAxisName( AActor* Actor, const TCHAR* ButtonName ) const;
-	virtual void ExecInputCommands( const TCHAR* Cmd, FOutputDevice& Ar );
 	static const TCHAR* StaticConfigName() {return TEXT("User");}
 };
 

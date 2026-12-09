@@ -354,6 +354,8 @@ class ENGINE_API UViewport : public UPlayer
 	virtual void RenderOverlay() {}
 	// Drawn on Canvas over the HUD and under the console and menus.
 	virtual void RenderHUDOverlay() {}
+	// Drawn on Canvas over the menus and under the sandbox prompt.
+	virtual void RenderTopOverlay() {}
 	// How much larger GUI text should be than its resolution step picks.
 	virtual FLOAT GUIFontScale() { return 1.f; }
 	// A HUD part drawn this frame that a tap on it runs Command for.

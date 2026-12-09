@@ -67,10 +67,8 @@ class USDLClient : public UClient, public FNotifyHook
 	UBOOL               PadInvertY;
 	UBOOL               PadWeaponWheel;
 	INT                 VirtualJoystick;
-	FLOAT               VirtualJoystickScale;
-	UBOOL               VirtualJoystickSwap;
-	UBOOL               VirtualJoystickSwipe;
 	FLOAT               VirtualJoystickOpacity;
+	FStringNoInit       VirtualJoystickLayout;
 
 	// Variables.
 	UBOOL				InMenuLoop;
@@ -128,7 +126,46 @@ class USDLClient : public UClient, public FNotifyHook
 	USDLViewport.
 -----------------------------------------------------------------------------*/
 
-enum { VJ_Move, VJ_Look, VJ_Fire, VJ_AltFire, VJ_Jump, VJ_Crouch, VJ_Use, VJ_Weapon, VJ_LeftFire, VJ_Dodge, VJ_Count };
+// What an on-screen button does, in the order of GVJKinds. Move is where the move stick rests.
+enum { VJK_Move, VJK_Fire, VJK_Alt, VJK_Jump, VJK_Crouch, VJK_Use, VJK_Weapon, VJK_Dodge, VJK_Menu, VJK_Chat, VJK_Console, VJK_Scores, VJK_Stats, VJK_TeamTalk, VJK_AllTalk, VJK_View, VJK_Count };
+
+// A finger on the screen. The mouse is touch 0, finger 1, and a zero finger is none.
+struct FVJPointer
+{
+	SDL_TouchID Touch;
+	SDL_FingerID Finger;
+	FLOAT X, Y;
+};
+
+// One on-screen button. Its layout is in 1/400 of the screen height: X from the left edge, or from the right when negative, Y from the bottom.
+struct FVJButton
+{
+	BYTE Kind;
+	FLOAT X, Y, R;
+	FVJPointer P;
+};
+
+// Pad is the virtual pad's button 0 to 3, 4 and 5 the left and right trigger. Looks: dragging from the button turns the view.
+struct FVJKind
+{
+	const TCHAR* Name;
+	const TCHAR* Caption;
+	FColor Tint;
+	INT Pad;
+	const TCHAR* Command;
+	UBOOL Looks;
+};
+
+extern const FVJKind GVJKinds[VJK_Count];
+// Layout positions and sizes are in this part of the screen height.
+const FLOAT VJUnits = 400.f;
+const FLOAT VJMinR = 28.f, VJMaxR = 90.f;
+const INT VJMaxButtons = 24;
+void VJParseLayout( const TCHAR* Text, TArray<FVJButton>& Buttons );
+FString VJFormatLayout( const TArray<FVJButton>& Buttons );
+UMaterial* WhiteBlend();
+void DrawDisc( FCanvasUtil* CU, UMaterial* Material, FLOAT X, FLOAT Y, FLOAT R, FColor Color );
+void DrawRingSector( FCanvasUtil* CU, UMaterial* Material, FLOAT X, FLOAT Y, FLOAT R0, FLOAT R1, FLOAT A0, FLOAT A1, FLOAT Gap, FColor Color );
 
 enum { WW_None, WW_Held, WW_Open };
 
@@ -157,16 +194,33 @@ class USDLViewport : public UViewport
 	// How long the look stick has been at full deflection, for PadTurnBoost.
 	FLOAT				PadEdgeTime;
 
-	// The touch and finger holding each on-screen control, a zero finger is free. The mouse is touch 0, finger 1.
-	SDL_TouchID			VJTouch[VJ_Count];
-	SDL_FingerID		VJFinger[VJ_Count];
-	// Where each control's finger last was, to write a control again without a new event.
-	FLOAT				VJX[VJ_Count];
-	FLOAT				VJY[VJ_Count];
+	// The on-screen buttons, Move first, parsed from VirtualJoystickLayout as it stood in VJParsed.
+	TArray<FVJButton>	VJButtons;
+	FString				VJParsed;
+	// The finger that turns the view from free screen.
+	FVJPointer			VJLook;
+	// Where the finger on Weapon went down, the wheel points from there.
+	FLOAT				VJWheelX;
+	FLOAT				VJWheelY;
 	UBOOL				VJShown;
-	// Where a floating move stick was put down.
-	FLOAT				VJFloatX;
-	FLOAT				VJFloatY;
+	// The layout editor: 1 while open, 2 for the rest of the frame it closed in. Its copy of the buttons is in pixels.
+	BYTE				VJEditing;
+	TArray<FVJButton>	VJEdit;
+	INT					VJEditSel;
+	// The finger moving the selected button, a second one pinching it, and one on a strip item or the add grid.
+	FVJPointer			VJEditDrag;
+	FVJPointer			VJEditPinch;
+	FVJPointer			VJEditPressing;
+	INT					VJEditPress;
+	// The safe area and unit the pixels were placed with, to follow a resize or rotation.
+	FLOAT				VJEditArea[5];
+	FLOAT				VJEditPinchDist;
+	FLOAT				VJEditPinchR;
+	UBOOL				VJEditMoved;
+	UBOOL				VJEditAdding;
+	// Where the move finger went down.
+	FLOAT				VJMoveX;
+	FLOAT				VJMoveY;
 	// Crouch stays held after a double tap, until the next press.
 	UBOOL				VJCrouchLatched;
 	DOUBLE				VJCrouchTime;
@@ -245,11 +299,26 @@ class USDLViewport : public UViewport
 	void SendGyro();
 	void SendMouse( FLOAT DX, FLOAT DY );
 
-	void VJLayout( INT i, FLOAT& X, FLOAT& Y, FLOAT& R );
-	UBOOL VJVisible( INT i );
+	void VJSafeArea( FLOAT& L, FLOAT& T, FLOAT& R, FLOAT& B );
+	void VJClamp( FLOAT& X, FLOAT& Y, FLOAT R );
+	void VJPlace( const FVJButton& B, FLOAT& X, FLOAT& Y, FLOAT& R );
+	UBOOL VJOnMoveSide( FLOAT X );
+	UBOOL VJVisible( const FVJButton& B );
+	void VJSync();
 	UBOOL VJPointer( SDL_TouchID Touch, SDL_FingerID Finger, Uint32 Phase, FLOAT X, FLOAT Y );
-	void VJWrite( INT i, UBOOL Held, FLOAT X, FLOAT Y );
+	void VJCommand( const FVJButton& B, EInputAction Action );
+	void VJWrite();
 	void VJRelease();
+	void VJDrawButton( FCanvasUtil* CU, BYTE Kind, FLOAT X, FLOAT Y, FLOAT R, UBOOL Held, FLOAT Opacity );
+	void VJDrawCaption( UFont* Font, const TCHAR* Caption, FLOAT X, FLOAT Y, FLOAT R );
+
+	// The layout editor, TOUCHLAYOUT, in SDLTouchEdit.cpp.
+	void VJEditOpen();
+	void VJEditClose( UBOOL Save );
+	void VJEditPointer( SDL_TouchID Touch, SDL_FingerID Finger, Uint32 Phase, FLOAT X, FLOAT Y );
+	void VJEditResize( FLOAT R );
+	void VJEditToLayout();
+	void RenderTopOverlay();
 	void SwitchVirtualJoystick( UBOOL On );
 	void VJStepAside();
 	INT VehicleSeats( INT& Seat );

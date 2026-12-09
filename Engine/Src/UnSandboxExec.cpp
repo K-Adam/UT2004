@@ -284,8 +284,7 @@ void GSandboxPromptReset()
 	GPrompt.Confirmed.Empty();
 }
 
-// The menus' font at about Height pixels, or Fallback where the menus' fonts are missing.
-static UFont* MenuFont( FLOAT Height, UFont* Fallback )
+UFont* GMenuFont( FLOAT Height, UFont* Fallback )
 {
 	static UBOOL Missing[10];
 	INT i = Clamp( appRound( (Height-8.f) / 2.f ), 0, 9 );
@@ -314,8 +313,8 @@ void GSandboxPromptDraw( UViewport* Viewport )
 		Dim->ZWrite = Dim->ZTest = 0;
 	});
 	FPromptLayout L( Viewport );
-	UFont* Big = MenuFont( Viewport->SizeY / 36.f, Font );
-	UFont* Small = MenuFont( Viewport->SizeY / 51.f, Font );
+	UFont* Big = GMenuFont( Viewport->SizeY / 36.f, Font );
+	UFont* Small = GMenuFont( Viewport->SizeY / 51.f, Font );
 	FPlane Blue( 0.18f, 0.44f, 0.85f, 1.f );
 	auto Fill = [&]( FLOAT X, FLOAT Y, FLOAT W, FLOAT H, FPlane Color )
 	{

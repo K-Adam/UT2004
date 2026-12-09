@@ -19,6 +19,9 @@ ENGINE_API INT GSandboxConfirm( UClient* Client, const TCHAR* Text, const TCHAR*
 // Whether the player refused to let a recording the server's script started grow past its limit.
 UBOOL GSandboxDemoRefused( class UDemoRecDriver* Driver );
 
+// The menus' font at about Height pixels, or Fallback where the menus' fonts are missing.
+ENGINE_API UFont* GMenuFont( FLOAT Height, UFont* Fallback );
+
 // Asks the player whether a command may run. Takes all input while it shows.
 ENGINE_API UBOOL GSandboxPromptShowing();
 ENGINE_API UBOOL GSandboxPromptInput( UViewport* Viewport, EInputKey Key, EInputAction State );

@@ -1721,6 +1721,7 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 
 		if ( Viewport->InteractionMaster )
 			Viewport->InteractionMaster->MasterProcessPostRender(Viewport->Canvas);
+		Viewport->RenderTopOverlay();
 		GSandboxPromptDraw( Viewport );
 
 	}

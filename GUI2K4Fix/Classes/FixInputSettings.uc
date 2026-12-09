@@ -2,13 +2,14 @@ class FixInputSettings extends UT2K4Tab_IForceSettings;
 
 var automated GUISectionBackground i_BG4;
 var automated moComboBox co_VirtualJoystick;
-var automated moCheckBox ch_Gyro, ch_PadInvertY, ch_VJSwap, ch_VJSwipe;
-var automated moSlider sl_VJScale, sl_PadLook;
+var automated moCheckBox ch_Gyro, ch_PadInvertY;
+var automated moSlider sl_PadLook;
+var automated GUIButton b_VJReset, b_VJCustomize;
 var() localized string VirtualJoystickText[3];
 
 var int iVJ;
-var bool bGyro, bPadInvertY, bVJSwap, bVJSwipe;
-var float fVJScale, fPadLook;
+var bool bGyro, bPadInvertY;
+var float fPadLook;
 
 const VIEWPORT = "ini:Engine.Engine.ViewportManager";
 
@@ -29,14 +30,11 @@ event InitComponent(GUIController MyController, GUIComponent MyOwner)
 	i_BG3.ManageComponent(ch_MouseSmoothing);
 	i_BG3.ManageComponent(ch_MouseLag);
 
-	i_BG1.ManageComponent(co_VirtualJoystick);
 	i_BG1.ManageComponent(ch_Gyro);
 	i_BG1.ManageComponent(ch_PadInvertY);
 	i_BG1.ManageComponent(sl_PadLook);
 
-	i_BG4.ManageComponent(sl_VJScale);
-	i_BG4.ManageComponent(ch_VJSwap);
-	i_BG4.ManageComponent(ch_VJSwipe);
+	i_BG4.ManageComponent(co_VirtualJoystick);
 
 	// Retail greys these out anywhere but 32 bit Windows, where the TouchSense mice worked. Here they drive pad rumble.
 	i_BG2.ManageComponent(ch_WeaponEffects);
@@ -72,18 +70,6 @@ function InternalOnLoadINI(GUIComponent Sender, string s)
 		fPadLook = float(PC.ConsoleCommand("get" @ VIEWPORT @ "PadLookSensitivity"));
 		sl_PadLook.SetComponentValue(fPadLook, true);
 		break;
-	case sl_VJScale:
-		fVJScale = float(PC.ConsoleCommand("get" @ VIEWPORT @ "VirtualJoystickScale"));
-		sl_VJScale.SetComponentValue(fVJScale, true);
-		break;
-	case ch_VJSwap:
-		bVJSwap = bool(PC.ConsoleCommand("get" @ VIEWPORT @ "VirtualJoystickSwap"));
-		ch_VJSwap.SetComponentValue(bVJSwap, true);
-		break;
-	case ch_VJSwipe:
-		bVJSwipe = bool(PC.ConsoleCommand("get" @ VIEWPORT @ "VirtualJoystickSwipe"));
-		ch_VJSwipe.SetComponentValue(bVJSwipe, true);
-		break;
 	default:
 		Super.InternalOnLoadINI(Sender, s);
 	}
@@ -106,15 +92,6 @@ function InternalOnChange(GUIComponent Sender)
 	case sl_PadLook:
 		fPadLook = sl_PadLook.GetValue();
 		break;
-	case sl_VJScale:
-		fVJScale = sl_VJScale.GetValue();
-		break;
-	case ch_VJSwap:
-		bVJSwap = ch_VJSwap.IsChecked();
-		break;
-	case ch_VJSwipe:
-		bVJSwipe = ch_VJSwipe.IsChecked();
-		break;
 	}
 }
 
@@ -129,9 +106,20 @@ function SaveSettings()
 	PC.ConsoleCommand("set" @ VIEWPORT @ "PadGyro" @ bGyro);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "PadInvertY" @ bPadInvertY);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "PadLookSensitivity" @ fPadLook);
-	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualJoystickScale" @ fVJScale);
-	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualJoystickSwap" @ bVJSwap);
-	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualJoystickSwipe" @ bVJSwipe);
+}
+
+function bool InternalOnClick(GUIComponent Sender)
+{
+	switch (Sender)
+	{
+	case b_VJReset:
+		PlayerOwner().ConsoleCommand("TOUCHLAYOUT RESET");
+		return true;
+	case b_VJCustomize:
+		PlayerOwner().ConsoleCommand("TOUCHLAYOUT");
+		return true;
+	}
+	return Super.InternalOnClick(Sender);
 }
 
 function ResetClicked()
@@ -143,9 +131,7 @@ function ResetClicked()
 	ViewportClass.static.ResetConfig("PadGyro");
 	ViewportClass.static.ResetConfig("PadInvertY");
 	ViewportClass.static.ResetConfig("PadLookSensitivity");
-	ViewportClass.static.ResetConfig("VirtualJoystickScale");
-	ViewportClass.static.ResetConfig("VirtualJoystickSwap");
-	ViewportClass.static.ResetConfig("VirtualJoystickSwipe");
+	PlayerOwner().ConsoleCommand("TOUCHLAYOUT RESET");
 
 	Super.ResetClicked();
 
@@ -193,13 +179,13 @@ defaultproperties
 
 	Begin Object class=moComboBox Name=VirtualJoystickCombo
 		Caption="Virtual Joystick"
-		Hint="On-screen sticks and buttons for touch screens. Auto shows them on a touch device until a mouse or a gamepad is used."
+		Hint="On-screen controls for touch screens. Auto shows them on a touch device until a mouse or a gamepad is used."
 		IniOption="@Internal"
 		CaptionWidth=0.55
 		bHeightFromComponent=false
 		OnLoadINI=InternalOnLoadINI
 		OnChange=InternalOnChange
-		TabOrder=16
+		TabOrder=19
 	End Object
 	co_VirtualJoystick=VirtualJoystickCombo
 
@@ -212,26 +198,26 @@ defaultproperties
 		ComponentJustification=TXTA_Left
 		OnLoadINI=InternalOnLoadINI
 		OnChange=InternalOnChange
-		TabOrder=17
+		TabOrder=16
 	End Object
 	ch_Gyro=GyroCheck
 
 	Begin Object class=moCheckBox Name=PadInvertYCheck
 		Caption="Invert Look Stick"
-		Hint="Pushing the look stick up looks down. Applies to gamepads and the virtual look stick."
+		Hint="Pushing the gamepad's look stick up looks down."
 		IniOption="@Internal"
 		CaptionWidth=0.9
 		bSquare=true
 		ComponentJustification=TXTA_Left
 		OnLoadINI=InternalOnLoadINI
 		OnChange=InternalOnChange
-		TabOrder=18
+		TabOrder=17
 	End Object
 	ch_PadInvertY=PadInvertYCheck
 
 	Begin Object class=moSlider Name=PadLookSlider
 		Caption="Look Speed"
-		Hint="How fast the look stick and gesture looking turn the view. Applies to gamepads and the virtual joystick."
+		Hint="How fast the gamepad's look stick and dragging on a touch screen turn the view."
 		MinValue=0.25
 		MaxValue=3.0
 		IniOption="@Internal"
@@ -242,52 +228,33 @@ defaultproperties
 		SliderCaptionStyleName=""
 		OnLoadINI=InternalOnLoadINI
 		OnChange=InternalOnChange
-		TabOrder=19
+		TabOrder=18
 	End Object
 	sl_PadLook=PadLookSlider
 
-	Begin Object class=moSlider Name=VJScaleSlider
-		Caption="Size"
-		Hint="Makes the on-screen sticks and buttons smaller or larger."
-		MinValue=0.75
-		MaxValue=1.5
-		IniOption="@Internal"
-		CaptionWidth=0.4
-		ComponentWidth=-1
-		LabelJustification=TXTA_Left
-		bHeightFromComponent=false
-		SliderCaptionStyleName=""
-		OnLoadINI=InternalOnLoadINI
-		OnChange=InternalOnChange
+	Begin Object class=GUIButton Name=VJResetButton
+		Caption="Reset"
+		Hint="Puts the on-screen controls back where they started."
+		WinWidth=0.170000
+		WinHeight=0.050000
+		WinLeft=0.040000
+		WinTop=0.820000
+		OnClick=InternalOnClick
 		TabOrder=20
 	End Object
-	sl_VJScale=VJScaleSlider
+	b_VJReset=VJResetButton
 
-	Begin Object class=moCheckBox Name=VJSwapCheck
-		Caption="Swap Sticks"
-		Hint="Puts the look side and its buttons on the left and the move stick on the right."
-		IniOption="@Internal"
-		CaptionWidth=0.9
-		bSquare=true
-		ComponentJustification=TXTA_Left
-		OnLoadINI=InternalOnLoadINI
-		OnChange=InternalOnChange
+	Begin Object class=GUIButton Name=VJCustomizeButton
+		Caption="Customize"
+		Hint="Move, resize, add and remove the on-screen buttons."
+		WinWidth=0.170000
+		WinHeight=0.050000
+		WinLeft=0.215000
+		WinTop=0.820000
+		OnClick=InternalOnClick
 		TabOrder=21
 	End Object
-	ch_VJSwap=VJSwapCheck
-
-	Begin Object class=moCheckBox Name=VJSwipeCheck
-		Caption="Gesture Controls"
-		Hint="Drag anywhere to look, also from the buttons. The move stick starts where the left thumb lands. Adds a left Fire and a Dodge button, double-tap Crouch to stay down. Mouse settings apply to looking."
-		IniOption="@Internal"
-		CaptionWidth=0.9
-		bSquare=true
-		ComponentJustification=TXTA_Left
-		OnLoadINI=InternalOnLoadINI
-		OnChange=InternalOnChange
-		TabOrder=22
-	End Object
-	ch_VJSwipe=VJSwipeCheck
+	b_VJCustomize=VJCustomizeButton
 
 	VirtualJoystickText(0)="Auto"
 	VirtualJoystickText(1)="Enabled"
