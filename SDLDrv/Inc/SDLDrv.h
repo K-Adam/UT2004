@@ -245,6 +245,7 @@ class USDLViewport : public UViewport
 	UBOOL				MouseIsGrabbed;
 	UBOOL				WindowsMouseShown;
 	UBOOL				TextWanted;
+	UBOOL				TextOnConsole;
 	// A touch tap in a menu still to be delivered, see UpdateTap.
 	BYTE				TapState;
 	INT					TextToSpeechObject;  // file descriptor for named pipe.
@@ -291,6 +292,7 @@ class USDLViewport : public UViewport
 	void UpdateGamepad( UBOOL InMenu, FLOAT DeltaSeconds );
 	void UpdateCursor( UBOOL InMenu );
 	void UpdateTextInput( UBOOL InMenu );
+	UBOOL ConsoleShown();
 	void KeyEvent( const SDL_KeyboardEvent& Event );
 	void MouseButtonEvent( const SDL_MouseButtonEvent& Event, UBOOL InMenu, FLOAT& DX, FLOAT& DY );
 	void MouseWheelEvent( const SDL_MouseWheelEvent& Event );

@@ -1654,25 +1654,38 @@ void USDLViewport::UpdateCursor( UBOOL InMenu )
 	}
 }
 
+// ExtendedConsole's full console sets only its state, bVisible also flashes for demo speed changes.
+UBOOL USDLViewport::ConsoleShown()
+{
+	static FName NAME_ConsoleVisible( TEXT("ConsoleVisible") );
+	FStateFrame* ConsoleState = Console ? Console->GetStateFrame() : NULL;
+	return ConsoleState && ConsoleState->StateNode && ConsoleState->StateNode->GetFName() == NAME_ConsoleVisible;
+}
+
 void USDLViewport::UpdateTextInput( UBOOL InMenu )
 {
 	USDLClient* Client = GetOuterUSDLClient();
 	// Text input only while a menu or the console reads it, so an IME does not take game keys.
 	// An on-screen keyboard would cover the menus, so there it waits for a focused edit box.
-	// ExtendedConsole's full console sets only its state, bVisible also flashes for demo speed changes.
-	static FName NAME_ConsoleVisible( TEXT("ConsoleVisible") );
-	FStateFrame* ConsoleState = Console ? Console->GetStateFrame() : NULL;
-	UBOOL ConsoleText = Console && Console->IsA(UConsole::StaticClass())
-		&& (((UConsole*)Console)->bTyping || (ConsoleState && ConsoleState->StateNode && ConsoleState->StateNode->GetFName() == NAME_ConsoleVisible));
+	UBOOL ConsoleText = Console && Console->IsA(UConsole::StaticClass()) && (((UConsole*)Console)->bTyping || ConsoleShown());
 	UBOOL WantText = IsTouchDevice()
 		? ConsoleText || (InMenu && EditBoxFocused( GUIController ))
 		: ConsoleText || InMenu;
-	// Only on a change, so a keyboard the player closed stays closed.
-	if( WantText != TextWanted )
+	// Only on a change, so a keyboard the player closed stays closed. The console opening over an edit box is one too.
+	UBOOL OnConsole = ConsoleShown();
+	if( WantText != TextWanted || (WantText && OnConsole != TextOnConsole) )
 	{
 		TextWanted = WantText;
+		TextOnConsole = OnConsole;
 		if( WantText )
+		{
+			// An on-screen keyboard pans the window up to this area, so the console's input line at mid height stays in view.
+			int W, H;
+			SDL_GetWindowSize( Client->Window, &W, &H );
+			SDL_Rect Line = { 0, H / 2 - H / 16, W, H / 16 };
+			SDL_SetTextInputArea( Client->Window, OnConsole ? &Line : NULL, 0 );
 			SDL_StartTextInput( Client->Window );
+		}
 		else
 			SDL_StopTextInput( Client->Window );
 	}
@@ -1988,6 +2001,18 @@ void USDLViewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 				{
 					if( VJEditing == 1 )
 						VJEditPointer( Event.tfinger.touchID, Event.tfinger.fingerID, Event.type, Event.tfinger.x * SizeX, Event.tfinger.y * SizeY );
+					break;
+				}
+				// The console covers the top half. A touch below closes it, one on it brings back the keyboard the player closed.
+				// SDL sent this touch's mouse press first, the menu under the console does not get it.
+				if( Event.type == SDL_EVENT_FINGER_DOWN && ConsoleShown() )
+				{
+					if( TapState == TAP_Wait )
+						TapState = TAP_None;
+					if( Event.tfinger.y > 0.5f )
+						Exec( TEXT("CONSOLECLOSE"), *GLog );
+					else if( !SDL_TextInputActive( Client->Window ) )
+						SDL_StartTextInput( Client->Window );
 					break;
 				}
 				if( VJShown && USDLClient::VirtualPad )
