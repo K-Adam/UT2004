@@ -425,6 +425,16 @@ static UBOOL IsTouchDevice()
 	return SDL_HasScreenKeyboardSupport();
 }
 
+// Console commands, names and addresses, which an on-screen keyboard would capitalize and correct.
+static void StartTextInput( SDL_Window* Window )
+{
+	SDL_PropertiesID Props = SDL_CreateProperties();
+	SDL_SetNumberProperty( Props, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, SDL_CAPITALIZE_NONE );
+	SDL_SetBooleanProperty( Props, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, false );
+	SDL_StartTextInputWithProperties( Window, Props );
+	SDL_DestroyProperties( Props );
+}
+
 //
 // Phone and tablet screens are dense, the fonts grow towards their size on a 2000 point wide screen.
 //
@@ -1516,7 +1526,7 @@ void USDLViewport::UpdateTap()
 		case TAP_PressRelease:
 			// The player may have closed the keyboard while an edit box kept its focus.
 			if( TextWanted && !SDL_TextInputActive( Client->Window ) )
-				SDL_StartTextInput( Client->Window );
+				StartTextInput( Client->Window );
 			CauseInputEvent( IK_LeftMouse, IST_Press );
 			TapState = TapState==TAP_PressRelease ? TAP_Release : TAP_None;
 			break;
@@ -1684,7 +1694,7 @@ void USDLViewport::UpdateTextInput( UBOOL InMenu )
 			SDL_GetWindowSize( Client->Window, &W, &H );
 			SDL_Rect Line = { 0, H / 2 - H / 16, W, H / 16 };
 			SDL_SetTextInputArea( Client->Window, OnConsole ? &Line : NULL, 0 );
-			SDL_StartTextInput( Client->Window );
+			StartTextInput( Client->Window );
 		}
 		else
 			SDL_StopTextInput( Client->Window );
@@ -2012,7 +2022,7 @@ void USDLViewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 					if( Event.tfinger.y > 0.5f )
 						Exec( TEXT("CONSOLECLOSE"), *GLog );
 					else if( !SDL_TextInputActive( Client->Window ) )
-						SDL_StartTextInput( Client->Window );
+						StartTextInput( Client->Window );
 					break;
 				}
 				if( VJShown && USDLClient::VirtualPad )
