@@ -441,6 +441,14 @@ static bool DigestMatches(JNIEnv* Env, jclass Activity, int Fd)
     return Ok;
 }
 
+// The engine can't start without Entry, so it stands for the whole content.
+static bool ContentPresent(const char* ContentRoot)
+{
+    char EntryPath[1024];
+    SDL_snprintf(EntryPath, sizeof(EntryPath), "%s/Maps/Entry.ut2", ContentRoot);
+    return SDL_GetPathInfo(EntryPath, NULL);
+}
+
 static bool TryInstall(JNIEnv* Env, jclass Activity, FInstall& I)
 {
     // The full game is too large to unpack while it arrives, and its download has to survive a lost connection.
@@ -511,9 +519,11 @@ static bool JavaSource(JNIEnv* Env, jclass Activity, const char* Method, const c
 // The content is too large for the APK, so the player picks on first launch where it comes from.
 bool InstallContent(const char* Root)
 {
-    char StampPath[1024];
+    char StampPath[1024], ContentRoot[1024];
     SDL_snprintf(StampPath, sizeof(StampPath), "%s/content.stamp", Root);
-    if (SDL_GetPathInfo(StampPath, NULL))
+    SDL_snprintf(ContentRoot, sizeof(ContentRoot), "%s/UT2004", Root);
+    // Content deleted after the install, by the player or a cleaner app, is asked for again instead of failing in the engine.
+    if (SDL_GetPathInfo(StampPath, NULL) && ContentPresent(ContentRoot))
         return true;
 
     JNIEnv* Env = (JNIEnv*)SDL_GetAndroidJNIEnv();
@@ -521,15 +531,14 @@ bool InstallContent(const char* Root)
     jclass Activity = Env->GetObjectClass(ActivityObj);
     Env->DeleteLocalRef(ActivityObj);
 
-    char Src[1024], Url[1024] = UT_ASSETS_URL, ContentRoot[1024];
-    SDL_snprintf(ContentRoot, sizeof(ContentRoot), "%s/UT2004", Root);
+    char Src[1024], Url[1024] = UT_ASSETS_URL;
     bool Ok = false;
     for (bool Asked = JavaSource(Env, Activity, "askContentChoice", UT_ASSETS_URL, UT_FULL_URL, Src, sizeof(Src)); Asked; )
     {
         FInstall I = {};
         I.Root = ContentRoot;
         I.Src = Src;
-        if (TryInstall(Env, Activity, I))
+        if (TryInstall(Env, Activity, I) && (ContentPresent(ContentRoot) || I.Fail("%s doesn't hold the base game content, Maps/Entry.ut2 is missing.")))
         {
             // Written last, so an interrupted install asks again on the next launch.
             SDL_SaveFile(StampPath, Src, SDL_strlen(Src));
