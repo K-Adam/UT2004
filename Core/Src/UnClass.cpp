@@ -1393,6 +1393,7 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 #if !SERIAL_POINTER_INDEX
     #define XFERPTR(T) XFER(T)
 #else
+    // SerialPointerIndex is a linear search and full-heap walks pass every token here, so skip it for an unchanged pointer.
     #define XFERPTR(T) \
     { \
         CHECK_SCRIPT_SPACE(sizeof(INT)); \
@@ -1401,8 +1402,9 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
         UBOOL Known = Ar.IsLoading() || (Index>=0 && Index<GTotalSerializedPointers); \
         if (!Ar.IsLoading() && Known) \
             x = (T) GSerializedPointers[Index]; \
+        T Old = x; \
         Ar << x; \
-        if (Known) \
+        if (Ar.IsLoading() || (Known && x != Old)) \
             *(INT*)&Script(iCode) = SerialPointerIndex(x); \
         iCode += sizeof (INT); \
     }
