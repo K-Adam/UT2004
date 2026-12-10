@@ -28,6 +28,7 @@ static const FCallCost CallCosts[] =
 	{ TEXT("ServerChatRestriction"), 10.f },
 	{ TEXT("ServerRequestBanInfo"), 100.f },
 	{ TEXT("ServerRequestRules"), 10.f },
+	{ TEXT("ServerMutate"), 10.f },
 };
 #define CALL_BUDGET_MAX		400.f
 #define CALL_BUDGET_RATE	70.f
