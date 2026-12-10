@@ -69,6 +69,7 @@ static UBOOL CallAllowed( AActor* Actor, UFunction* Function, BYTE* Parms )
 	static FName NAME_BecomeActivePlayer( TEXT("BecomeActivePlayer") );
 	static FName NAME_BecomeSpectator( TEXT("BecomeSpectator") );
 	static FName NAME_ServerSpectate( TEXT("ServerSpectate") );
+	static FName NAME_ServerViewNextPlayer( TEXT("ServerViewNextPlayer") );
 	static FName NAME_SendVoiceMessage( TEXT("SendVoiceMessage") );
 	static FName NAME_ServerGetWeaponStats( TEXT("ServerGetWeaponStats") );
 	static FName NAME_ServerUpdateStats( TEXT("ServerUpdateStats") );
@@ -93,6 +94,9 @@ static UBOOL CallAllowed( AActor* Actor, UFunction* Function, BYTE* Parms )
 		return PRI && !PRI->bOnlySpectator;
 	if( Name==NAME_ServerSpectate )
 		return PRI && (PRI->bOnlySpectator || PRI->bOutOfLives);
+	// The view target decides what the server sends, a player in the game would see what an enemy sees.
+	if( Name==NAME_ServerViewNextPlayer )
+		return PC && !PC->Pawn;
 	// The sender is whoever the client names.
 	if( Name==NAME_SendVoiceMessage )
 	{

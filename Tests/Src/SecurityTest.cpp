@@ -1451,6 +1451,26 @@ TEST( Security, ChatFloodIsLimitedPerConnection )
 	EXPECT_EQ( Before + 200, Sent ) << "chat past the connection's budget reached the broadcast handler";
 }
 
+// The view target decides what the server sends, so a player in the game must not take an enemy's.
+TEST( Security, AlivePlayerCannotViewOthers )
+{
+	APawn* Pawn = SpawnPawn();
+	ASSERT_TRUE( Pawn );
+	APlayerController* PC = NewRemotePlayer( Pawn );
+	PC->ViewTarget = Pawn;
+	UFunction* ViewNext = PC->FindFunctionChecked( FName(TEXT("ServerViewNextPlayer")) );
+	ProcessClientCall( NewRemoteConnection(), PC, ViewNext, NULL );
+	EXPECT_EQ( (AActor*)Pawn, PC->ViewTarget );
+
+	// A spectator, or a player waiting to respawn, has no pawn and may look around.
+	PC->Pawn = NULL;
+	ProcessClientCall( NewRemoteConnection(), PC, ViewNext, NULL );
+	EXPECT_NE( (AActor*)Pawn, PC->ViewTarget );
+
+	Pawn->Controller = NULL;
+	GTestEngine->GLevel->DestroyActor( Pawn );
+}
+
 TEST( Security, LoginOptionsMatchLogin )
 {
 	// A client on a port other than the default sends its map as a portal.
