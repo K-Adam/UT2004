@@ -16,8 +16,6 @@ Revision history:
 #include <errno.h>
 #include <sys/stat.h>
 
-#include <malloc.h>
-
 #include <fcntl.h>
 #include "Engine.h"
 #include "UnRender.h"
