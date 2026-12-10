@@ -534,8 +534,14 @@ void USDLViewport::ShutdownAfterError()
 void USDLViewport::UpdateMouseGrabState()
 {
 	SDL_Window* Window = GetOuterUSDLClient()->Window;
+	UBOOL WasGrabbed = MouseIsGrabbed;
 	SDL_SetWindowRelativeMouseMode( Window, (IsFullscreen() || WantGrab) && !WindowsMouseShown && !VJShown && !VJEditing );
 	MouseIsGrabbed = SDL_GetWindowRelativeMouseMode( Window );
+#if __APPLE__
+	// macOS reports the cursor's jump to the window centre as the first relative motion, which would spin the view.
+	if( MouseIsGrabbed && !WasGrabbed )
+		SkipGrabWarp = 1;
+#endif
 }
 
 
@@ -656,7 +662,9 @@ UBOOL USDLViewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		    
 		Y = appAtoi(CmdTemp);
 		
-        SDL_WarpMouseInWindow( GetOuterUSDLClient()->Window, X, Y );
+        // Pixels, the warp takes window units.
+        FLOAT Density = Max( SDL_GetWindowPixelDensity( GetOuterUSDLClient()->Window ), 1.f );
+        SDL_WarpMouseInWindow( GetOuterUSDLClient()->Window, X / Density, Y / Density );
         return 1;
 	}
 
@@ -1777,6 +1785,13 @@ void USDLViewport::UpdateTextInput( UBOOL InMenu )
 	}
 }
 
+#ifdef __APPLE__
+// Command is the shortcut key on macOS.
+static const SDL_Keymod ShortcutMod = SDL_KMOD_CTRL | SDL_KMOD_GUI;
+#else
+static const SDL_Keymod ShortcutMod = SDL_KMOD_CTRL;
+#endif
+
 void USDLViewport::KeyEvent( const SDL_KeyboardEvent& Event )
 {
 	USDLClient* Client = GetOuterUSDLClient();
@@ -1808,7 +1823,7 @@ void USDLViewport::KeyEvent( const SDL_KeyboardEvent& Event )
 	// Ctrl+Alt is AltGr, which types text.
 	if( Down && (Key == IK_Backspace || Key == IK_Tab || Key == IK_Escape) )
 		Client->Engine->Key( this, Key, Key );
-	else if( Down && Key >= IK_A && Key <= IK_Z && (Event.mod & SDL_KMOD_CTRL) && !(Event.mod & SDL_KMOD_ALT) )
+	else if( Down && Key >= IK_A && Key <= IK_Z && (Event.mod & ShortcutMod) && !(Event.mod & SDL_KMOD_ALT) )
 		Client->Engine->Key( this, (EInputKey)(Key - IK_A + 1), Key - IK_A + 1 );
 }
 
@@ -1924,9 +1939,16 @@ void USDLViewport::MouseMotionEvent( const SDL_MouseMotionEvent& Event, UBOOL In
 	if ((!MouseIsGrabbed) && (Client->IgnoreUngrabbedMouse))
 		return;
 
+	if( SkipGrabWarp && MouseIsGrabbed )
+	{
+		SkipGrabWarp = 0;
+		return;
+	}
+	// The motion is in window units, the menu cursor moves in pixels, which a Retina screen doubles.
+	FLOAT Density = Max( SDL_GetWindowPixelDensity( Client->Window ), 1.f );
 	MouseMoved = true;
-	DX += Event.xrel;
-	DY += Event.yrel;
+	DX += Event.xrel * Density;
+	DY += Event.yrel * Density;
 }
 
 void USDLViewport::GamepadEvent( const SDL_Event& Event )
@@ -2430,13 +2452,21 @@ UBOOL USDLViewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY, 
 	if( !Client->Window )
 	{
 		// Resizable from the start, since in a browser SDL follows the page's canvas size only for such a window.
-		Client->Window = SDL_CreateWindow( "", NewX, NewY, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | (GIsEditor ? 0 : SDL_WINDOW_RESIZABLE) );
+		SDL_WindowFlags Flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | (GIsEditor ? 0 : SDL_WINDOW_RESIZABLE);
+#ifdef __APPLE__
+		// Retina screens would otherwise get a framebuffer at half their resolution.
+		Flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#endif
+		Client->Window = SDL_CreateWindow( "", NewX, NewY, Flags );
 		if( !Client->Window )
 			appErrorf( TEXT("Couldn't create window: %s"), appFromAnsi(SDL_GetError()) );
 
-		// The menus need 640x480, a smaller window makes the GUI switch to a fixed resolution.
+		// The menus need 640x480 pixels, a smaller window makes the GUI switch to a fixed resolution.
 		if( !GIsEditor )
-			SDL_SetWindowMinimumSize( Client->Window, 640, 480 );
+		{
+			FLOAT Density = Max( SDL_GetWindowPixelDensity( Client->Window ), 1.f );
+			SDL_SetWindowMinimumSize( Client->Window, appRound(640 / Density), appRound(480 / Density) );
+		}
 
 #ifndef _WIN32
 		// Windows windows get the executable's icon.
@@ -2472,7 +2502,9 @@ UBOOL USDLViewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY, 
 		{
 			SDL_SetWindowFullscreen( Window, false );
 #ifndef __EMSCRIPTEN__
-			SDL_SetWindowSize( Window, Align(NewX,2), NewY );
+			// The resolution is in pixels, the window size in window units, which a Retina screen doubles.
+			FLOAT Density = Max( SDL_GetWindowPixelDensity( Window ), 1.f );
+			SDL_SetWindowSize( Window, appRound(Align(NewX,2) / Density), appRound(NewY / Density) );
 #endif
 			SDL_SetWindowResizable( Window, !GIsEditor );
 		}

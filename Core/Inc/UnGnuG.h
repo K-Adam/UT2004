@@ -132,7 +132,11 @@ typedef DWORD PTRINT;
 // Strings.
 #define LINE_TERMINATOR TEXT("\n")
 #define PATH_SEPARATOR TEXT("/")
+#ifdef __APPLE__
+#define DLLEXT TEXT(".dylib")
+#else
 #define DLLEXT TEXT(".so")
+#endif
 
 // NULL.
 #undef NULL

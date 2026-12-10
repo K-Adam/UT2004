@@ -250,6 +250,7 @@ class USDLViewport : public UViewport
 	UBOOL				WantGrab;
 	FLOAT				WheelRemainder;
 	UBOOL				MouseIsGrabbed;
+	UBOOL				SkipGrabWarp;
 	UBOOL				WindowsMouseShown;
 	UBOOL				TextWanted;
 	UBOOL				TextOnConsole;

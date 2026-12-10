@@ -1,4 +1,4 @@
-// SDLDrv creates the window and the ES context, through ANGLE on Windows. The device draws into
+// SDLDrv creates the window and the ES context, through ANGLE on Windows and macOS. The device draws into
 // its own framebuffers. The world's post processing applies gamma, so it works without OS gamma
 // ramps and leaves the HUD and menus alone.
 
@@ -516,6 +516,11 @@ UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fu
 
 	// On Windows this makes SDL use ANGLE's EGL instead of a native ES context from the driver.
 	SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER,"1");
+#if __APPLE__
+	// macOS has no ES driver. SDL loads ANGLE's by name, which macOS would only look for in the working folder.
+	SDL_SetHint(SDL_HINT_OPENGL_LIBRARY,"@rpath/" UT_ANGLE_GLES);
+	SDL_SetHint(SDL_HINT_EGL_LIBRARY,"@rpath/" UT_ANGLE_EGL);
+#endif
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,0);

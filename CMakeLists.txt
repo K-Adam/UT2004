@@ -16,8 +16,12 @@ elseif(EMSCRIPTEN)
   endif()
   add_compile_options(-fwasm-exceptions)
   add_link_options(-fwasm-exceptions)
+elseif(APPLE)
+  if(NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64" OR CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
+    message(FATAL_ERROR "macOS is built for Apple Silicon only: cmake --preset mac-arm64")
+  endif()
 elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|i.86|aarch64")
-  message(FATAL_ERROR "Only Windows, x86, x64 or arm64 Linux, arm64 Android and the web are supported: cmake --preset win32|win64|linux64|linux32|android-arm64|web")
+  message(FATAL_ERROR "Only Windows, x86, x64 or arm64 Linux, arm64 macOS, arm64 Android and the web are supported: cmake --preset win32|win64|linux64|linux32|mac-arm64|android-arm64|web")
 endif()
 # Linux loads the modules as shared libraries, and Android links the static ones into libmain.so.
 if(NOT WIN32 AND NOT EMSCRIPTEN)
@@ -119,7 +123,7 @@ else()
     -fshort-wchar -fno-builtin-wcslen -fsigned-char -fno-strict-aliasing -fno-delete-null-pointer-checks -w
     $<$<CXX_COMPILER_ID:GNU>:$<$<COMPILE_LANGUAGE:CXX>:-fpermissive>>
     # Like MSVC, template bodies that use classes declared later in the header are checked at instantiation.
-    $<$<CXX_COMPILER_ID:Clang>:$<$<COMPILE_LANGUAGE:CXX>:-fdelayed-template-parsing>>)
+    $<$<CXX_COMPILER_ID:Clang,AppleClang>:$<$<COMPILE_LANGUAGE:CXX>:-fdelayed-template-parsing>>)
   if(NOT ANDROID)
     # Ubuntu's GCC turns this on by itself, other distributions and Emscripten do not. The NDK always does.
     target_compile_options(ut_common INTERFACE -fstack-protector-strong)
@@ -148,7 +152,12 @@ if(WIN32)
     WINDOWS_IGNORE_PACKING_MISMATCH)  # original code includes windows.h under /Zp4 too
 else()
   # Modules are dlopen()ed by bare name, so they and the executables look next to themselves.
-  set(CMAKE_BUILD_RPATH "$ORIGIN")
+  if(APPLE)
+    # The bundle keeps the executables in Contents/MacOS and the modules in Contents/Frameworks.
+    set(CMAKE_BUILD_RPATH "@loader_path;@loader_path/../Frameworks")
+  else()
+    set(CMAKE_BUILD_RPATH "$ORIGIN")
+  endif()
   # 32-bit stat fails with EOVERFLOW on large inode numbers (WSL drives, XFS) without 64-bit file offsets.
   target_compile_definitions(ut_common INTERFACE __FILE_NOCASE=1 _FILE_OFFSET_BITS=64)
 endif()
@@ -274,9 +283,14 @@ if(VCPKG_TOOLCHAIN)
     find_package(LibLZMA REQUIRED)
   elseif(WIN32)
     find_package(OpenAL CONFIG REQUIRED)
+    find_package(mimalloc CONFIG REQUIRED)
     find_package(unofficial-angle CONFIG REQUIRED)
     set(GLES_TARGET unofficial::angle::libGLESv2)
-    find_package(mimalloc CONFIG REQUIRED)
+  elseif(APPLE)
+    find_package(OpenAL CONFIG REQUIRED)
+    # macOS has no OpenGL ES, ANGLE runs it on the desktop OpenGL.
+    find_package(unofficial-angle CONFIG REQUIRED)
+    set(GLES_TARGET unofficial::angle::libGLESv2)
   else()
     # Emscripten links its own OpenAL on Web Audio (-lopenal), and WebGL sits behind the GLES3 headers.
     set(GLES_TARGET "")
@@ -457,24 +471,58 @@ endif()
 # cpack -G ZIP -C Release gives the game folder a player unpacks and runs. It has no shared Scripts
 # folder beside it, so the script packages and cache records go into System and its Default.ini looks there.
 if(TARGET UCC)
-  set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION System)
+  # A macOS bundle holds the game folder in its resources, the binaries go where macOS looks for them.
+  if(APPLE)
+    set(UT_APP UT2004.app/Contents)
+    set(UT_GAME_DIR ${UT_APP}/Resources)
+  else()
+    set(UT_GAME_DIR .)
+  endif()
+  set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ${UT_GAME_DIR}/System)
   # The physics submodule and the fetched libraries have install rules of their own, the archive only takes this component.
   set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME game)
   include(InstallRequiredSystemLibraries)
-  install(DIRECTORY System Help KarmaData Web Foliage HDTextures DESTINATION .)
-  install(DIRECTORY ${UT_SYSTEM_DIR}/ DESTINATION System USE_SOURCE_PERMISSIONS
-    FILES_MATCHING PATTERN "*.exe" PATTERN "*.dll" PATTERN "*.so" PATTERN "*.so.*" PATTERN "*-bin"
-    PATTERN "ut_tests*" EXCLUDE)
-  install(DIRECTORY Scripts/ DESTINATION System)
+  install(DIRECTORY System Help KarmaData Web Foliage HDTextures DESTINATION ${UT_GAME_DIR})
+  if(APPLE)
+    install(DIRECTORY ${UT_SYSTEM_DIR}/ DESTINATION ${UT_APP}/MacOS USE_SOURCE_PERMISSIONS
+      FILES_MATCHING PATTERN "*-bin" PATTERN LIPSincData EXCLUDE)
+    install(DIRECTORY ${UT_SYSTEM_DIR}/ DESTINATION ${UT_APP}/Frameworks USE_SOURCE_PERMISSIONS
+      FILES_MATCHING PATTERN "*.dylib" PATTERN LIPSincData EXCLUDE)
+    configure_file(Mac/Info.plist.in ${CMAKE_BINARY_DIR}/Info.plist @ONLY)
+    install(FILES ${CMAKE_BINARY_DIR}/Info.plist DESTINATION ${UT_APP})
+    # The launcher icon is the only artwork, at the one size macOS scales down from.
+    set(UT_ICNS ${CMAKE_BINARY_DIR}/UT2004.icns)
+    if(NOT EXISTS ${UT_ICNS})
+      execute_process(COMMAND sips -z 512 512 -s format icns ${CMAKE_SOURCE_DIR}/Android/app/src/main/res/mipmap-mdpi/ic_launcher.png --out ${UT_ICNS}
+        OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+    install(FILES ${UT_ICNS} DESTINATION ${UT_GAME_DIR})
+  else()
+    install(DIRECTORY ${UT_SYSTEM_DIR}/ DESTINATION System USE_SOURCE_PERMISSIONS
+      FILES_MATCHING PATTERN "*.exe" PATTERN "*.dll" PATTERN "*.so" PATTERN "*.so.*" PATTERN "*-bin"
+      PATTERN "ut_tests*" EXCLUDE)
+  endif()
+  install(DIRECTORY Scripts/ DESTINATION ${UT_GAME_DIR}/System)
+  install(CODE "set(UT_GAME_DIR ${UT_GAME_DIR})")
   install(CODE [[
-    set(ini "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/System/Default.ini")
+    set(ini "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${UT_GAME_DIR}/System/Default.ini")
     file(READ "${ini}" text)
     string(REGEX REPLACE "Paths=\\.\\./\\.\\./Scripts/[^\n]*\n" "" text "${text}")
     string(REPLACE "../../Scripts/" "../System/" text "${text}")
     file(WRITE "${ini}" "${text}")
   ]])
   install(FILES README.md NOTICE.md LICENSE DESTINATION .)
-  if(NOT WIN32)
+  if(APPLE)
+    # Ad-hoc unless an identity is given. The modules first, a bundle's signature covers what is signed inside it.
+    set(UT_CODESIGN_IDENTITY "-" CACHE STRING "Identity codesign signs the bundle with, - for an ad-hoc signature")
+    install(CODE "set(UT_CODESIGN_IDENTITY \"${UT_CODESIGN_IDENTITY}\")")
+    install(CODE [[
+      set(app "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/UT2004.app")
+      file(GLOB code "${app}/Contents/Frameworks/*.dylib" "${app}/Contents/MacOS/ucc-bin")
+      execute_process(COMMAND codesign --force --sign ${UT_CODESIGN_IDENTITY} ${code} COMMAND_ERROR_IS_FATAL ANY)
+      execute_process(COMMAND codesign --force --sign ${UT_CODESIGN_IDENTITY} ${app} COMMAND_ERROR_IS_FATAL ANY)
+    ]])
+  elseif(NOT WIN32)
     # SDL 3 is not in the distributions yet, so the library the build used goes along.
     if(TARGET SDL3::SDL3-shared)
       install(IMPORTED_RUNTIME_ARTIFACTS SDL3::SDL3-shared DESTINATION System)
