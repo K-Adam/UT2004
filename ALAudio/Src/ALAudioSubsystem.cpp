@@ -60,11 +60,13 @@ static bool OnVisibilityChange( int, const EmscriptenVisibilityChangeEvent* Even
 }
 #endif
 
-static ALint DeviceAttributes[] = { ALC_FREQUENCY, 44100, 0 };
+#include "AL/alext.h"
+
+// OpenAL Soft turns HRTF on by itself for headphones. Retail has no HRTF, so it follows the 3D sound setting instead.
+static ALint DeviceAttributes[] = { ALC_FREQUENCY, 44100, ALC_HRTF_SOFT, ALC_FALSE, 0 };
 
 #if !__EMSCRIPTEN__
 #include <atomic>
-#include "AL/alext.h"
 
 #ifndef ALC_SOFT_system_events
 #define ALC_PLAYBACK_DEVICE_SOFT					0x19D4
@@ -331,6 +333,7 @@ UBOOL UALAudioSubsystem::Init()
 	unguard;
 #endif
 
+	DeviceAttributes[3] = Use3DSound ? ALC_TRUE : ALC_FALSE;
 	guard(alcOpenDevice);
 	SoundDevice = alcOpenDevice( NULL );
 	unguard;
