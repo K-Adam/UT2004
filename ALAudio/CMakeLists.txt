@@ -3,6 +3,9 @@ ut_module(ALAudio SHARED
   PCH ALAudioPrivate.h ALAudio.cpp
   DEPS Engine speex Opus::opus)
 target_include_directories(ALAudio PRIVATE ${OPENAL_INCLUDE_DIR})
+if(ANDROID)
+  target_link_libraries(ALAudio PRIVATE SDL3::SDL3)
+endif()
 if(WIN32)
   # Nothing links OpenAL, so it is not copied next to the executables on its own.
   add_custom_command(TARGET ALAudio POST_BUILD

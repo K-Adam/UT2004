@@ -34,6 +34,8 @@ public:
 	~FALAudioCaptureDevice();
 
 	virtual UBOOL Init();
+	// Init failed only because the player has yet to answer the microphone prompt.
+	static UBOOL PermissionPending();
 	virtual void Record();
 	virtual void Stop();
 

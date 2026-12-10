@@ -773,7 +773,8 @@ UBOOL UALAudioSubsystem::Update( FSceneNode* SceneNode )
 		else
 			delete Capture;
 	}
-	WantedCapture = WantCapture;
+	// Tries again while the microphone prompt is up, so capture starts once the player allows it.
+	WantedCapture = WantCapture && !FALAudioCaptureDevice::PermissionPending();
 
 	DampenVolume = CaptureDevice && Viewport->Actor->bVoiceTalk;
 

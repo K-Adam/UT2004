@@ -10,6 +10,10 @@
 #if __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
+#if __ANDROID__
+#include <atomic>
+#include <SDL3/SDL_system.h>
+#endif
 
 // Direct form II transposed IIR filter, den[0] is 1. May filter in place.
 static void FilterMem( const FLOAT* X, const FLOAT* Num, const FLOAT* Den, FLOAT* Y, INT N, INT Ord, FLOAT* Mem )
@@ -51,11 +55,35 @@ FALAudioCaptureDevice::~FALAudioCaptureDevice()
 
 }
 
+#if __ANDROID__
+// Android grants the microphone at run time. A denial asks again at the next press, the player may have allowed it in the settings since.
+enum { MIC_Unknown, MIC_Asking, MIC_Allowed, MIC_Denied };
+static std::atomic<int> MicState( MIC_Unknown );
+#endif
+
+UBOOL FALAudioCaptureDevice::PermissionPending()
+{
+#if __ANDROID__
+	return MicState == MIC_Asking;
+#else
+	return 0;
+#endif
+}
+
 //
 //	FALAudioCaptureDevice::Init - will only be called from within ALAudio.
 //
 UBOOL FALAudioCaptureDevice::Init()
 {
+#if __ANDROID__
+	if( MicState == MIC_Unknown || MicState == MIC_Denied )
+	{
+		MicState = MIC_Asking;
+		SDL_RequestAndroidPermission( "android.permission.RECORD_AUDIO", []( void*, const char*, bool Granted ) { MicState = Granted ? MIC_Allowed : MIC_Denied; }, NULL );
+	}
+	if( MicState != MIC_Allowed )
+		return 0;
+#endif
 	// Favor ALC_EXT_capture...
 	if( UALAudioSubsystem::SUPPORTS_ALC_EXT_capture )
 	{
