@@ -232,6 +232,13 @@ class USDLViewport : public UViewport
 	// The seat NEXTSEAT last asked for, while the player keeps this pawn.
 	APawn*				LastSeatPawn;
 	INT					LastSeat;
+	// VOICEON's hold. The client learns the active channel a round trip late, so the channel it asked for counts until then.
+	UBOOL				VoiceHolding;
+	APlayerController*	VoicePC;
+	FLOAT				VoiceLevelTime;
+	FString				VoicePrev;
+	FString				VoiceAsked;
+	DOUBLE				VoiceAskedTime;
 
 	// The weapon wheel. The pick is only compared against the pawn's live inventory, never dereferenced alone.
 	BYTE				WeaponWheel;
@@ -324,6 +331,10 @@ class USDLViewport : public UViewport
 	void SwitchVirtualJoystick( UBOOL On );
 	void VJStepAside();
 	INT VehicleSeats( INT& Seat );
+	UBOOL VoiceSameGame();
+	FString VoiceChannel();
+	void VoiceSpeak( const FString& Title, const FString& Result );
+	void UpdateVoice();
 	void UpdateWeaponWheel( SDL_Gamepad* Pad, UBOOL InMenu, FLOAT DeltaSeconds );
 	void ReleaseWeaponWheel();
 

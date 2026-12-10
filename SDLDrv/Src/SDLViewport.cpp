@@ -308,6 +308,56 @@ INT USDLViewport::VehicleSeats( INT& Seat )
 }
 
 /*-----------------------------------------------------------------------------
+	Voice channel hold.
+-----------------------------------------------------------------------------*/
+
+static FString VoiceRoomTitle( AVoiceChatRoom* Room )
+{
+	struct { FString ReturnValue; } Parms;
+	if( Room )
+		Room->ProcessEvent( Room->FindFunctionChecked( FName(TEXT("GetTitle")) ), &Parms );
+	return Parms.ReturnValue;
+}
+
+FString USDLViewport::VoiceChannel()
+{
+	FString Active = VoiceRoomTitle( Actor->ActiveRoom );
+	if( VoiceAskedTime > 0.0 && appSeconds() - VoiceAskedTime < 3.0 && Active != VoiceAsked )
+		return VoiceAsked;
+	VoiceAskedTime = 0.0;
+	return Active;
+}
+
+// Speak toggles, so Result is what the server's active channel becomes.
+void USDLViewport::VoiceSpeak( const FString& Title, const FString& Result )
+{
+	Exec( *FString::Printf( TEXT("Speak %s"), *Title ), *GLog );
+	VoiceAsked = Result;
+	VoiceAskedTime = appSeconds();
+}
+
+// The level clock starts over on a new map, where a new controller may reuse the old one's address.
+UBOOL USDLViewport::VoiceSameGame()
+{
+	return Actor && Actor == VoicePC && Actor->Level && Actor->Level->TimeSeconds >= VoiceLevelTime;
+}
+
+// The hold ends whenever bVoiceTalk drops, also when a menu or the console resets input before the key's release.
+void USDLViewport::UpdateVoice()
+{
+	if( !VoiceHolding || (VoiceSameGame() && Actor->bVoiceTalk) )
+		return;
+	VoiceHolding = 0;
+	if( !VoiceSameGame() )
+		return;
+	FString Current = VoiceChannel();
+	if( VoicePrev.Len() && Current != VoicePrev )
+		VoiceSpeak( VoicePrev, VoicePrev );
+	else if( !VoicePrev.Len() && Current.Len() )
+		VoiceSpeak( Current, TEXT("") );
+}
+
+/*-----------------------------------------------------------------------------
 	Weapon wheel.
 -----------------------------------------------------------------------------*/
 
@@ -529,6 +579,32 @@ UBOOL USDLViewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 			if( LastSeat == Seat )
 				LastSeat = LastSeat % Seats + 1;
 			Exec( *FString::Printf( TEXT("SwitchWeapon %d"), LastSeat ), Ar );
+		}
+		return 1;
+	}
+	// Speak on a channel while bVoiceTalk is held, then back on the previous one. Retail's Speak turns an active channel off.
+	else if( ParseCommand(&Cmd,TEXT("VOICEON")) )
+	{
+		FString Title;
+		AVoiceChatReplicationInfo* VRI = Actor ? Actor->VoiceReplicationInfo : NULL;
+		APlayerReplicationInfo* PRI = Actor ? Actor->PlayerReplicationInfo : NULL;
+		INT TeamIndex = PRI && PRI->Team ? PRI->Team->TeamIndex : 0;
+		// The server refuses spectators in team and public channels.
+		if( ParseToken( Cmd, Title, 0 ) && VRI && VRI->bEnableVoiceChat && PRI && !PRI->bOnlySpectator && VRI->eventGetChannelIndex( Title, TeamIndex ) >= 0 )
+		{
+			if( !VoiceSameGame() )
+			{
+				VoiceHolding = 0;
+				VoiceAskedTime = 0.0;
+				VoicePC = Actor;
+			}
+			VoiceLevelTime = Actor->Level->TimeSeconds;
+			FString Current = VoiceChannel();
+			if( !VoiceHolding )
+				VoicePrev = Current;
+			VoiceHolding = 1;
+			if( Current != Title )
+				VoiceSpeak( Title, Title );
 		}
 		return 1;
 	}
@@ -814,9 +890,9 @@ const FVJKind GVJKinds[VJK_Count] =
 	{ TEXT("Console"), TEXT("CONSOLE"), FColor(120,125,135,0), -1, TEXT("ConsoleToggle"), 0 },
 	{ TEXT("Scores"),  TEXT("SCORES"),  FColor(200,170,90,0),  -1, TEXT("ShowScores"), 0 },
 	{ TEXT("Stats"),   TEXT("STATS"),   FColor(170,130,210,0), -1, TEXT("ShowStats"), 0 },
-	// Retail's ToggleTeamChat and TogglePublicChat: talk in that channel while held, then back to the last one.
-	{ TEXT("TeamTalk"), TEXT("TEAM TALK"), FColor(90,210,150,0), -1, TEXT("Speak Team|Button bVoiceTalk|OnRelease SpeakLast"), 0 },
-	{ TEXT("AllTalk"), TEXT("ALL TALK"), FColor(60,170,120,0),  -1, TEXT("Speak Public|Button bVoiceTalk|OnRelease SpeakLast"), 0 },
+	// Talk in that channel while held, then back to the previous one.
+	{ TEXT("TeamTalk"), TEXT("TEAM TALK"), FColor(90,210,150,0), -1, TEXT("VoiceOn Team|Button bVoiceTalk"), 0 },
+	{ TEXT("AllTalk"), TEXT("ALL TALK"), FColor(60,170,120,0),  -1, TEXT("VoiceOn Public|Button bVoiceTalk"), 0 },
 	{ TEXT("View"),    TEXT("VIEW"),    FColor(140,180,200,0), -1, TEXT("ToggleBehindView"), 0 },
 };
 
@@ -1967,6 +2043,7 @@ void USDLViewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 	// A vehicle outlives its driver, so NEXTSEAT starts over once the player has left it.
 	if( !Actor || Actor->Pawn != LastSeatPawn )
 		LastSeatPawn = NULL;
+	UpdateVoice();
 	UpdateGamepad( InMenu, DeltaSeconds );
 	UpdateCursor( InMenu );
 	UpdateTextInput( InMenu );
