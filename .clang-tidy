@@ -10,6 +10,7 @@ Checks: >
   -*,
   bugprone-*,
   misc-redundant-expression,
+  clang-diagnostic-return-type,
   -bugprone-easily-swappable-parameters,
   -bugprone-narrowing-conversions,
   -bugprone-implicit-widening-of-multiplication-result,

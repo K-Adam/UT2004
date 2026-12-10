@@ -17,6 +17,9 @@ SKIP = ('/_deps/', '/metoolkit-karma/', '/Tools/NVTriStrip/')
 subprocess.run(['cmake', '--preset', 'tidy'], cwd=ROOT, check=True)
 with open(DATABASE) as f:
     own = [e for e in json.load(f) if not any(s in e['file'] for s in SKIP)]
+# The build turns warnings off with -w, the clang-diagnostic checks need them on.
+for e in own:
+    e['command'] = ' '.join(a for a in e['command'].split(' ') if a != '-w')
 with open(DATABASE, 'w') as f:
     json.dump(own, f)
 sys.exit(subprocess.call(['run-clang-tidy', '-quiet', '-p', BUILD] + sys.argv[1:]))
