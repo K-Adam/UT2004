@@ -189,6 +189,7 @@ enum ECastToken
 	CST_NameToString		= 0x57,
 	CST_VectorToString		= 0x58,
 	CST_RotatorToString		= 0x59,
+	CST_ArrayOperand		= 0x80,	// Set by the load check on a cast of a dynamic array variable.
 	CST_Max					= 0xFF,
 };
 

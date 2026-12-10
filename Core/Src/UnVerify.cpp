@@ -590,13 +590,24 @@ private:
 			{ CST_VectorToBool, 'v', 'i' }, { CST_VectorToRotator, 'v', 'r' }, { CST_VectorToString, 'v', 's' },
 			{ CST_RotatorToBool, 'r', 'i' }, { CST_RotatorToString, 'r', 's' },
 		};
-		BYTE Code = Byte();
+		INT At = Pos;
+		BYTE Token = Byte(), Code = Token & ~CST_ArrayOperand;
 		FScriptExpr Operand = Expr();
 		for( INT i=0; i<ARRAY_COUNT(Casts); i++ )
 			if( Casts[i].Code==Code )
 			{
-				Need( Operand.Type, CastType(Casts[i].From), TEXT("casts a value of another type") );
+				// UCC takes a dynamic array for its element here, see execArrayOperandCast
+				FScriptType From = CastType( Casts[i].From );
 				E.Type = CastType( Casts[i].To );
+				if( Operand.Kind==EK_Variable && Operand.Type.Kind==TK_Array && Operand.Type.Dim==1 && Operand.Type.Inner && Fits(TypeOf(Operand.Type.Inner),From) )
+				{
+					this->Code[At] = Code | CST_ArrayOperand;
+					return;
+				}
+				// A walk without the objects sees no types, the cast was checked when its function loaded
+				if( Token!=Code && Loaded )
+					TypeFail( TEXT("casts a value of another type") );
+				Need( Operand.Type, From, TEXT("casts a value of another type") );
 				// Obfuscated code hides its jumps behind casts of constants. Each folds as its native computes it.
 				E.Known = Operand.Known;
 				switch( Code )

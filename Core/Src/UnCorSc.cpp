@@ -3268,6 +3268,37 @@ void UObject::execRotatorToString( FFrame& Stack, RESULT_DECL )
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_RotatorToString, execRotatorToString );
 
+// UCC compiles a cast of a dynamic array variable as a cast of its element type, and retail then converted the
+// array's own bytes, overrunning the cast's value. The load check marks such casts, they convert a zero value instead.
+// Retail's bool of the data pointer told whether the array has elements.
+void UObject::execArrayOperandCast( FFrame& Stack, RESULT_DECL )
+{
+	guardexecSlow(UObject::execArrayOperandCast);
+	BYTE Cast = Stack.Code[-1] & ~CST_ArrayOperand;
+	GPropAddr = NULL;
+	Stack.Step( Stack.Object, NULL );
+	if( Cast==CST_ByteToBool || Cast==CST_IntToBool || Cast==CST_FloatToBool || Cast==CST_ObjectToBool
+		|| Cast==CST_NameToBool || Cast==CST_VectorToBool || Cast==CST_RotatorToBool )
+	{
+		*(DWORD*)Result = GPropAddr && ((FArray*)GPropAddr)->Num();
+		return;
+	}
+	// The other casts zero their value before reading it, except these two.
+	static BYTE Empty[] = { EX_Nothing };
+	static BYTE ZeroVector[1+sizeof(FVector)] = { EX_VectorConst };
+	FFrame Zero( Stack );
+	Zero.Code = Cast==CST_VectorToString || Cast==CST_RotatorToString ? ZeroVector : Empty;
+	(Stack.Object->*GCasts[Cast])( Zero, Result );
+	unguardSlow;
+}
+IMPLEMENT_FUNCTION( UObject, -1, execArrayOperandCast );
+static BYTE GArrayOperandCasts = []()
+{
+	for( INT Cast=CST_RotatorToVector; Cast<=CST_RotatorToString; Cast++ )
+		GRegisterCast( Cast | CST_ArrayOperand, intUObjectexecArrayOperandCast );
+	return 0;
+}();
+
 ////////////////////////////////////
 // Vector operators and functions //
 ////////////////////////////////////

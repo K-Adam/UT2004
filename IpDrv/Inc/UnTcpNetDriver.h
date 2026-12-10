@@ -60,6 +60,9 @@ class IPDRV_API UTcpNetDriver : public UNetDriver
 	FString		WebRtcDetails;
 	// When a UDP connect started, it falls back to WebRTC after 5 seconds without an answer
 	DOUBLE		ConnectTime;
+	// The game port to bind again after the network went down, and when to try next
+	INT			ReopenPort;
+	DOUBLE		ReopenTime;
 
 	// Constructor.
 	void StaticConstructor();
@@ -75,6 +78,8 @@ class IPDRV_API UTcpNetDriver : public UNetDriver
 
 	// UTcpNetDriver interface.
 	UBOOL InitBase( UBOOL Connect, FNetworkNotify* InNotify, FURL& URL, FString& Error );
+	SOCKET OpenSocket( UBOOL Connect, INT Port, INT Tries, FString& Error );
+	void ReopenSocket();
 	UTcpipConnection* GetServerConnection();
 	FSocketData GetSocketData();
 	void WebRtcListen();

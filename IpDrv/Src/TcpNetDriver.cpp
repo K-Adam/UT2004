@@ -108,6 +108,9 @@ void UTcpipConnection::LowLevelSend( void* Data, INT Count )
 			ResolveInfo = NULL;
 		}
 	}
+	// Between losing the network and binding the game port again
+	if( !Socket )
+		return;
 		// Send to remote.
 	clockScope(Driver->SendCycles);
 	sendto( Socket, (char *)Data, Count, 0, (sockaddr*)&RemoteAddr, sizeof(RemoteAddr) );
@@ -231,6 +234,8 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 	// Process all incoming packets.
 	BYTE Data[NETWORK_MAX_PACKET];
 	sockaddr_in FromAddr;
+	if( ReopenPort )
+		ReopenSocket();
 	// A WebRTC only client has no UDP socket.
 	for( INT Datagrams=0; Socket && Datagrams<MAX_DATAGRAMS_PER_TICK; Datagrams++ )
 	{
@@ -246,6 +251,12 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 			if( Error == WSAEWOULDBLOCK )
 			{
 				// No data
+				break;
+			}
+			else if( Error == WSAENETDOWN && ServerConnection )
+			{
+				ReopenPort = ntohs( LocalAddr.sin_port );
+				ReopenSocket();
 				break;
 			}
 			else
@@ -432,24 +443,42 @@ UBOOL UTcpNetDriver::InitBase( UBOOL Connect, FNetworkNotify* InNotify, FURL& UR
 	if( !InitSockets( Error ) )
 		return 0;
 
-	// Create UDP socket and enable broadcasting.
-	Socket = socket( AF_INET, SOCK_DGRAM, IPPROTO_UDP );
-	if( Socket == INVALID_SOCKET )
+	INT Port = 0;
+	UBOOL HardcodedPort = 0;
+	if( !Connect )
 	{
-		Socket = 0;
+		// Init as a server.
+		HardcodedPort = Parse( appCmdLine(), TEXT("PORT="), URL.Port );
+		Port = URL.Port;
+	}
+	Socket = OpenSocket( Connect, Port, HardcodedPort ? 1 : 20, Error );
+	return Socket != 0;
+	unguard;
+}
+
+// A UDP socket on the first free port from Port on, 0 with Error set when there is none.
+SOCKET UTcpNetDriver::OpenSocket( UBOOL Connect, INT Port, INT Tries, FString& Error )
+{
+	guard(UTcpNetDriver::OpenSocket);
+
+	// Create UDP socket and enable broadcasting.
+	SOCKET S = socket( AF_INET, SOCK_DGRAM, IPPROTO_UDP );
+	if( S == INVALID_SOCKET )
+	{
 		Error = FString::Printf( TEXT("TcpNetDriver: socket failed (%i)"), SocketError() );
 		return 0;
 	}
 	UBOOL TrueBuffer=1;
-	if( setsockopt( Socket, SOL_SOCKET, SO_BROADCAST, (char*)&TrueBuffer, sizeof(TrueBuffer) ) )
+	if( setsockopt( S, SOL_SOCKET, SO_BROADCAST, (char*)&TrueBuffer, sizeof(TrueBuffer) ) )
 	{
 		Error = FString::Printf( TEXT("%s: setsockopt SO_BROADCAST failed (%i)"), SOCKET_API, SocketError() );
+		closesocket( S );
 		return 0;
 	}
-	if( !SetSocketReuseAddr( Socket ) )
+	if( !SetSocketReuseAddr( S ) )
 		debugf(TEXT("setsockopt with SO_REUSEADDR failed"));
 
-	if( !SetSocketRecvErr( Socket ) )
+	if( !SetSocketRecvErr( S ) )
 		debugf(TEXT("setsockopt with IP_RECVERR failed"));
 
     // Increase socket queue size, because we are polling rather than threading
@@ -457,39 +486,58 @@ UBOOL UTcpNetDriver::InitBase( UBOOL Connect, FNetworkNotify* InNotify, FURL& UR
 	INT RecvSize = Connect ? 0x8000 : 0x20000;
 	SOCKLEN SizeSize = sizeof(RecvSize);
 	INT SendSize = Connect ? 0x8000 : 0x20000;
-	setsockopt( Socket, SOL_SOCKET, SO_RCVBUF, (char*)&RecvSize, SizeSize );
-	getsockopt( Socket, SOL_SOCKET, SO_RCVBUF, (char*)&RecvSize, &SizeSize );
-	setsockopt( Socket, SOL_SOCKET, SO_SNDBUF, (char*)&SendSize, SizeSize );
-	getsockopt( Socket, SOL_SOCKET, SO_SNDBUF, (char*)&SendSize, &SizeSize );
-	debugf( NAME_Init, TEXT("%s: Socket queue %i / %i"), SOCKET_API, RecvSize, SendSize );
+	setsockopt( S, SOL_SOCKET, SO_RCVBUF, (char*)&RecvSize, SizeSize );
+	getsockopt( S, SOL_SOCKET, SO_RCVBUF, (char*)&RecvSize, &SizeSize );
+	// getsockopt writes back the length, which Ryujinx, a Switch emulator, returns as 0
+	SizeSize = sizeof(SendSize);
+	setsockopt( S, SOL_SOCKET, SO_SNDBUF, (char*)&SendSize, SizeSize );
+	getsockopt( S, SOL_SOCKET, SO_SNDBUF, (char*)&SendSize, &SizeSize );
 
 	// Bind socket to our port.
 	LocalAddr.sin_family    = AF_INET;
 	LocalAddr.sin_addr		= getlocalbindaddr( *GLog );
-	LocalAddr.sin_port      = 0;
-	UBOOL HardcodedPort     = 0;
-	if( !Connect )
+	LocalAddr.sin_port      = htons(Port);
+	INT Bound = bindnextport( S, &LocalAddr, Tries, 1 );
+	if( Bound==0 )
 	{
-		// Init as a server.
-		HardcodedPort = Parse( appCmdLine(), TEXT("PORT="), URL.Port );
-		LocalAddr.sin_port = htons(URL.Port);
-	}
-
-	INT AttemptPort = ntohs(LocalAddr.sin_port);
-	INT boundport   = bindnextport( Socket, &LocalAddr, HardcodedPort ? 1 : 20, 1 );
-	if( boundport==0 )
-	{
-		Error = FString::Printf( TEXT("%s: binding to port %i failed (%i)"), SOCKET_API, AttemptPort, SocketError() );
+		Error = FString::Printf( TEXT("%s: binding to port %i failed (%i)"), SOCKET_API, Port, SocketError() );
+		closesocket( S );
 		return 0;
 	}
-	if( !SetNonBlocking( Socket ) )
+	// A client's port is picked by the system
+	LocalAddr.sin_port = htons(Bound);
+	debugf( NAME_Init, TEXT("%s: Socket queue %i / %i"), SOCKET_API, RecvSize, SendSize );
+	if( !SetNonBlocking( S ) )
 	{
 		Error = FString::Printf( TEXT("%s: SetNonBlocking failed (%i)"), SOCKET_API, SocketError() );
+		closesocket( S );
 		return 0;
 	}
 
 	// Success.
-	return 1;
+	return S;
+	unguard;
+}
+
+// Horizon invalidates every socket while the console's network is down. A client binds its port again, as the server
+// knows it by that port, so the game goes on once the network is back. A server's master server link holds the socket too.
+void UTcpNetDriver::ReopenSocket()
+{
+	guard(UTcpNetDriver::ReopenSocket);
+	if( appSeconds() < ReopenTime )
+		return;
+	ReopenTime = appSeconds() + 1.0;
+	if( Socket )
+		closesocket( Socket );
+	FString Error;
+	Socket = OpenSocket( 1, ReopenPort, 1, Error );
+	if( Socket )
+	{
+		debugf( TEXT("Bound the game port %i again"), ReopenPort );
+		ReopenPort = 0;
+	}
+	if( GetServerConnection() && GetServerConnection()->GetClass()==UTcpipConnection::StaticClass() )
+		GetServerConnection()->Socket = Socket;
 	unguard;
 }
 

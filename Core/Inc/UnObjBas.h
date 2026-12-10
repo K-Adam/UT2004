@@ -946,6 +946,7 @@ public:
 	DECLARE_FUNCTION(execRotatorToBool)
 	DECLARE_FUNCTION(execRotatorToVector)
 	DECLARE_FUNCTION(execRotatorToString)
+	DECLARE_FUNCTION(execArrayOperandCast)
     DECLARE_FUNCTION(execRotRand)
     DECLARE_FUNCTION(execGetUnAxes)
     DECLARE_FUNCTION(execGetAxes)
