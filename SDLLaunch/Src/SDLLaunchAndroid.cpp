@@ -18,7 +18,9 @@
 // It gets the GL ES 3 context OpenGLDrv asks for, so the window's EGL config suits that one too.
 void InitSplash(const TCHAR *filename)
 {
-    SDL_Surface *image = filename ? SDL_LoadSurface(appToUtf8(filename).GetTypedData()) : NULL;
+    // SDL takes a relative path on Android as one in the app's internal storage, not the working folder.
+    TArray<BYTE> Data;
+    SDL_Surface *image = filename && appLoadFileToArray(Data, filename) ? SDL_LoadSurface_IO(SDL_IOFromConstMem(Data.GetData(), Data.Num()), true) : NULL;
     if (image == NULL || !SDL_Init(SDL_INIT_VIDEO))
     {
         SDL_DestroySurface(image);
