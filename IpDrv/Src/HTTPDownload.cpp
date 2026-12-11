@@ -40,7 +40,7 @@ void UHTTPDownload::StaticConstructor()
 	new(GetClass(),TEXT("ProxyServerPort"),		RF_Public)UIntProperty(CPP_PROPERTY(ProxyServerPort		), TEXT("Settings"), CPF_Config );
 	new(GetClass(),TEXT("RedirectToURL"),		RF_Public)UStrProperty(CPP_PROPERTY(DownloadParams		), TEXT("Settings"), CPF_Config );
 	new(GetClass(),TEXT("UseCompression"),		RF_Public)UBoolProperty(CPP_PROPERTY(UseCompression		), TEXT("Settings"), CPF_Config );
-	new(GetClass(),TEXT("MaxRedirection"),		RF_Public)UBoolProperty(CPP_PROPERTY(MaxRedirection		), TEXT("Settings"), CPF_Config );
+	new(GetClass(),TEXT("MaxRedirection"),		RF_Public)UIntProperty(CPP_PROPERTY(MaxRedirection		), TEXT("Settings"), CPF_Config );
 	unguard;
 }
 static FString FormatFilename( const TCHAR* InFilename )
@@ -66,8 +66,13 @@ void UHTTPDownload::ReceiveFile( UNetConnection* InConnection, INT InPackageInde
 	guard(UHTTPDownload::ReceiveFile);
 	UDownload::ReceiveFile( InConnection, InPackageIndex, Params, InCompression, InAttempt );
 
+	// The caller still sets this download up after the call, so Tick reports the failure.
 	if( !*Params )
+	{
+		DownloadError( LocalizeError( TEXT("ConnectionFailed"), TEXT("Engine") ) );
+		HTTPState = HTTP_Closed;
 		return;
+	}
 	IsCompressed = InCompression;
 	// mh -- HTTP 301/302 support
 	CurRedirectLevel = 0;
@@ -127,11 +132,30 @@ void UHTTPDownload::ReceiveFile( UNetConnection* InConnection, INT InPackageInde
 		StrURL = StrURL + File;
 
 	DownloadURL = FURL(&Base, *StrURL, TRAVEL_Relative);
+	Resolve();
+	// Show progress while connecting.
+	ReceiveData( NULL, 0 );
+	unguard;
+}
+void UHTTPDownload::Resolve()
+{
+	guard(UHTTPDownload::Resolve);
+	// The host goes into the request as it is, where a line break would add headers of the server's choosing.
+	UBOOL Valid = DownloadURL.Host.Len()>0;
+	for( INT i=0; i<DownloadURL.Host.Len(); i++ )
+		Valid = Valid && (appIsAlnum( DownloadURL.Host[i] ) || DownloadURL.Host[i]=='.' || DownloadURL.Host[i]=='-');
+	if( !Valid )
+	{
+		DownloadError( LocalizeError( TEXT("ConnectionFailed"), TEXT("Engine") ) );
+		HTTPState = HTTP_Closed;
+		return;
+	}
 	const TCHAR *h = (*(*ProxyServerHost)) ? *ProxyServerHost : *DownloadURL.Host;
 	DWORD addr = inet_addr(appToAnsi(h));
 	if( addr==INADDR_NONE )
 	{
 		ResolveInfo = new FResolveInfo(h);
+		ConnectStartTime = GCurrentTime;
 		HTTPState = HTTP_Resolving;
 	}
 	else
@@ -140,8 +164,6 @@ void UHTTPDownload::ReceiveFile( UNetConnection* InConnection, INT InPackageInde
 		debugf( TEXT("Decoded IP %s (%s)"), h, *IpString(ServerAddr.sin_addr) );
 		HTTPState = HTTP_Resolved;	
 	}
-	// Show progress while connecting.
-	ReceiveData( NULL, 0 );
 	unguard;
 }
 void UHTTPDownload::Tick(void)
@@ -154,7 +176,13 @@ void UHTTPDownload::Tick(void)
 		// If destination address isn't resolved yet, send nowhere.
 		if( !ResolveInfo->Resolved() )
 		{
-			// Host name still resolving.
+			// The lookup thread owns the info until it is done, so one that hangs is left behind.
+			if( GCurrentTime - ConnectStartTime > 30 )
+			{
+				DownloadError( LocalizeError( TEXT("ConnectionFailed"), TEXT("Engine") ) );
+				HTTPState = HTTP_Closed;
+				ResolveInfo = NULL;
+			}
 			break;
 		}
 		else if( ResolveInfo->GetError() )
@@ -334,19 +362,7 @@ void UHTTPDownload::Tick(void)
 								}
 								ReceivedData.Empty();
 								Headers.Empty();
-								const TCHAR *h = (*(*ProxyServerHost)) ? *ProxyServerHost : *DownloadURL.Host;
-								DWORD addr = inet_addr(appToAnsi(h));
-								if( addr==INADDR_NONE )
-								{								
-									ResolveInfo = new FResolveInfo(h);
-									HTTPState = HTTP_Resolving;
-								}
-								else
-								{
-									ServerAddr.sin_addr	= *((in_addr*)&addr);
-									debugf( TEXT("Decoded IP %s (%s)"), h, *IpString(ServerAddr.sin_addr) );
-									HTTPState = HTTP_Resolved;	
-								}
+								Resolve();
 								unguard;
 								return;
 							}
@@ -368,18 +384,14 @@ void UHTTPDownload::Tick(void)
 		}
 		break;
 	case HTTP_ReceivingData:
-		while( ReceivedData.Num() || FetchData() )
+		// ReceiveData refuses what goes over the package's size.
+		while( !*Error && (ReceivedData.Num() || FetchData()) )
 		{
-			if( ReceivedData.Num() > 0 )
-			{
-				INT Count = Transfered + ReceivedData.Num() > Info->FileSize ? Info->FileSize - Transfered : ReceivedData.Num(); //!! ?? this doesn't look correct for compressed files.
-				if( Count > 0 )
-					ReceiveData( ReceivedData.GetTypedData(), Count );
-				else
-					HTTPState = HTTP_Closed;
-				ReceivedData.Empty();
-			}
+			ReceiveData( ReceivedData.GetTypedData(), ReceivedData.Num() );
+			ReceivedData.Empty();
 		}
+		if( *Error )
+			HTTPState = HTTP_Closed;
 		break;
 	case HTTP_Closed:
 		DownloadDone();

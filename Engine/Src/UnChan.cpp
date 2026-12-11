@@ -1408,7 +1408,8 @@ void UFileChannel::ReceivedBunch( FInBunch& Bunch )
 	if( OpenedLocally )
 	{
 		// Receiving a file sent from the other side.  If Bunch.GetNumBytes()==0, it means the server refused to send the file.
-		Download->ReceiveData( Bunch.GetData(), Bunch.GetNumBytes() );
+		if( Download )
+			Download->ReceiveData( Bunch.GetData(), Bunch.GetNumBytes() );
 	}
 	else
 	{

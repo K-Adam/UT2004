@@ -321,6 +321,9 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 	}
 	else if( ParseCommand( &Text, TEXT("DLMGR") ) )
 	{
+		// Every method a server names is tried for every package.
+		if( Connection->DownloadInfo.Num()>=16 )
+			return;
 		INT i = Connection->DownloadInfo.AddZeroed();
 		Parse( Text, TEXT("CLASS="), Connection->DownloadInfo(i).ClassName );
 		Parse( Text, TEXT("PARAMS="), Connection->DownloadInfo(i).Params );

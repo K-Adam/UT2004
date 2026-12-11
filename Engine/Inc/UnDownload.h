@@ -51,6 +51,8 @@ class ENGINE_API UDownload : public UObject
 	// The same for a package name, with its GUID as a string. Maps are left out.
 	static UBOOL StockPackageNamed( const TCHAR* Name, FString& Guid, INT& Size, FString& MD5, FString& Path );
 	static FString FileMD5( const TCHAR* Filename );
+	// What a compressed file says it unpacks to, -1 when its blocks do not add up to the file.
+	static SQWORD UnpackedSize( const TCHAR* Filename );
 };
 
 class ENGINE_API UChannelDownload : public UDownload

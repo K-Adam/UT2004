@@ -122,6 +122,30 @@ FString UDownload::FileMD5( const TCHAR* Filename )
 		Result += FString::Printf( TEXT("%02x"), Digest[i] );
 	return Result;
 }
+// Blocks unpack to a thousand times their size, so a small download could fill the disk before the size check
+// after unpacking sees it.
+SQWORD UDownload::UnpackedSize( const TCHAR* Filename )
+{
+	FArchive* Ar = GFileManager->CreateFileReader( Filename );
+	if( !Ar )
+		return -1;
+	SQWORD Total = 0;
+	while( !Ar->IsError() && Ar->Tell()+8<=Ar->TotalSize() )
+	{
+		DWORD ComSize, UncSize;
+		Ar->Serialize( &ComSize, sizeof(ComSize) );
+		Ar->Serialize( &UncSize, sizeof(UncSize) );
+		ComSize = INTEL_ORDER32(ComSize);
+		if( ComSize > (DWORD)(Ar->TotalSize()-Ar->Tell()) )
+			break;
+		Total += INTEL_ORDER32(UncSize);
+		Ar->Seek( Ar->Tell()+ComSize );
+	}
+	if( Ar->IsError() || Ar->Tell()!=Ar->TotalSize() )
+		Total = -1;
+	delete Ar;
+	return Total;
+}
 void UDownload::ReceiveData( BYTE* Data, INT Count )
 {
 	guard(UDownload::ReceiveData)
@@ -234,7 +258,9 @@ void UDownload::DownloadDone()
 			appCreateTempFilename( *GSys->CachePath, TempFilename );
 			if( !GFileManager->Move( CFilenameWithExt, CFilename, 1, 1 ) )
 				DownloadError( LocalizeError(TEXT("NetWrite"),TEXT("Engine")) );
-			if( GFileManager->Copy( TempFilename, CFilename, 1, 1, 0, FILECOPY_Decompress, NULL ) != COPY_OK )
+			if( !*Error && UnpackedSize( CFilenameWithExt )!=ExpectedSize )
+				DownloadError( LocalizeError(TEXT("NetSize"),TEXT("Engine")) );
+			if( !*Error && GFileManager->Copy( TempFilename, CFilename, 1, 1, 0, FILECOPY_Decompress, NULL ) != COPY_OK )
 				DownloadError( LocalizeError(TEXT("NetSize"),TEXT("Engine")) );
 			GFileManager->Delete( CFilenameWithExt );
 		}

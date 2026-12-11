@@ -59,6 +59,7 @@ class UHTTPDownload : public UDownload
 
 	// UHTTPDownload Interface.
 	UBOOL FetchData();
+	void Resolve();
 };
 
 // Fetches the stock packages a reduced content set lacks from the port's asset host.

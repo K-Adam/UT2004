@@ -197,6 +197,15 @@ FHttpTransfer::FHttpTransfer( const FHttpRequest& InRequest )
 	CURL* Easy = Impl->Easy;
 	curl_easy_setopt( Easy, CURLOPT_URL, Request.Url.c_str() );
 	curl_easy_setopt( Easy, CURLOPT_ERRORBUFFER, Impl->Reason );
+	// A game server can name the address, which must not reach curl's file or mail schemes.
+	// Ubuntu 22.04 has a curl from before the options that take names.
+#if LIBCURL_VERSION_NUM >= 0x075500
+	curl_easy_setopt( Easy, CURLOPT_PROTOCOLS_STR, "http,https" );
+	curl_easy_setopt( Easy, CURLOPT_REDIR_PROTOCOLS_STR, "http,https" );
+#else
+	curl_easy_setopt( Easy, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS) );
+	curl_easy_setopt( Easy, CURLOPT_REDIR_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS) );
+#endif
 	// Schannel otherwise fails when the CA's revocation server is unreachable, WinHTTP never checked it.
 	curl_easy_setopt( Easy, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_REVOKE_BEST_EFFORT );
 	if( const std::string* Ca = SystemCaBundle() )
