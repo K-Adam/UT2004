@@ -119,9 +119,20 @@ public:
 
 	void Destroy();
 
+	static FLOAT HUDTextScale;
+	static FLOAT FontScale( UFont* Font );
+
 private:
 	// Internal functions.
 	void WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, FLOAT ScaleX, FLOAT ScaleY, UBOOL Center, const TCHAR* Text ); // gam
+};
+
+// Draws the HUD and console text at the viewport's HUD font scale.
+struct ENGINE_API FHUDTextScope
+{
+	FLOAT Saved;
+	FHUDTextScope( UViewport* Viewport );
+	~FHUDTextScope();
 };
 
 #pragma pack(pop)

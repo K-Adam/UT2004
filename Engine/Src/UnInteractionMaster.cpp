@@ -189,8 +189,12 @@ void UInteractionMaster::MasterProcessPostRender(UCanvas* Canvas)
 	guard(UInteractionMaster::MasterProcessPostRender);
 	
 
+	// The console and other script interactions draw text like the HUD, the native GUI keeps its own font sizes.
 	for( INT i=0; i<Client->Viewports.Num(); i++ )
+	{
+		FHUDTextScope HUDText( Client->Viewports(i) );
 		eventProcess_PostRender( Client->Viewports(i)->LocalInteractions, Canvas );
+	}
 
 	// Do all Natives
 
@@ -202,7 +206,10 @@ void UInteractionMaster::MasterProcessPostRender(UCanvas* Canvas)
 		}
 	}
 
-	eventProcess_PostRender( GlobalInteractions, Canvas );
+	{
+		FHUDTextScope HUDText( Canvas->Viewport );
+		eventProcess_PostRender( GlobalInteractions, Canvas );
+	}
 
 	unguard;	
 }

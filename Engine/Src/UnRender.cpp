@@ -916,7 +916,11 @@ void FDynamicActor::Render(FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lig
 
     // amb --- send a notification that this actor was rendered
     if( SceneNode->FilterAttachment(AActor::StaticClass()->GetDefaultActor()) ) // sjs - hack hack hack
+    {
+        // Team beacons measure the names here, the player controller draws them after the HUD.
+        FHUDTextScope HUDText( SceneNode->Viewport );
         Actor->PostRender(SceneNode, RI);
+    }
     // --- amb
 
 	RI->SetMoving(0);
@@ -1704,7 +1708,10 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 			clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_HUDPostRender));
 
 			if ( Viewport->Actor->myHUD )
+			{
+				FHUDTextScope HUDText( Viewport );
 				Viewport->Actor->myHUD->eventPostRender(Viewport->Canvas);
+			}
 
 	        if ( Viewport->Canvas->pCanvasUtil ) 
 	            Viewport->Canvas->pCanvasUtil->Flush();
@@ -1719,7 +1726,10 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 	// Team mate names, after the HUD so they stay out of the world's post processing.
 	if( Viewport->Canvas->bRenderLevel && Viewport->Actor )
 	{
-		Viewport->Actor->PostRender(this);
+		{
+			FHUDTextScope HUDText( Viewport );
+			Viewport->Actor->PostRender(this);
+		}
 		if( Viewport->Canvas->pCanvasUtil )
 			Viewport->Canvas->pCanvasUtil->Flush();
 		Viewport->RenderHUDOverlay();

@@ -495,6 +495,14 @@ static FLOAT LayoutTextScale( SDL_Window* Window, INT SizeY, FLOAT DesignHeight 
 }
 
 //
+// Retail layouts grow with the screen, its fonts stop at 1600x1200.
+//
+FLOAT USDLViewport::HUDFontScale()
+{
+	return LayoutTextScale( GetOuterUSDLClient()->Window, SizeY, 1200.f );
+}
+
+//
 // Phone and tablet screens are dense, the menu fonts grow towards their size on a 2000 point wide screen.
 //
 FLOAT USDLViewport::GUIFontScale( FLOAT DesignHeight )

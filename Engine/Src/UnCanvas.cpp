@@ -208,8 +208,8 @@ static INT DrawString
 {
 	guardSlow(DrawString);
 
-	ScaleX *= Font->ScaleFactor;
-	ScaleY *= Font->ScaleFactor;
+	ScaleX *= UCanvas::FontScale( Font );
+	ScaleY *= UCanvas::FontScale( Font );
 
     if ( !Canvas->pCanvasUtil ) // sjs
         return 0;
@@ -398,7 +398,7 @@ void UCanvas::WrapStringToArray( const TCHAR *Text, TArray<FString> *OutArray, f
 			{
 				GetCharSize(pFont, Text[iTestWord], ChW, ChH);
 				// Spacing scales with the glyphs, as DrawString lays them out.
-				TestXL              += (INT)((FLOAT)(ChW + SpaceX + pFont->Kerning) * pFont->ScaleFactor);
+				TestXL              += (INT)((FLOAT)(ChW + SpaceX + pFont->Kerning) * FontScale( pFont ));
 		
 				if( TestXL>Width )
 					break;
@@ -492,9 +492,9 @@ void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, F
 
 			INT ChW, ChH;
 			GetCharSize(Font, Text[iTestWord], ChW, ChH);
-			ChH *= Font->ScaleFactor;
+			ChH *= FontScale( Font );
 
-			TestXL              += (INT) ((FLOAT)(ChW + SpaceX + Font->Kerning) * ScaleX * Font->ScaleFactor);
+			TestXL              += (INT) ((FLOAT)(ChW + SpaceX + Font->Kerning) * ScaleX * FontScale( Font ));
 			TestYL               = (INT) ((FLOAT)(Max( TestYL, ChH + (INT)SpaceY)) * ScaleY); // gam
 			if( TestXL>ClipX )
 				break;
@@ -606,8 +606,8 @@ void UCanvas::ClippedStrLen( UFont* Font, FLOAT ScaleX, FLOAT ScaleY, FLOAT& XL,
 	if ( !Text || Font==NULL )
 		return;
 
-	ScaleX *= Font->ScaleFactor;
-	ScaleY *= Font->ScaleFactor;
+	ScaleX *= FontScale( Font );
+	ScaleY *= FontScale( Font );
 
 	INT CharIncrement = ((INT) SpaceX) + Font->Kerning;
 	const TCHAR* T = Text;
@@ -1267,8 +1267,6 @@ void UCanvas::execWrapText( FFrame& Stack, RESULT_DECL )
     P_GET_FLOAT(FontScaleX);
 	P_FINISH;
 
-	FontScaleX *= F->ScaleFactor;
-
     FString& Text = *pText;
     FString& Line = *pLine;
 
@@ -1279,6 +1277,7 @@ void UCanvas::execWrapText( FFrame& Stack, RESULT_DECL )
         Text.Empty();
         return;
     }
+	FontScaleX *= FontScale( F );
     
     int Index = 0;
     int LastWordIndex = 0;
@@ -1728,6 +1727,24 @@ void VARARGS UCanvas::DrawTextJustified(BYTE Justification, FLOAT x1, FLOAT y1, 
 // --- gam
 
 IMPLEMENT_CLASS(UCanvas);
+
+FLOAT UCanvas::HUDTextScale = 0.f;
+
+FLOAT UCanvas::FontScale( UFont* Font )
+{
+	return HUDTextScale > 0.f ? HUDTextScale : Font->ScaleFactor;
+}
+
+FHUDTextScope::FHUDTextScope( UViewport* Viewport )
+:	Saved( UCanvas::HUDTextScale )
+{
+	UCanvas::HUDTextScale = Viewport ? Viewport->HUDFontScale() : 1.f;
+}
+
+FHUDTextScope::~FHUDTextScope()
+{
+	UCanvas::HUDTextScale = Saved;
+}
 
 // These retail script functions size right edge HUD parts by the canvas width, which stretches them on a
 // view wider than 4:3 and pulls them away from the native widgets, so they run on a 4:3 region at the right edge.
