@@ -586,6 +586,8 @@ class FMasterServerClientLink : public FTcpLink
 	TArray<FServerResponseLine>			Pending;
 	INT									FinishCode;	// -1 while running
 	TMap<FString,UBOOL>					Listed;		// IP:port of every server script got, so each shows once
+	// A query started from a script callback may get a link at the old one's address
+	INT									QueryId;
 public:
 	FMasterServerClientLink( AMasterServerClient* InActor, UBOOL InIsChild=0 )
 	:	FTcpLink()
@@ -599,6 +601,8 @@ public:
 	,	WebOk(0)
 	,	FinishCode(-1)
 	{
+		static INT NextQueryId = 0;
+		QueryId = ++NextQueryId;
 		SetLinkMode( TCPLINK_FArchive );
 	}
 
@@ -640,12 +644,13 @@ public:
 		}
 		AMasterServerClient* Client = Actor;
 		PTRINT Link = Client->MSLinkPtr;
-		for( INT i=0; i<New.Num() && Client->MSLinkPtr==Link; i++ )
+		INT Id = QueryId;
+		for( INT i=0; i<New.Num() && Client->MSLinkPtr==Link && ((FMasterServerClientLink*)Link)->QueryId==Id; i++ )
 		{
 			Client->ResultCount++;
 			Client->delegateOnReceivedServer( New(i) );
 		}
-		return Client->MSLinkPtr==Link;
+		return Client->MSLinkPtr==Link && ((FMasterServerClientLink*)Link)->QueryId==Id;
 	}
 
 	// The master servers are settings a server's script may have changed.
@@ -794,7 +799,7 @@ public:
 				&&	(WebOnly || HasServerDetail( Servers(i).ServerInfo, TEXT("WebOnly") ) || !appStrnicmp( *GetServerDetail( Servers(i).ServerInfo, TEXT("WebRTC") ), TEXT("signal:"), 7 )) )
 					new(Listable) FServerResponseLine( Servers(i) );
 			UBOOL Running = Deliver( Listable );
-			if( !WebOnly )
+			if( !Running || !WebOnly )
 				return Running;
 		}
 		else if( Type == CTM_GetMOTD )
@@ -934,8 +939,14 @@ private:
 
 					AMasterServerClient* MSClient = Actor;
 
-					// Delegates give unrealscript access to protected members - might invalidate Actor pointer
-					if (MSClient)
+					// Delegates give unrealscript access to protected members - might invalidate Actor pointer.
+					// A child is in its owner's Poll, where script could delete both, so it only reports the result.
+					if( IsChild )
+					{
+						Finish(RI_MustUpgrade, UpgradeVersion);
+						Close();
+					}
+					else if (MSClient)
 					{
 						MSClient->delegateOnReceivedMOTDData( MR_MandatoryUpgrade, FString::Printf(TEXT("%d"), UpgradeVersion) );
 						MSClient->delegateOnReceivedMOTDData( MR_MOTD, MOTD );
