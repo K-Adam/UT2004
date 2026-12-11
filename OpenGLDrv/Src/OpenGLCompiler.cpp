@@ -1385,6 +1385,7 @@ UBOOL FOpenGLRenderInterface::CompileMaterial(UMaterial* Material,FString* Error
 	appMemset(Program->SentMatrices,0xff,sizeof(Program->SentMatrices));
 	appMemset(Program->SentConstants,0xff,sizeof(Program->SentConstants));
 	appMemset(&Program->SentAlphaRef,0xff,sizeof(Program->SentAlphaRef));
+	appMemset(&Program->SentMoving,0xff,sizeof(Program->SentMoving));
 	if( !RenDev->LoadProgram(Program,SourceHash) )
 		Program->Program = RenDev->StartProgram(RenDev->VertexShaders[CurrentState->VertexShader()],Source.GetTypedData(),Program->FragmentShader);
 	Program->Pending = 1;

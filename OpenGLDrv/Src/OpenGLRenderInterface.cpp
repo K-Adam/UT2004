@@ -4,7 +4,7 @@
 #include "OpenGLDrv.h"
 
 FOpenGLRenderInterface::FOpenGLRenderInterface(UOpenGLRenderDevice* InRenDev)
-:	RenDev(InRenDev), Viewport(NULL), SavedStateIndex(0), PrecacheMode(PRECACHE_All), FocusDiopters(0.f), FocusTime(0.0), ViewFog(0,0,0,0), FogUp(0,0,1), FogTime(0.0), DynamicStride(0), DynamicSize(0), DynamicOffset(0), DynamicComponents(0), DynamicIndices(NULL), DynamicIndicesFirst(0), ProbeMap(NAME_None), LastProgram(NULL)
+:	RenDev(InRenDev), Viewport(NULL), SavedStateIndex(0), PrecacheMode(PRECACHE_All), FocusDiopters(0.f), FocusTime(0.0), ViewFog(0,0,0,0), FogUp(0,0,1), FogTime(0.0), DynamicStride(0), DynamicSize(0), DynamicOffset(0), DynamicComponents(0), DynamicIndices(NULL), DynamicIndicesFirst(0), ProbeMap(NAME_None), Moving(0), LastProgram(NULL)
 {
 	CurrentState = &SavedStates[0];
 	FSavedState& S = *CurrentState;
@@ -592,6 +592,9 @@ FOpenGLRenderInterface::FProbe FOpenGLRenderInterface::FindProbe(const FMatrix& 
 		Probe.Max		= FVector(Box.Max.X,Box.Max.Y,Far);
 		return Probe;
 	}
+	// A moving object would miss the cache on every frame, it keeps the open box.
+	if( Moving )
+		return Probe;
 	FVector	C = LocalToWorld.TransformFVector(FVector(0,0,0));
 	QWORD	Key = 0;
 	for( INT Axis=0; Axis<3; Axis++ )
@@ -612,12 +615,15 @@ FOpenGLRenderInterface::FProbe FOpenGLRenderInterface::FindProbe(const FMatrix& 
 			// Downward rays find the bed or the bank right at the waterline.
 			FVector	Dirs[5] = { A, A + U, A - U, A + V, Axis == 2 ? A - V : A + V * 2.f };
 			FLOAT	Distances[5];
+			// The level sides are clamped to 4096 below and no ray leans more than 45 degrees off its axis, so
+			// a level ray past 8192 cannot change the box. Upward rays must reach the sky.
+			FLOAT	Length = Axis < 2 ? 8192.f : WORLD_MAX;
 			for( INT i=0; i<5; i++ )
 			{
 				FVector			Dir = Dirs[i].SafeNormal();
 				FCheckResult	Hit(1.f);
-				Level->SingleLineCheck(Hit,NULL,C + Dir * WORLD_MAX,C,TRACE_ShadowCast | TRACE_Level | TRACE_LevelGeometry);
-				FLOAT D = Hit.Time * WORLD_MAX * Abs(Dir.Component(Axis));
+				Level->SingleLineCheck(Hit,NULL,C + Dir * Length,C,TRACE_ShadowCast | TRACE_Level | TRACE_LevelGeometry);
+				FLOAT D = Hit.Time * Length * Abs(Dir.Component(Axis));
 				INT j = i;
 				for( ; j>0 && Distances[j - 1] > D; j-- )
 					Distances[j] = Distances[j - 1];
@@ -738,8 +744,9 @@ void FOpenGLRenderInterface::Commit()
 		glUniformMatrix3fv(Program->NormalToWorld,1,GL_FALSE,NormalToWorld);
 	}
 	// World space draws take the viewer's zone, which changes while their transform stays the same.
-	if( Program->Probe != -1 && (Moved || S->LocalToWorld == FMatrix::Identity) )
+	if( Program->Probe != -1 && (Moved || Moving != Program->SentMoving || S->LocalToWorld == FMatrix::Identity) )
 	{
+		Program->SentMoving = Moving;
 		FProbe Probe = FindProbe(S->LocalToWorld,S->WorldToCamera);
 		glUniform3fv(Program->Probe,3,&Probe.Origin.X);
 	}

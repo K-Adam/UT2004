@@ -199,6 +199,9 @@ public:
 	// Returns 0 when the device cannot, the caller then blends on the CPU.
 	virtual UBOOL SetSkinning(const FMatrix* Bones,INT NumBones) { return 0; }
 
+	// The following draws belong to an object that moves, the device skips work that only pays off for one at rest.
+	virtual void SetMoving(UBOOL Moving) {}
+
 	// sjs ---
 	virtual int  LockDynBuffer(BYTE** pOutBuffer, int numVerts, int stride, DWORD componentFlags) {*pOutBuffer=NULL; return 0;}
     virtual int  UnlockDynBuffer(void) {return 0;}

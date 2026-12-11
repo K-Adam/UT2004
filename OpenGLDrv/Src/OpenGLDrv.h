@@ -183,6 +183,7 @@ struct FOpenGLProgram
 					SentMatrices[OGL_MAX_MATRICES];
 	FPlane			SentConstants[OGL_MAX_CONSTANTS];
 	FLOAT			SentAlphaRef;
+	UBOOL			SentMoving;
 
 	FOpenGLProgram* Drawn() { return SameSource ? SameSource : this; }
 };
@@ -386,6 +387,7 @@ public:
 	};
 	FBlast				Blasts[16];
 	FName				ProbeMap;
+	UBOOL				Moving;
 	FOpenGLProgram*		LastProgram;	// NULL once the programs are freed.
 
 	FOpenGLRenderInterface(UOpenGLRenderDevice* InRenDev);
@@ -426,6 +428,7 @@ public:
 	virtual UBOOL SetInstanceStream(FVertexStream* Instances,const FMatrix* WorldToLightmap,const FPlane* Range,const FPlane* Wind);
 	virtual void DrawInstanced(EPrimitiveType PrimitiveType,INT FirstIndex,INT NumPrimitives,INT NumInstances);
 	virtual UBOOL SetSkinning(const FMatrix* Bones,INT NumBones);
+	virtual void SetMoving(UBOOL InMoving) { Moving = InMoving; }
 	void Draw(EPrimitiveType PrimitiveType,INT FirstIndex,INT NumPrimitives,INT NumInstances);
 	virtual int LockDynBuffer(BYTE** OutBuffer,int NumVerts,int Stride,DWORD ComponentFlags);
 	virtual int UnlockDynBuffer();

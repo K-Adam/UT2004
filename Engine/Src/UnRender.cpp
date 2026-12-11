@@ -658,6 +658,15 @@ void FDynamicActor::Update()
 	unguard;
 }
 
+// Anything that moves or rides on something that does. A mover keeps its physics at rest.
+static UBOOL ActorMoves(AActor* Actor)
+{
+	for( ; Actor; Actor=Actor->Base )
+		if( Actor->Physics == PHYS_MovingBrush ? Actor->bInterpolating : Actor->Physics != PHYS_None )
+			return 1;
+	return 0;
+}
+
 //
 //	FDynamicActor::Render
 //
@@ -666,6 +675,7 @@ void FDynamicActor::Render(FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lig
 	guard(FDynamicActor::Render);
 
 	PUSH_HIT(SceneNode->Viewport,HActor(Actor));
+	RI->SetMoving(ActorMoves(Actor));
 
 	if(SceneNode->Viewport->bShowBounds)
 	{
@@ -909,6 +919,7 @@ void FDynamicActor::Render(FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lig
         Actor->PostRender(SceneNode, RI);
     // --- amb
 
+	RI->SetMoving(0);
 	POP_HIT(SceneNode->Viewport);
 
 	unguard;
