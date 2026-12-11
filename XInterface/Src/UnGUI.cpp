@@ -1165,7 +1165,9 @@ void UGUITitleBar::PreDraw(UCanvas* Canvas)
 	{
 		FLOAT XL,YL;
 		Style->TextSize(Canvas, 0, TEXT("QWz,1"),XL,YL,FontScale);
-		WinHeight = RelativeHeight( YL + Style->BorderOffsets[1] + Style->BorderOffsets[3], 1 );
+		// The margins are pixels, they grow with the font so the bar keeps its proportions.
+		FLOAT Scale = Canvas->Font ? Canvas->Font->ScaleFactor : 1.f;
+		WinHeight = RelativeHeight( YL + (Style->BorderOffsets[1] + Style->BorderOffsets[3]) * Scale, 1 );
 	}
 
 	UGUIComponent::PreDraw(Canvas);
@@ -2411,20 +2413,21 @@ void UGUISectionBackground::Draw(UCanvas* Canvas)
 	if ( !bVisible || !CaptionStyle || INVALIDRENDER )
 		return;
 
-	// This is a big hack.. look away.
+	// This is a big hack.. look away. Its pixel layout grows with the caption.
+	FLOAT S = GUIScale( Controller );
 
 	Canvas->Color = FColor(255,255,255,255);
-	Canvas->DrawTileStretched( HeaderBase,ActualLeft(),ActualTop(),ActualWidth(),ActualHeight() );
+	Canvas->DrawTileStretched( HeaderBase,ActualLeft(),ActualTop(),ActualWidth(),ActualHeight(),S );
 
 	FLOAT XL,YL;
 	CaptionStyle->TextSize(Canvas, MSAT_Blurry,*Caption, XL, YL, FontScale);
 
 	if (bAltCaption)
 	{
-		FLOAT X1 = ActualLeft() + AltCaptionOffset[0];
-		FLOAT Y1 = ActualTop() + AltCaptionOffset[1];
-		FLOAT X2 = ActualLeft() + ActualWidth() - AltCaptionOffset[2];
-		FLOAT Y2 = ActualTop() + AltCaptionOffset[3];
+		FLOAT X1 = ActualLeft() + AltCaptionOffset[0] * S;
+		FLOAT Y1 = ActualTop() + AltCaptionOffset[1] * S;
+		FLOAT X2 = ActualLeft() + ActualWidth() - AltCaptionOffset[2] * S;
+		FLOAT Y2 = ActualTop() + AltCaptionOffset[3] * S;
 
 		FLOAT L = X1 + ( (X2-X1) /2 ) - (XL/2);
 		FLOAT T = Y1 + ( (Y2-Y1) /2 ) - (YL/2);
@@ -2433,30 +2436,30 @@ void UGUISectionBackground::Draw(UCanvas* Canvas)
 	}
 	else
 	{
-		FLOAT MinX(Bounds[0] + ImageOffset[0]);
-		FLOAT X2 = Bounds[2] - ImageOffset[2] * 2;
+		FLOAT MinX(Bounds[0] + ImageOffset[0] * S);
+		FLOAT X2 = Bounds[2] - ImageOffset[2] * S * 2;
 		BYTE Just = TXTA_Right;
-		if ( X2 - (XL + ImageOffset[2]) > MinX )
+		if ( X2 - (XL + ImageOffset[2] * S) > MinX )
 			Just = TXTA_Center;
 
 		FLOAT X1 = Max<FLOAT>(MinX, X2 - XL);
 		FLOAT W =  X2 - X1;
-		FLOAT T = ActualTop()+4;
-		FLOAT H = 22;
+		FLOAT T = ActualTop() + 4 * S;
+		FLOAT H = 22 * S;
 
-		if ( X1 - 6 > MinX )
-            Canvas->DrawTileStretched(HeaderTop, X1 - 7, T, W + 11, H);
-		else Canvas->DrawTileStretched( HeaderTop, Max<FLOAT>(X1 - 4, MinX), T, Min<FLOAT>(W + 8, X2 - X1), H );
+		if ( X1 - 6 * S > MinX )
+            Canvas->DrawTileStretched(HeaderTop, X1 - 7 * S, T, W + 11 * S, H, S);
+		else Canvas->DrawTileStretched( HeaderTop, Max<FLOAT>(X1 - 4 * S, MinX), T, Min<FLOAT>(W + 8 * S, X2 - X1), H, S );
 
 		CaptionStyle->DrawText(Canvas,MSAT_Blurry,X1,T,W,H,Just,*Caption,FontScale);
 		if ( X1 > MinX )
 		{
 			Canvas->Color = FColor(255,255,255,255);
-			X2 = X1 - 8;
-			X1 = ActualLeft() + 24;
-			T += 7;
-			H = 8;
-			Canvas->DrawTileStretched(HeaderBar,X1,T,(X2-X1),H);
+			X2 = X1 - 8 * S;
+			X1 = ActualLeft() + 24 * S;
+			T += 7 * S;
+			H = 8 * S;
+			Canvas->DrawTileStretched(HeaderBar,X1,T,(X2-X1),H,S);
 		}
 	}
 	unguard;

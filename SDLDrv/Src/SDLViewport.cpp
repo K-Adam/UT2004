@@ -486,15 +486,32 @@ static void StartTextInput( SDL_Window* Window )
 }
 
 //
-// Phone and tablet screens are dense, the fonts grow towards their size on a 2000 point wide screen.
+// Text made for a screen DesignHeight pixels high grows with the height past it, as far as the system's
+// display scale, so a screen left at 100% keeps the retail sizes.
 //
-FLOAT USDLViewport::GUIFontScale()
+static FLOAT LayoutTextScale( SDL_Window* Window, INT SizeY, FLOAT DesignHeight )
+{
+	return Window ? Clamp( SizeY / DesignHeight, 1.f, Max( SDL_GetWindowDisplayScale( Window ), 1.f ) ) : 1.f;
+}
+
+//
+// Phone and tablet screens are dense, the menu fonts grow towards their size on a 2000 point wide screen.
+//
+FLOAT USDLViewport::GUIFontScale( FLOAT DesignHeight )
 {
 	SDL_Window* Window = GetOuterUSDLClient()->Window;
 	if( !Window || !IsTouchDevice() )
-		return 1.f;
+		return LayoutTextScale( Window, SizeY, DesignHeight );
 	FLOAT Points = SizeX / Max( SDL_GetDisplayContentScale( SDL_GetDisplayForWindow( Window ) ), 1.f );
 	return Clamp( 2000.f / Points, 1.f, 2.5f );
+}
+
+//
+// The menus grow with the screen height, so only the larger text of a phone needs taller controls.
+//
+FLOAT USDLViewport::GUIControlScale()
+{
+	return IsTouchDevice() ? GUIFontScale() : 1.f;
 }
 
 //

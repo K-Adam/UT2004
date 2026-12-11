@@ -282,7 +282,8 @@ class USDLViewport : public UViewport
 	void UpdateMousePosition();
 	void RenderOverlay();
 	void RenderHUDOverlay();
-	FLOAT GUIFontScale();
+	FLOAT GUIFontScale( FLOAT DesignHeight=1200.f );
+	FLOAT GUIControlScale();
 	void AddTouchTarget( FLOAT X1, FLOAT Y1, FLOAT X2, FLOAT Y2, const TCHAR* Command );
 
 	// USDLViewport interface.

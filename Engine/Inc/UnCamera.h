@@ -357,7 +357,9 @@ class ENGINE_API UViewport : public UPlayer
 	// Drawn on Canvas over the menus and under the sandbox prompt.
 	virtual void RenderTopOverlay() {}
 	// How much larger GUI text should be than its resolution step picks.
-	virtual FLOAT GUIFontScale() { return 1.f; }
+	virtual FLOAT GUIFontScale( FLOAT DesignHeight=1200.f ) { return 1.f; }
+	// How much taller one line controls should be than the layout makes them.
+	virtual FLOAT GUIControlScale() { return 1.f; }
 	// A HUD part drawn this frame that a tap on it runs Command for.
 	virtual void AddTouchTarget( FLOAT X1, FLOAT Y1, FLOAT X2, FLOAT Y2, const TCHAR* Command ) {}
 	virtual void SetMouseCapture( UBOOL Capture, UBOOL Clip, UBOOL FocusOnly=0 )=0;

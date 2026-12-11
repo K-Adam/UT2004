@@ -1356,7 +1356,7 @@ void UCanvas::execDrawTileStretched( FFrame& Stack, RESULT_DECL )
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execDrawTileStretched );
 
-void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWidth, FLOAT AHeight)
+void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWidth, FLOAT AHeight, FLOAT Scale)
 {
 
 	guard(UCanvas::DrawTileStretched);
@@ -1372,6 +1372,14 @@ void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWi
 	
 	if (Style==NULL)
 		return;
+
+	// A scaled tile is laid out at its unscaled size and drawn magnified, so it keeps its look.
+	AWidth /= Scale;
+	AHeight /= Scale;
+	auto Tile = [&]( FLOAT X, FLOAT Y, FLOAT XL, FLOAT YL, FLOAT U, FLOAT V, FLOAT UL, FLOAT VL )
+	{
+		DrawTile(Mat, Left+X*Scale, Top+Y*Scale, XL*Scale, YL*Scale, U, V, UL, VL, 0, Color, FPlane(0,0,0,0));
+	};
 
 	// Get the size of the image
 
@@ -1402,8 +1410,8 @@ void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWi
 		else
 			fY = MidY;
 
-		DrawTile(Mat, CurX+fX,	CurY,					SmallTileW,		fY,		MidX,	0,			1,		fY,	0, Color, FPlane(0,0,0,0));
-		DrawTile(Mat, CurX+fX,	CurY+AHeight-fY,		SmallTileW,		fY,		MidX,	mH-fY,		1,		fY,	0, Color, FPlane(0,0,0,0));
+		Tile(fX,	0,				SmallTileW,		fY,		MidX,	0,			1,		fY);
+		Tile(fX,	AHeight-fY,		SmallTileW,		fY,		MidX,	mH-fY,		1,		fY);
 	}
 	else
 		fX = AWidth / 2;
@@ -1415,8 +1423,8 @@ void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWi
 
 		fY = MidY;
 
-		DrawTile(Mat, CurX,				CurY+fY,	fX,	SmallTileH,		0,		fY, fX,	1,	0,	Color,	FPlane(0,0,0,0));
-		DrawTile(Mat, CurX+AWidth-fX,	CurY+fY,	fX,	SmallTileH,		mW-fX,	fY, fX,	1,	0,	Color,	FPlane(0,0,0,0));
+		Tile(0,				fY,	fX,	SmallTileH,		0,		fY, fX,	1);
+		Tile(AWidth-fX,		fY,	fX,	SmallTileH,		mW-fX,	fY, fX,	1);
 
 	}
 	else
@@ -1425,14 +1433,14 @@ void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWi
 		// Center
 
 	if ( (mH<AHeight) && (mW<AWidth) )
-		DrawTile(Mat, CurX+fX, CurY+fY, SmallTileW, SmallTileH, fX, fY, 1, 1, 0, Color, FPlane(0,0,0,0));
+		Tile(fX, fY, SmallTileW, SmallTileH, fX, fY, 1, 1);
 
 	// Draw the 4 corners.
 
-	DrawTile(Mat, CurX,				CurY,				fX, fY, 0,		0,		fX, fY, 0,Color,FPlane(0,0,0,0));
-	DrawTile(Mat, CurX+AWidth-fX,	CurY,				fX, fY,	mW-fX,	0,		fX, fY, 0,Color,FPlane(0,0,0,0));
-	DrawTile(Mat, CurX,				CurY+AHeight-fY,	fX, fY, 0,		mH-fY,	fX, fY, 0,Color,FPlane(0,0,0,0));
-	DrawTile(Mat, CurX+AWidth-fX,	CurY+AHeight-fY,	fX, fY,	mW-fX,	mH-fY,	fX, fY, 0,Color,FPlane(0,0,0,0));
+	Tile(0,				0,				fX, fY, 0,		0,		fX, fY);
+	Tile(AWidth-fX,		0,				fX, fY,	mW-fX,	0,		fX, fY);
+	Tile(0,				AHeight-fY,		fX, fY, 0,		mH-fY,	fX, fY);
+	Tile(AWidth-fX,		AHeight-fY,		fX, fY,	mW-fX,	mH-fY,	fX, fY);
 
 	unguard;
 }
