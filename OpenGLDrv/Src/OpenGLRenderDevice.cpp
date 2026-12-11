@@ -41,11 +41,12 @@ void UOpenGLRenderDevice::StaticConstructor()
 	new(GetClass(),TEXT("ImprovedFoliage"),	RF_Public)UBoolProperty(CPP_PROPERTY(ImprovedFoliage),	TEXT("Options"),CPF_Config);
 	new(GetClass(),TEXT("ResolutionScale"),	RF_Public)UIntProperty(CPP_PROPERTY(ResolutionScale),	TEXT("Options"),CPF_Config);
 	new(GetClass(),TEXT("DetectSettings"),	RF_Public)UBoolProperty(CPP_PROPERTY(DetectSettings),	TEXT("Options"),CPF_Config);
+	new(GetClass(),TEXT("LowerWhenSlow"),	RF_Public)UBoolProperty(CPP_PROPERTY(LowerWhenSlow),	TEXT("Options"),CPF_Config);
 	// Retail render devices have this setting and server packages read it. This renderer applies no bias.
 	new(GetClass(),TEXT("DefaultTexMipBias"),RF_Public)UFloatProperty(CPP_PROPERTY(DefaultTexMipBias),TEXT("Options"),0);
 
 	// This runs on the default object before the config loads, so inis without the keys get these.
-	Antialiasing = AmbientOcclusion = ContactShadows = ScreenSpaceReflections = DepthOfField = VolumetricFog = GlobalIllumination = HeatHaze = SmoothTerrain = ImprovedFoliage = 1;
+	Antialiasing = AmbientOcclusion = ContactShadows = ScreenSpaceReflections = DepthOfField = VolumetricFog = GlobalIllumination = HeatHaze = SmoothTerrain = ImprovedFoliage = LowerWhenSlow = 1;
 	ResolutionScale = 100;
 }
 
@@ -849,7 +850,54 @@ void UOpenGLRenderDevice::Present(UViewport* Viewport)
 		FrameFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
 #endif
 
+	if( LowerWhenSlow )
+		CheckFrameRate(Viewport,Window);
+
 	unguard;
+}
+
+// Most frames over 1/27 s for two spans in a row lower one setting. The median ignores hitches and a cap at 30 fps
+// stays above it. A load, a hidden window or an engine frame cap says nothing about the GPU, and a change takes a
+// span to settle.
+void UOpenGLRenderDevice::CheckFrameRate(UViewport* Viewport,SDL_Window* Window)
+{
+	const DOUBLE	SlowFrame = 1.0 / 27.0, Span = 5.0, Pause = 2.0;
+	FLOAT			Cap = Viewport->GetOuterUClient()->Engine->GetMaxTickRate();
+	DOUBLE			Now = appSeconds();
+	if( !FrameViewValid || GIsBenchmarking || (Cap > 0.f && Cap < 36.f) || (SDL_GetWindowFlags(Window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN)) )
+	{
+		RateLast = 0.0;
+		return;
+	}
+	DOUBLE Frame = Now - RateLast;
+	RateLast = Now;
+	if( Frame > Pause )
+	{
+		RateStart = Now;
+		RateFrames = RateSlowFrames = 0;
+		SlowSpans = -1;
+		return;
+	}
+	RateFrames++;
+	RateSlowFrames += Frame > SlowFrame;
+	if( Now - RateStart < Span )
+		return;
+	SlowSpans = RateSlowFrames * 2 > RateFrames ? SlowSpans + 1 : 0;
+	RateStart = Now;
+	RateFrames = RateSlowFrames = 0;
+	if( SlowSpans < 2 )
+		return;
+	if( ResolutionScale > 75 )
+		ResolutionScale = 75;
+	else if( VolumetricFog )
+		VolumetricFog = 0;
+	else if( ResolutionScale > 50 )
+		ResolutionScale = 50;
+	else
+		return;
+	SlowSpans = -1;
+	debugf(TEXT("OpenGLDrv: slow frames, ResolutionScale %i, VolumetricFog %i"),ResolutionScale,VolumetricFog);
+	SaveConfig();
 }
 
 void UOpenGLRenderDevice::ReadPixels(UViewport* Viewport,FColor* Pixels,UBOOL Flipped)
