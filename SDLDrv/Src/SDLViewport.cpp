@@ -2470,10 +2470,24 @@ UBOOL USDLViewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY, 
 
 #ifndef _WIN32
 		// Windows windows get the executable's icon.
-		SDL_Surface* Icon = SDL_LoadBMP( "../Help/Unreal.bmp" );
+		SDL_Surface* Bitmap = SDL_LoadBMP( "../Help/Unreal.bmp" );
+		SDL_Surface* Icon = Bitmap ? SDL_ConvertSurface( Bitmap, SDL_PIXELFORMAT_RGBA32 ) : NULL;
+		SDL_DestroySurface( Bitmap );
 		if( Icon )
 		{
-			SDL_SetSurfaceColorKey( Icon, true, SDL_MapSurfaceRGB( Icon, 255, 0, 255 ) );
+			// The outline is blended with the magenta background, so how magenta a pixel is tells how transparent it is.
+			static const FLOAT Magenta[3] = { 255.f, 0.f, 255.f };
+			for( INT Y=0; Y<Icon->h; Y++ )
+			{
+				BYTE* Pixel = (BYTE*)Icon->pixels + Y * Icon->pitch;
+				for( INT X=0; X<Icon->w; X++, Pixel+=4 )
+				{
+					FLOAT Alpha = 1.f - Clamp( (Min( Pixel[0], Pixel[2] ) - Pixel[1]) / 255.f, 0.f, 1.f );
+					for( INT C=0; C<3; C++ )
+						Pixel[C] = Alpha > 0.f ? (BYTE)Clamp( (Pixel[C] - (1.f - Alpha) * Magenta[C]) / Alpha, 0.f, 255.f ) : 0;
+					Pixel[3] = (BYTE)appRound( Alpha * 255.f );
+				}
+			}
 			SDL_SetWindowIcon( Client->Window, Icon );
 			SDL_DestroySurface( Icon );
 		}
