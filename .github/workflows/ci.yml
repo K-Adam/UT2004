@@ -208,7 +208,8 @@ jobs:
           # The installer packs the same folder as the zip.
           f=$(ls out/*.zip out/*.tar.gz 2>/dev/null || true)
           case $f in
-            *.zip) unzip -Z1 "$f" > list.txt ;;
+            # The Windows image has no unzip, 7-Zip is on every runner.
+            *.zip) 7z l -ba -slt "$f" | tr -d '\r' | tr '\\' / | sed -n 's/^Path = //p' > list.txt ;;
             *) tar -tzf "$f" > list.txt ;;
           esac
           wc -l list.txt
