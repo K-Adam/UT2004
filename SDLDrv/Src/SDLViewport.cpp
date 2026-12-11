@@ -486,15 +486,40 @@ static void StartTextInput( SDL_Window* Window )
 }
 
 //
-// Phone and tablet screens are dense, the fonts grow towards their size on a 2000 point wide screen.
+// Text made for a screen DesignHeight pixels high grows with the height past it, as far as the system's
+// display scale, so a screen left at 100% keeps the retail sizes.
 //
-FLOAT USDLViewport::GUIFontScale()
+static FLOAT LayoutTextScale( SDL_Window* Window, INT SizeY, FLOAT DesignHeight )
+{
+	return Window ? Clamp( SizeY / DesignHeight, 1.f, Max( SDL_GetWindowDisplayScale( Window ), 1.f ) ) : 1.f;
+}
+
+//
+// Retail layouts grow with the screen, its fonts stop at 1600x1200.
+//
+FLOAT USDLViewport::HUDFontScale()
+{
+	return LayoutTextScale( GetOuterUSDLClient()->Window, SizeY, 1200.f );
+}
+
+//
+// Phone and tablet screens are dense, the menu fonts grow towards their size on a 2000 point wide screen.
+//
+FLOAT USDLViewport::GUIFontScale( FLOAT DesignHeight )
 {
 	SDL_Window* Window = GetOuterUSDLClient()->Window;
 	if( !Window || !IsTouchDevice() )
-		return 1.f;
+		return LayoutTextScale( Window, SizeY, DesignHeight );
 	FLOAT Points = SizeX / Max( SDL_GetDisplayContentScale( SDL_GetDisplayForWindow( Window ) ), 1.f );
 	return Clamp( 2000.f / Points, 1.f, 2.5f );
+}
+
+//
+// The menus grow with the screen height, so only the larger text of a phone needs taller controls.
+//
+FLOAT USDLViewport::GUIControlScale()
+{
+	return IsTouchDevice() ? GUIFontScale() : 1.f;
 }
 
 //
@@ -534,8 +559,14 @@ void USDLViewport::ShutdownAfterError()
 void USDLViewport::UpdateMouseGrabState()
 {
 	SDL_Window* Window = GetOuterUSDLClient()->Window;
+	UBOOL WasGrabbed = MouseIsGrabbed;
 	SDL_SetWindowRelativeMouseMode( Window, (IsFullscreen() || WantGrab) && !WindowsMouseShown && !VJShown && !VJEditing );
 	MouseIsGrabbed = SDL_GetWindowRelativeMouseMode( Window );
+#if __APPLE__
+	// macOS reports the cursor's jump to the window centre as the first relative motion, which would spin the view.
+	if( MouseIsGrabbed && !WasGrabbed )
+		SkipGrabWarp = 1;
+#endif
 }
 
 
@@ -656,7 +687,9 @@ UBOOL USDLViewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		    
 		Y = appAtoi(CmdTemp);
 		
-        SDL_WarpMouseInWindow( GetOuterUSDLClient()->Window, X, Y );
+        // Pixels, the warp takes window units.
+        FLOAT Density = Max( SDL_GetWindowPixelDensity( GetOuterUSDLClient()->Window ), 1.f );
+        SDL_WarpMouseInWindow( GetOuterUSDLClient()->Window, X / Density, Y / Density );
         return 1;
 	}
 
@@ -1777,6 +1810,13 @@ void USDLViewport::UpdateTextInput( UBOOL InMenu )
 	}
 }
 
+#ifdef __APPLE__
+// Command is the shortcut key on macOS.
+static const SDL_Keymod ShortcutMod = SDL_KMOD_CTRL | SDL_KMOD_GUI;
+#else
+static const SDL_Keymod ShortcutMod = SDL_KMOD_CTRL;
+#endif
+
 void USDLViewport::KeyEvent( const SDL_KeyboardEvent& Event )
 {
 	USDLClient* Client = GetOuterUSDLClient();
@@ -1808,7 +1848,7 @@ void USDLViewport::KeyEvent( const SDL_KeyboardEvent& Event )
 	// Ctrl+Alt is AltGr, which types text.
 	if( Down && (Key == IK_Backspace || Key == IK_Tab || Key == IK_Escape) )
 		Client->Engine->Key( this, Key, Key );
-	else if( Down && Key >= IK_A && Key <= IK_Z && (Event.mod & SDL_KMOD_CTRL) && !(Event.mod & SDL_KMOD_ALT) )
+	else if( Down && Key >= IK_A && Key <= IK_Z && (Event.mod & ShortcutMod) && !(Event.mod & SDL_KMOD_ALT) )
 		Client->Engine->Key( this, (EInputKey)(Key - IK_A + 1), Key - IK_A + 1 );
 }
 
@@ -1924,9 +1964,16 @@ void USDLViewport::MouseMotionEvent( const SDL_MouseMotionEvent& Event, UBOOL In
 	if ((!MouseIsGrabbed) && (Client->IgnoreUngrabbedMouse))
 		return;
 
+	if( SkipGrabWarp && MouseIsGrabbed )
+	{
+		SkipGrabWarp = 0;
+		return;
+	}
+	// The motion is in window units, the menu cursor moves in pixels, which a Retina screen doubles.
+	FLOAT Density = Max( SDL_GetWindowPixelDensity( Client->Window ), 1.f );
 	MouseMoved = true;
-	DX += Event.xrel;
-	DY += Event.yrel;
+	DX += Event.xrel * Density;
+	DY += Event.yrel * Density;
 }
 
 void USDLViewport::GamepadEvent( const SDL_Event& Event )
@@ -2430,20 +2477,42 @@ UBOOL USDLViewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY, 
 	if( !Client->Window )
 	{
 		// Resizable from the start, since in a browser SDL follows the page's canvas size only for such a window.
-		Client->Window = SDL_CreateWindow( "", NewX, NewY, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | (GIsEditor ? 0 : SDL_WINDOW_RESIZABLE) );
+		SDL_WindowFlags Flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | (GIsEditor ? 0 : SDL_WINDOW_RESIZABLE);
+#ifdef __APPLE__
+		// Retina screens would otherwise get a framebuffer at half their resolution.
+		Flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#endif
+		Client->Window = SDL_CreateWindow( "", NewX, NewY, Flags );
 		if( !Client->Window )
 			appErrorf( TEXT("Couldn't create window: %s"), appFromAnsi(SDL_GetError()) );
 
-		// The menus need 640x480, a smaller window makes the GUI switch to a fixed resolution.
+		// The menus need 640x480 pixels, a smaller window makes the GUI switch to a fixed resolution.
 		if( !GIsEditor )
-			SDL_SetWindowMinimumSize( Client->Window, 640, 480 );
+		{
+			FLOAT Density = Max( SDL_GetWindowPixelDensity( Client->Window ), 1.f );
+			SDL_SetWindowMinimumSize( Client->Window, appRound(640 / Density), appRound(480 / Density) );
+		}
 
 #ifndef _WIN32
 		// Windows windows get the executable's icon.
-		SDL_Surface* Icon = SDL_LoadBMP( "../Help/Unreal.bmp" );
+		SDL_Surface* Bitmap = SDL_LoadBMP( "../Help/Unreal.bmp" );
+		SDL_Surface* Icon = Bitmap ? SDL_ConvertSurface( Bitmap, SDL_PIXELFORMAT_RGBA32 ) : NULL;
+		SDL_DestroySurface( Bitmap );
 		if( Icon )
 		{
-			SDL_SetSurfaceColorKey( Icon, true, SDL_MapSurfaceRGB( Icon, 255, 0, 255 ) );
+			// The outline is blended with the magenta background, so how magenta a pixel is tells how transparent it is.
+			static const FLOAT Magenta[3] = { 255.f, 0.f, 255.f };
+			for( INT Y=0; Y<Icon->h; Y++ )
+			{
+				BYTE* Pixel = (BYTE*)Icon->pixels + Y * Icon->pitch;
+				for( INT X=0; X<Icon->w; X++, Pixel+=4 )
+				{
+					FLOAT Alpha = 1.f - Clamp( (Min( Pixel[0], Pixel[2] ) - Pixel[1]) / 255.f, 0.f, 1.f );
+					for( INT C=0; C<3; C++ )
+						Pixel[C] = Alpha > 0.f ? (BYTE)Clamp( (Pixel[C] - (1.f - Alpha) * Magenta[C]) / Alpha, 0.f, 255.f ) : 0;
+					Pixel[3] = (BYTE)appRound( Alpha * 255.f );
+				}
+			}
 			SDL_SetWindowIcon( Client->Window, Icon );
 			SDL_DestroySurface( Icon );
 		}
@@ -2472,7 +2541,9 @@ UBOOL USDLViewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY, 
 		{
 			SDL_SetWindowFullscreen( Window, false );
 #ifndef __EMSCRIPTEN__
-			SDL_SetWindowSize( Window, Align(NewX,2), NewY );
+			// The resolution is in pixels, the window size in window units, which a Retina screen doubles.
+			FLOAT Density = Max( SDL_GetWindowPixelDensity( Window ), 1.f );
+			SDL_SetWindowSize( Window, appRound(Align(NewX,2) / Density), appRound(NewY / Density) );
 #endif
 			SDL_SetWindowResizable( Window, !GIsEditor );
 		}

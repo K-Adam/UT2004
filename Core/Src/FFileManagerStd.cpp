@@ -86,7 +86,7 @@ static FString LocalAppData()
 #endif
 
 // Windows keeps the player's folder in their local application data and the game folder when that can be written.
-// Unix keeps it in ~/.ut2004 unless home can't be written.
+// Unix keeps it in ~/.ut2004, macOS in ~/Library/Application Support/UT2004, unless home can't be written.
 static FString PlayerDir()
 {
 #ifdef _WIN32
@@ -107,9 +107,14 @@ static FString PlayerDir()
 	// A path that is not UTF-8 decodes to "?"
 	if( Dir[0]!='/' )
 		return FString();
-	mkdir( (std::string(Env) + "/.ut2004").c_str(), S_IRWXU );
-	mkdir( (std::string(Env) + "/.ut2004/System").c_str(), S_IRWXU );
-	return Dir + TEXT("/.ut2004/System/");
+#if __APPLE__
+	const char* Sub = "/Library/Application Support/UT2004";
+#else
+	const char* Sub = "/.ut2004";
+#endif
+	mkdir( (std::string(Env) + Sub).c_str(), S_IRWXU );
+	mkdir( (std::string(Env) + Sub + "/System").c_str(), S_IRWXU );
+	return Dir + appFromUtf8( Sub ) + TEXT("/System/");
 #endif
 }
 

@@ -12,6 +12,8 @@
 #include <dirent.h>
 #include <fstream>
 #include <sstream>
+#elif __APPLE__
+#include <Security/Security.h>
 #endif
 #pragma pack(pop)
 
@@ -39,6 +41,27 @@ const std::string* SystemCaBundle()
 		return All;
 	}();
 	return &Certs;
+}
+#elif __APPLE__
+// OpenSSL knows no root certificates on macOS, the system keeps them in its keychain.
+const std::string* SystemCaBundle()
+{
+	static const std::string Certs = []()
+	{
+		std::string All;
+		CFArrayRef Anchors = nullptr;
+		if( SecTrustCopyAnchorCertificates( &Anchors ) != errSecSuccess )
+			return All;
+		CFDataRef Pem = nullptr;
+		if( SecItemExport( Anchors, kSecFormatPEMSequence, kSecItemPemArmour, nullptr, &Pem ) == errSecSuccess )
+		{
+			All.assign( (const char*)CFDataGetBytePtr( Pem ), CFDataGetLength( Pem ) );
+			CFRelease( Pem );
+		}
+		CFRelease( Anchors );
+		return All;
+	}();
+	return Certs.empty() ? nullptr : &Certs;
 }
 #else
 const std::string* SystemCaBundle()

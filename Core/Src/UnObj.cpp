@@ -2395,7 +2395,12 @@ void UObject::BindPackage( UPackage* Pkg )
 	if( !*C && !Pkg->DllHandle && !Pkg->GetOuter() && !Pkg->AttemptedBind )
 	{
 		TCHAR PathName[1024];
+#if __APPLE__
+		// A bundle keeps the modules in Frameworks, apart from the game folder. appGetDllHandle finds them through the rpath.
+		appStrcpy( PathName, Pkg->GetName() );
+#else
 		appSprintf( PathName, TEXT("%s%s"), appBaseDir(), Pkg->GetName() );
+#endif
 		Pkg->AttemptedBind  = 1;
 		GObjNoRegister      = 0;
 		Pkg->DllHandle      = appGetDllHandle( PathName );

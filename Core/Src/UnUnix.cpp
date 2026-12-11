@@ -48,6 +48,12 @@
 #include <emscripten.h>
 #endif
 
+#if __APPLE__
+#include <crt_externs.h>
+#include <mach-o/dyld.h>
+#include <sys/random.h>
+#endif
+
 // Core includes.
 #include "CorePrivate.h"
 
@@ -75,7 +81,12 @@
 ANSICHAR GModule[32];
 
 // Environment
+#if __APPLE__
+// Only executables can link environ directly on macOS.
+#define environ (*_NSGetEnviron())
+#else
 extern char **environ;
+#endif
 
 TCHAR *GUnixSpawnOnExit = NULL;
 
@@ -1020,10 +1031,16 @@ void* appGetDllHandle( const TCHAR* Filename )
 	}
 
 	// Load the new library.
-	Result = (void*)dlopen( appToAnsi(Filename), RTLD_NOW | RTLD_GLOBAL );
+#if __APPLE__
+	// macOS searches no folder of the executable for a bare name. The rpath points at the modules, in a build folder and in the bundle.
+	FString Path = appStrchr( Filename, '/' ) ? FString(Filename) : FString(TEXT("@rpath/")) + Filename;
+#else
+	FString Path = Filename;
+#endif
+	Result = (void*)dlopen( appToAnsi(*Path), RTLD_NOW | RTLD_GLOBAL );
 	if( Result == NULL )
 	{
-		Result = (void*)dlopen( appToAnsi(*(FString(Filename) + DLLEXT)), RTLD_NOW | RTLD_GLOBAL );
+		Result = (void*)dlopen( appToAnsi(*(Path + DLLEXT)), RTLD_NOW | RTLD_GLOBAL );
         #ifdef LOOKING_FOR_UNDEFINED_SYMBOLS
     		Error = dlerror();
     		if( Error != NULL )
@@ -1339,6 +1356,46 @@ CORE_API void appArgsToCmdLine( INT argc, char** argv, INT First, TCHAR* Out, IN
 }
 
 
+#if !__ANDROID__ && !__EMSCRIPTEN__
+// The new process outlives this one or replaces it, it must not keep this one's sockets, log and audio device open.
+static INT SpawnDetached( char* const* Argv, UBOOL Search )
+{
+	posix_spawn_file_actions_t Actions;
+	posix_spawn_file_actions_init( &Actions );
+	posix_spawnattr_t Attr;
+	posix_spawnattr_init( &Attr );
+#if __APPLE__
+	posix_spawnattr_setflags( &Attr, POSIX_SPAWN_CLOEXEC_DEFAULT );
+	for( INT Fd=0; Fd<3; Fd++ )
+		posix_spawn_file_actions_addinherit_np( &Actions, Fd );
+#else
+	posix_spawn_file_actions_addclosefrom_np( &Actions, 3 );
+#endif
+	pid_t Pid;
+	INT Error = Search ? posix_spawnp( &Pid, Argv[0], &Actions, &Attr, Argv, environ ) : posix_spawn( &Pid, Argv[0], &Actions, &Attr, Argv, environ );
+	posix_spawnattr_destroy( &Attr );
+	posix_spawn_file_actions_destroy( &Actions );
+	return Error;
+}
+
+// Out holds PATH_MAX bytes.
+static UBOOL ExecutablePath( char* Out )
+{
+#if __APPLE__
+	char Raw[PATH_MAX];
+	uint32_t Size = sizeof(Raw);
+	return _NSGetExecutablePath( Raw, &Size )==0 && realpath( Raw, Out );
+#else
+	ssize_t Len = readlink( "/proc/self/exe", Out, PATH_MAX-1 );
+	// A path that fills the buffer may be cut off
+	if( Len<=0 || Len>=PATH_MAX-1 )
+		return 0;
+	Out[Len] = 0;
+	return 1;
+#endif
+}
+#endif
+
 //
 // Launch a uniform resource locator (i.e. http://www.epicgames.com/unreal).
 // This is expected to return immediately as the URL is launched by another
@@ -1361,17 +1418,15 @@ void appLaunchURL( const TCHAR* URL, const TCHAR* Parms, FString* Error )
 	// HandleChild reaps the process.
 	char Url[PATH_MAX];
 	appToUtf8( URL, Url, sizeof(Url) );
+#if __APPLE__
+	char Opener[] = "open";
+#else
 	char Opener[] = "xdg-open";
+#endif
 	char* Argv[] = { Opener, Url, NULL };
-	// The browser outlives the game, it must not keep its sockets, log and audio device open.
-	posix_spawn_file_actions_t Actions;
-	posix_spawn_file_actions_init( &Actions );
-	posix_spawn_file_actions_addclosefrom_np( &Actions, 3 );
-	pid_t Pid;
-	UBOOL Failed = posix_spawnp( &Pid, Opener, &Actions, NULL, Argv, environ ) != 0;
-	posix_spawn_file_actions_destroy( &Actions );
+	UBOOL Failed = SpawnDetached( Argv, 1 ) != 0;
 	if( Failed )
-		debugf( NAME_Warning, TEXT("Couldn't run xdg-open for %s"), URL );
+		debugf( NAME_Warning, TEXT("Couldn't run %s for %s"), appFromAnsi(Opener), URL );
 	if( Error )
 		*Error = Failed ? LocalizeError(TEXT("UrlFailed"),TEXT("Core")) : TEXT("");
 #endif
@@ -1413,13 +1468,19 @@ CORE_API const TCHAR* appBaseDir()
 #if !__ANDROID__ && !__EMSCRIPTEN__
 		// The folder of the executable, as on Windows, so the game starts from anywhere. On Android and the web the engine
 		// is a library and the launcher has changed into the folder.
-		ssize_t Len = readlink( "/proc/self/exe", Dir, sizeof(Dir)-1 );
-		// A path that fills the buffer may be cut off
-		Dir[Len>0 && Len<(ssize_t)sizeof(Dir)-1 ? Len : 0] = 0;
+		if( !ExecutablePath( Dir ) )
+			Dir[0] = 0;
 		if( char* Slash = strrchr( Dir, '/' ) )
 			*Slash = 0;
 		else
 			Dir[0] = 0;
+#if __APPLE__
+		// A bundle keeps the game folder in its resources, beside the folder of the executables.
+		static const char Bundled[] = "/Contents/MacOS", Game[] = "/Contents/Resources/System";
+		size_t Len = strlen( Dir );
+		if( Len>=sizeof(Bundled)-1 && !strcmp( Dir+Len-(sizeof(Bundled)-1), Bundled ) && Len-(sizeof(Bundled)-1)+sizeof(Game)<=sizeof(Dir) )
+			strcpy( Dir+Len-(sizeof(Bundled)-1), Game );
+#endif
 #endif
 		if( !Dir[0] )
 			getcwd( Dir, sizeof(Dir) );
@@ -1490,6 +1551,9 @@ void appPlatformPreInit()
 #elif __EMSCRIPTEN__
     GRunningOS = OS_LINUX_X86_64;
     appSprintf(GMachineOS, TEXT("Web"));
+#elif __APPLE__
+    GRunningOS = OS_LINUX_X86_64;
+    appSprintf(GMachineOS, TEXT("arm64 macOS"));
 #elif defined __aarch64__
     GRunningOS = OS_LINUX_X86_64;
     appSprintf(GMachineOS, TEXT("arm64 Linux"));
@@ -1520,8 +1584,14 @@ void appPlatformInit()
 	// Without a home folder the cache stays next to the game, as on Windows
 	else if( Home==appBaseDir() )
 		GSys->CachePath = FString(Home) + TEXT("../Cache");
+#if __APPLE__
+	// Beside Application Support, which holds the home folder.
+	else
+		GSys->CachePath = FString(Home) + TEXT("../../../Caches/UT2004");
+#else
 	else
 		GSys->CachePath = FString(Home) + TEXT("../../.cache/ut2004");
+#endif
 	// Old mods such as AntiTCC 1.19 locate package files by the ".." that starts a retail relative path.
 	// Relative to the file manager's base dir, because that is where it resolves writes.
 	{
@@ -1680,26 +1750,18 @@ void appPlatformExit()
 	if( !GUnixSpawnOnExit )
 		return;
 	char Exe[PATH_MAX], Arg[64];
-	ssize_t Len = readlink( "/proc/self/exe", Exe, sizeof(Exe)-1 );
-	if( Len<=0 || Len>=(ssize_t)sizeof(Exe)-1 )
+	if( !ExecutablePath( Exe ) )
 	{
 		fprintf( stderr, "Relaunching failed, the executable was not found\n" );
 		return;
 	}
-	Exe[Len] = 0;
 	// The new process reads the inis, which appExit would otherwise write after it started
 	if( GConfig )
 		GConfig->Flush( 0 );
 	appToUtf8( GUnixSpawnOnExit, Arg, sizeof(Arg) );
 	char* Argv[] = { Exe, *Arg ? Arg : NULL, NULL };
-	// The new process must not keep this one's sockets, log and audio device open
-	posix_spawn_file_actions_t Actions;
-	posix_spawn_file_actions_init( &Actions );
-	posix_spawn_file_actions_addclosefrom_np( &Actions, 3 );
-	pid_t Pid;
-	if( INT Error = posix_spawn( &Pid, Exe, &Actions, NULL, Argv, environ ) )
+	if( INT Error = SpawnDetached( Argv, 0 ) )
 		fprintf( stderr, "Relaunching %s failed: %s\n", Exe, strerror(Error) );
-	posix_spawn_file_actions_destroy( &Actions );
 #endif
 }
 

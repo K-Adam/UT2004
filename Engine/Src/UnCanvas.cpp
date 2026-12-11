@@ -208,8 +208,8 @@ static INT DrawString
 {
 	guardSlow(DrawString);
 
-	ScaleX *= Font->ScaleFactor;
-	ScaleY *= Font->ScaleFactor;
+	ScaleX *= UCanvas::FontScale( Font );
+	ScaleY *= UCanvas::FontScale( Font );
 
     if ( !Canvas->pCanvasUtil ) // sjs
         return 0;
@@ -398,7 +398,7 @@ void UCanvas::WrapStringToArray( const TCHAR *Text, TArray<FString> *OutArray, f
 			{
 				GetCharSize(pFont, Text[iTestWord], ChW, ChH);
 				// Spacing scales with the glyphs, as DrawString lays them out.
-				TestXL              += (INT)((FLOAT)(ChW + SpaceX + pFont->Kerning) * pFont->ScaleFactor);
+				TestXL              += (INT)((FLOAT)(ChW + SpaceX + pFont->Kerning) * FontScale( pFont ));
 		
 				if( TestXL>Width )
 					break;
@@ -492,9 +492,9 @@ void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, F
 
 			INT ChW, ChH;
 			GetCharSize(Font, Text[iTestWord], ChW, ChH);
-			ChH *= Font->ScaleFactor;
+			ChH *= FontScale( Font );
 
-			TestXL              += (INT) ((FLOAT)(ChW + SpaceX + Font->Kerning) * ScaleX * Font->ScaleFactor);
+			TestXL              += (INT) ((FLOAT)(ChW + SpaceX + Font->Kerning) * ScaleX * FontScale( Font ));
 			TestYL               = (INT) ((FLOAT)(Max( TestYL, ChH + (INT)SpaceY)) * ScaleY); // gam
 			if( TestXL>ClipX )
 				break;
@@ -606,8 +606,8 @@ void UCanvas::ClippedStrLen( UFont* Font, FLOAT ScaleX, FLOAT ScaleY, FLOAT& XL,
 	if ( !Text || Font==NULL )
 		return;
 
-	ScaleX *= Font->ScaleFactor;
-	ScaleY *= Font->ScaleFactor;
+	ScaleX *= FontScale( Font );
+	ScaleY *= FontScale( Font );
 
 	INT CharIncrement = ((INT) SpaceX) + Font->Kerning;
 	const TCHAR* T = Text;
@@ -1267,8 +1267,6 @@ void UCanvas::execWrapText( FFrame& Stack, RESULT_DECL )
     P_GET_FLOAT(FontScaleX);
 	P_FINISH;
 
-	FontScaleX *= F->ScaleFactor;
-
     FString& Text = *pText;
     FString& Line = *pLine;
 
@@ -1279,6 +1277,7 @@ void UCanvas::execWrapText( FFrame& Stack, RESULT_DECL )
         Text.Empty();
         return;
     }
+	FontScaleX *= FontScale( F );
     
     int Index = 0;
     int LastWordIndex = 0;
@@ -1356,7 +1355,7 @@ void UCanvas::execDrawTileStretched( FFrame& Stack, RESULT_DECL )
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execDrawTileStretched );
 
-void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWidth, FLOAT AHeight)
+void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWidth, FLOAT AHeight, FLOAT Scale)
 {
 
 	guard(UCanvas::DrawTileStretched);
@@ -1372,6 +1371,14 @@ void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWi
 	
 	if (Style==NULL)
 		return;
+
+	// A scaled tile is laid out at its unscaled size and drawn magnified, so it keeps its look.
+	AWidth /= Scale;
+	AHeight /= Scale;
+	auto Tile = [&]( FLOAT X, FLOAT Y, FLOAT XL, FLOAT YL, FLOAT U, FLOAT V, FLOAT UL, FLOAT VL )
+	{
+		DrawTile(Mat, Left+X*Scale, Top+Y*Scale, XL*Scale, YL*Scale, U, V, UL, VL, 0, Color, FPlane(0,0,0,0));
+	};
 
 	// Get the size of the image
 
@@ -1402,8 +1409,8 @@ void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWi
 		else
 			fY = MidY;
 
-		DrawTile(Mat, CurX+fX,	CurY,					SmallTileW,		fY,		MidX,	0,			1,		fY,	0, Color, FPlane(0,0,0,0));
-		DrawTile(Mat, CurX+fX,	CurY+AHeight-fY,		SmallTileW,		fY,		MidX,	mH-fY,		1,		fY,	0, Color, FPlane(0,0,0,0));
+		Tile(fX,	0,				SmallTileW,		fY,		MidX,	0,			1,		fY);
+		Tile(fX,	AHeight-fY,		SmallTileW,		fY,		MidX,	mH-fY,		1,		fY);
 	}
 	else
 		fX = AWidth / 2;
@@ -1415,8 +1422,8 @@ void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWi
 
 		fY = MidY;
 
-		DrawTile(Mat, CurX,				CurY+fY,	fX,	SmallTileH,		0,		fY, fX,	1,	0,	Color,	FPlane(0,0,0,0));
-		DrawTile(Mat, CurX+AWidth-fX,	CurY+fY,	fX,	SmallTileH,		mW-fX,	fY, fX,	1,	0,	Color,	FPlane(0,0,0,0));
+		Tile(0,				fY,	fX,	SmallTileH,		0,		fY, fX,	1);
+		Tile(AWidth-fX,		fY,	fX,	SmallTileH,		mW-fX,	fY, fX,	1);
 
 	}
 	else
@@ -1425,14 +1432,14 @@ void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWi
 		// Center
 
 	if ( (mH<AHeight) && (mW<AWidth) )
-		DrawTile(Mat, CurX+fX, CurY+fY, SmallTileW, SmallTileH, fX, fY, 1, 1, 0, Color, FPlane(0,0,0,0));
+		Tile(fX, fY, SmallTileW, SmallTileH, fX, fY, 1, 1);
 
 	// Draw the 4 corners.
 
-	DrawTile(Mat, CurX,				CurY,				fX, fY, 0,		0,		fX, fY, 0,Color,FPlane(0,0,0,0));
-	DrawTile(Mat, CurX+AWidth-fX,	CurY,				fX, fY,	mW-fX,	0,		fX, fY, 0,Color,FPlane(0,0,0,0));
-	DrawTile(Mat, CurX,				CurY+AHeight-fY,	fX, fY, 0,		mH-fY,	fX, fY, 0,Color,FPlane(0,0,0,0));
-	DrawTile(Mat, CurX+AWidth-fX,	CurY+AHeight-fY,	fX, fY,	mW-fX,	mH-fY,	fX, fY, 0,Color,FPlane(0,0,0,0));
+	Tile(0,				0,				fX, fY, 0,		0,		fX, fY);
+	Tile(AWidth-fX,		0,				fX, fY,	mW-fX,	0,		fX, fY);
+	Tile(0,				AHeight-fY,		fX, fY, 0,		mH-fY,	fX, fY);
+	Tile(AWidth-fX,		AHeight-fY,		fX, fY,	mW-fX,	mH-fY,	fX, fY);
 
 	unguard;
 }
@@ -1720,6 +1727,24 @@ void VARARGS UCanvas::DrawTextJustified(BYTE Justification, FLOAT x1, FLOAT y1, 
 // --- gam
 
 IMPLEMENT_CLASS(UCanvas);
+
+FLOAT UCanvas::HUDTextScale = 0.f;
+
+FLOAT UCanvas::FontScale( UFont* Font )
+{
+	return HUDTextScale > 0.f ? HUDTextScale : Font->ScaleFactor;
+}
+
+FHUDTextScope::FHUDTextScope( UViewport* Viewport )
+:	Saved( UCanvas::HUDTextScale )
+{
+	UCanvas::HUDTextScale = Viewport ? Viewport->HUDFontScale() : 1.f;
+}
+
+FHUDTextScope::~FHUDTextScope()
+{
+	UCanvas::HUDTextScale = Saved;
+}
 
 // These retail script functions size right edge HUD parts by the canvas width, which stretches them on a
 // view wider than 4:3 and pulls them away from the native widgets, so they run on a 4:3 region at the right edge.

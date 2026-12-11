@@ -250,6 +250,7 @@ class USDLViewport : public UViewport
 	UBOOL				WantGrab;
 	FLOAT				WheelRemainder;
 	UBOOL				MouseIsGrabbed;
+	UBOOL				SkipGrabWarp;
 	UBOOL				WindowsMouseShown;
 	UBOOL				TextWanted;
 	UBOOL				TextOnConsole;
@@ -281,7 +282,9 @@ class USDLViewport : public UViewport
 	void UpdateMousePosition();
 	void RenderOverlay();
 	void RenderHUDOverlay();
-	FLOAT GUIFontScale();
+	FLOAT HUDFontScale();
+	FLOAT GUIFontScale( FLOAT DesignHeight=1200.f );
+	FLOAT GUIControlScale();
 	void AddTouchTarget( FLOAT X1, FLOAT Y1, FLOAT X2, FLOAT Y2, const TCHAR* Command );
 
 	// USDLViewport interface.

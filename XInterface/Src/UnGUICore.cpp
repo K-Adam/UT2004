@@ -551,6 +551,16 @@ void  UGUIController::NativeTick(FLOAT DeltaTime)
 
 // Pre Render is used for sizing/positioning
 
+// Sets the size of the fonts a GUI font has loaded, also those its script loads into the class defaults.
+static void SetLoadedFontScale( UGUIFont* GUIFont, FLOAT Scale )
+{
+	UGUIFont* Owners[] = { GUIFont, (UGUIFont*)GUIFont->GetClass()->GetDefaultObject() };
+	for( INT i=0; i<ARRAY_COUNT(Owners); i++ )
+		for( INT j=0; j<Owners[i]->FontArrayFonts.Num(); j++ )
+			if( Owners[i]->FontArrayFonts(j) )
+				Owners[i]->FontArrayFonts(j)->ScaleFactor = Scale;
+}
+
 void  UGUIController::NativePreRender(UCanvas* Canvas)
 {
 	guard(GUIController::NativePreRender);
@@ -561,6 +571,12 @@ void  UGUIController::NativePreRender(UCanvas* Canvas)
 	UViewport* Viewport = CastChecked<UViewport>(ViewportOwner);
 	ResX = Viewport->SizeX;
 	ResY = Viewport->SizeY;
+
+	// A font whose script picks the size, as the mid-game windows' does, never reaches the native GetFont that scales it.
+	FLOAT FontScale = GUIScale( this );
+	for( INT f=0; f<FontStack.Num(); f++ )
+		if( FontStack(f) && !(FontStack(f)->FindFunctionChecked(XINTERFACE_GetFont)->FunctionFlags & FUNC_Native) )
+			SetLoadedFontScale( FontStack(f), FontScale );
 
 	// If we are using the Windows Mouse.. pass it along before any rendering
 	Viewport->bShowWindowsMouse = Viewport->bWindowsMouseAvailable;
@@ -705,7 +721,7 @@ void  UGUIController::NativePostRender(UCanvas* Canvas)
 			if (!bFixedMouseSize)
 			{
 				if ( ActiveControl!=NULL && ActiveControl->bAcceptsInput && !(ActiveControl->IsA(UGUIPage::StaticClass()) || ActiveControl->IsA(UGUIPanel::StaticClass())) )
-					MouseScale=1.33f;
+					MouseScale = Max( MouseScale, 1.33f );
 			}
 
 			FLOAT MX = Clamp<FLOAT>(MouseX, 0.f, Canvas->SizeX);
@@ -775,9 +791,7 @@ void  UGUIController::NativePostRender(UCanvas* Canvas)
 	// The HUD draws with some of the same fonts next frame, at their own size.
 	for( INT f=0; f<FontStack.Num(); f++ )
 		if( FontStack(f) && !FontStack(f)->bScaled )
-			for( INT j=0; j<FontStack(f)->FontArrayFonts.Num(); j++ )
-				if( FontStack(f)->FontArrayFonts(j) )
-					FontStack(f)->FontArrayFonts(j)->ScaleFactor = 1.f;
+			SetLoadedFontScale( FontStack(f), 1.f );
 
 	unguard;
 
@@ -2243,10 +2257,21 @@ UBOOL UGUIController::HasMouseMoved( FLOAT ErrorMargin )
 // =======================================================================================================================================================
 // =======================================================================================================================================================
 
-FLOAT GUIScale( UGUIController* Controller )
+static UViewport* GUIViewport( UGUIController* Controller )
 {
-	UViewport* Viewport = Controller ? Cast<UViewport>(Controller->ViewportOwner) : NULL;
-	return Viewport ? Viewport->GUIFontScale() : 1.f;
+	return Controller ? Cast<UViewport>(Controller->ViewportOwner) : NULL;
+}
+
+FLOAT GUIScale( UGUIController* Controller, FLOAT DesignHeight )
+{
+	UViewport* Viewport = GUIViewport( Controller );
+	return Viewport ? Viewport->GUIFontScale( DesignHeight ) : 1.f;
+}
+
+static FLOAT GUIControlScale( UGUIController* Controller )
+{
+	UViewport* Viewport = GUIViewport( Controller );
+	return Viewport ? Viewport->GUIControlScale() : 1.f;
 }
 
 void UGUIFont::execGetFont(FFrame& Stack, RESULT_DECL )
@@ -2292,7 +2317,7 @@ void UGUIFont::execGetFont(FFrame& Stack, RESULT_DECL )
 		else
 			Index = 4;
 
-		ScaleFactor = GUIScale( Controller );
+		ScaleFactor = GUIScale( Controller, bFixedSize ? FixedSizeDesignHeight : 1200.f );
 	}
 
 	Index = Min<INT>(Index,FontArrayNames.Num()-1);
@@ -2421,7 +2446,7 @@ void UGUIStyles::Draw(UCanvas* Canvas, BYTE MenuState, FLOAT Left, FLOAT Top, FL
 		case ISTY_Tiled:
 			Canvas->DrawTile(Image,Left,Top,Width,Height,0,0,Width,Height,0,FColor(255,255,255,255),FPlane(0,0,0,0)); break;
 		case ISTY_Stretched: 
-			Canvas->DrawTileStretched(Image, Left,Top, Width, Height); break;
+			Canvas->DrawTileStretched(Image, Left,Top, Width, Height, IsPinnedCloseButton( this ) ? GUIScale( Controller, FixedSizeDesignHeight ) : 1.f); break;
 		case ISTY_Bound:
 			Canvas->DrawTileBound(Image, Left, Top, Width, Height); break;
 		case ISTY_Scaled:
@@ -2723,10 +2748,9 @@ void UGUIComponent::UpdateBounds()
 
 	if (Style!=NULL)
 	{
-		// FloatingWindow pins its close button at 24 pixels, it grows with the text from its top right corner.
-		if( Style->KeyName==TEXT("CloseButton") )
+		if( IsPinnedCloseButton( Style ) )
 		{
-			FLOAT Scale = GUIScale( Controller );
+			FLOAT Scale = GUIScale( Controller, FixedSizeDesignHeight );
 			Bounds[0] = Bounds[2] - (Bounds[2] - Bounds[0]) * Scale;
 			Bounds[3] = Bounds[1] + (Bounds[3] - Bounds[1]) * Scale;
 		}
@@ -2820,7 +2844,7 @@ FLOAT UGUIComponent::ActualHeight( FLOAT Val, UBOOL bForce ) const
 	{
 		// Standardized controls hold one line of text, so they grow with it.
 		if (bStandardized)
-			return StandardHeight * Controller->ResY * GUIScale( Controller );
+			return StandardHeight * Controller->ResY * GUIControlScale( Controller );
 		else
 			Val = WinHeight;
 	}
@@ -3213,6 +3237,16 @@ void UGUIComponent::execAutoPosition( FFrame& Stack, RESULT_DECL )
 	}
 
 	NumCol = Clamp(NumCol, 1, CLen);
+
+	// A section's image offsets are pixels around its header, the content moves with the header as it grows.
+	if ( UGUISectionBackground* Section = Cast<UGUISectionBackground>(this) )
+	{
+		FLOAT Grow = GUIScale( Controller ) - 1.f;
+		LeftPad  += Section->ImageOffset[0] * Grow;
+		UpperPad += Section->ImageOffset[1] * Grow;
+		RightPad += Section->ImageOffset[2] * Grow;
+		LowerPad += Section->ImageOffset[3] * Grow;
+	}
 
 	NL = LeftBound + LeftPad;
 	NT = UpperBound + UpperPad;

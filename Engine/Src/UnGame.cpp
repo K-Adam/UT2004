@@ -85,7 +85,11 @@ void UGameEngine::PaintProgress( AVignette* Vignette, FLOAT Progress )
 	Viewport->RI->Clear(0,FColor(0,0,0),1,1.0f);
 
 	if (Vignette)
+	{
+		// Its fonts are made without a GUI controller, so the text is sized like the HUD's.
+		FHUDTextScope HUDText( Client->Viewports(0) );
 		Vignette->eventDrawVignette( Client->Viewports(0)->Canvas, Progress );
+	}
 	else
 		Draw(Viewport);
 

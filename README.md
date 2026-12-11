@@ -4,8 +4,8 @@ An unofficial, non-commercial port of Unreal Tournament 2004 (build 3369) to mod
 
 ## What it is
 
-- Windows (x86, x64), Linux (x86, x64, arm64), Android (arm64) and the web (WebAssembly).
-- SDL3 for windows and input, OpenGL ES 3 for rendering (ANGLE on Windows, WebGL 2 on the web), OpenAL for sound, Bullet behind the Karma physics API.
+- Windows (x86, x64), Linux (x86, x64, arm64), macOS (Apple Silicon), Android (arm64) and the web (WebAssembly).
+- SDL3 for windows and input, OpenGL ES 3 for rendering (ANGLE on Windows and macOS, WebGL 2 on the web), OpenAL for sound, Bullet behind the Karma physics API.
 - Network compatible with retail build 3369. WebRTC transport next to UDP, so browsers can join and host.
 - No editor. The command line tools of `ucc` are kept.
 
@@ -20,6 +20,7 @@ The [releases](https://github.com/K-Adam/UT2004/releases) carry a build for each
 | `UT2004-<version>-win64.msi` | Windows x64 installer, for everyone on the PC or only for you. Remove it under Installed apps. |
 | `UT2004-<version>-win64.zip` | The same without an installer. Unpack it and start `System/UT2004.exe`. |
 | `UT2004-<version>-linux64.tar.gz`, `-linux-arm64.tar.gz` | Linux x64 and arm64, built on Ubuntu 22.04. Unpack it and run `./install.sh` (or `sudo ./install.sh --system` for everyone), then start `ut2004`. The installed folder has an `uninstall.sh`. SDL 3 and Bullet are included, the other libraries come from your distribution: OpenAL, Vorbis, OpenGL ES, speexdsp, libgomp, OpenSSL 3 (`openssl3-libs` on Fedora 45 and newer) and curl. |
+| `UT2004-<version>-mac-arm64.dmg` | macOS 11 or newer on Apple Silicon. Open it and drag `UT2004.app` to Applications. The app is not notarized, so on the first start macOS refuses it: open System Settings, Privacy & Security, and choose Open Anyway. Or run `xattr -dr com.apple.quarantine /Applications/UT2004.app` in Terminal. |
 | `UT2004-<version>-android.apk` | Android 9 or newer on arm64. |
 | `UT2004-<version>-web.zip` | The files of the web page. Only the page at `ut2004.dev` gets the hosted content: on another domain the browser blocks the downloads from `assets.ut2004.dev`, and on localhost the page looks for a local content link instead. In both cases it offers to import a zip of a retail install. Only pages on the origins the web master allows get the server list and can host or join games through it. |
 
@@ -27,13 +28,14 @@ On the first start the game asks for its content. It can download the full game 
 
 ## Build
 
-Third party libraries come from [vcpkg](https://github.com/microsoft/vcpkg) on Windows, Android and the web (`VCPKG_ROOT` must point to it), and from the system packages on Linux. Clone with `git submodule update --init`.
+Third party libraries come from [vcpkg](https://github.com/microsoft/vcpkg) on Windows, macOS, Android and the web (`VCPKG_ROOT` must point to it), and from the system packages on Linux. Clone with `git submodule update --init`.
 
 | Target | Needs | Configure | Build |
 |---|---|---|---|
 | Windows x64 | Visual Studio 2022 | `cmake --preset win64` | `cmake --build --preset win64-release` |
 | Windows x86 | Visual Studio 2022 | `cmake --preset win32` | `cmake --build --preset win32-release` |
 | Linux | GCC, Ninja, CMake 3.26, SDL 3.4 | `cmake --preset linux64` | `cmake --build --preset linux64-release` |
+| macOS arm64 | Xcode, Ninja, CMake 3.26 | `cmake --preset mac-arm64` | `cmake --build --preset mac-arm64-release` |
 | Android arm64 | JDK 17, SDK platform 36, NDK r28c | `cmake --preset android-arm64` | `cmake --build --preset android-arm64-release` |
 | Web | emsdk 7.0.0 | `cmake --preset web` | `cmake --build --preset web-release` |
 
@@ -41,7 +43,7 @@ Linux packages on Debian and Ubuntu: `build-essential ninja-build pkg-config zli
 
 The x86 presets are not built in CI.
 
-The output lands in `build/<preset>/System/`. The Android build writes `build/android-arm64/UT2004.apk` and the web build writes `build/web/`.
+The output lands in `build/<preset>/System/`. `cpack --preset mac-arm64` makes the macOS disk image. The Android build writes `build/android-arm64/UT2004.apk` and the web build writes `build/web/`.
 
 ### Checks and releases
 
@@ -57,9 +59,9 @@ A NaN or out-of-range float converted to `int` or `byte`, or passed to `Ceil` or
 
 ## Run
 
-Without an installer, start `UT2004.exe` (`ut2004-bin` on Linux) in the `System` folder of a release, or in `build/<preset>/System/` of your own build.
+Without an installer, start `UT2004.exe` (`ut2004-bin` on Linux and macOS) in the `System` folder of a release, or in `build/<preset>/System/` of your own build. On macOS a release is `UT2004.app`.
 
-A dedicated server is `UCC server DM-Rankin` (`ucc-bin` on Linux). It does not ask for content, so start the game once on that machine or add the `Paths=` lines of your content to its `UT2004.ini`.
+A dedicated server is `UCC server DM-Rankin` (`ucc-bin` on Linux, and `UT2004.app/Contents/MacOS/ucc-bin` on macOS). It does not ask for content, so start the game once on that machine or add the `Paths=` lines of your content to its `UT2004.ini`.
 
 The web page is served from any static host, for example `python -m http.server 8000 -d build/web`.
 
@@ -81,6 +83,7 @@ A server listed on the web master logs its link as `Join link:` and keeps it acr
 |---|---|
 | Windows | the `System` folder the game runs from, or `%LocalAppData%\UT2004\System` when that folder is read-only, as in an install for everyone |
 | Linux | `~/.ut2004/System/` (next to the binary with `-nohomedir`) |
+| macOS | `~/Library/Application Support/UT2004/System/` (next to the binary with `-nohomedir`) |
 | Android | `Android/data/org.ut2004.game/files/UT2004/System/` |
 | Web | the browser's IndexedDB for the page |
 

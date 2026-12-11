@@ -86,6 +86,7 @@ jobs:
           - { name: win64, os: windows-2022, preset: win64, build: win64-release, test: true }
           - { name: linux64, os: ubuntu-22.04, preset: linux64, build: linux64-release, linux: true, test: true }
           - { name: linux-arm64, os: ubuntu-22.04-arm, preset: linux64, build: linux64-release, linux: true, test: true }
+          - { name: mac-arm64, os: macos-15, preset: mac-arm64, build: mac-arm64-release, test: true }
           - { name: web, os: ubuntu-24.04, preset: web, build: web-release, ninja: true }
           - { name: android, os: ubuntu-24.04, preset: android-arm64, build: android-arm64-release, ninja: true }
     runs-on: ${{ matrix.os }}
@@ -107,6 +108,9 @@ jobs:
       - name: Ninja
         if: matrix.ninja
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - name: macOS tools
+        if: runner.os == 'macOS'
+        run: brew install ninja
 
       - name: vcpkg cache
         if: "!matrix.linux"
@@ -197,6 +201,9 @@ jobs:
               cmake --build --preset win64-release --target msi
               cp build/win64/UT2004.msi out/$ARCHIVE.msi ;;
             linux*) cpack --preset linux64 -B "${{ github.workspace }}/out/pack" -D CPACK_PACKAGE_FILE_NAME=$ARCHIVE ;;
+            # hdiutil on the hosted runners fails now and then with Resource busy.
+            mac*) cpack --preset mac-arm64 -B "${{ github.workspace }}/out/pack" -D CPACK_PACKAGE_FILE_NAME=$ARCHIVE ||
+                  cpack --preset mac-arm64 -B "${{ github.workspace }}/out/pack" -D CPACK_PACKAGE_FILE_NAME=$ARCHIVE ;;
             web) (cd build/web/site && zip -r ../../../out/$ARCHIVE.zip .) ;;
             android) cp build/android-arm64/UT2004.apk out/$ARCHIVE.apk ;;
           esac
@@ -206,14 +213,18 @@ jobs:
         if: matrix.name != 'android'
         run: |
           # The installer packs the same folder as the zip.
-          f=$(ls out/*.zip out/*.tar.gz 2>/dev/null || true)
+          f=$(ls out/*.zip out/*.tar.gz out/*.dmg 2>/dev/null || true)
           case $f in
+            *.dmg)
+              hdiutil attach -readonly -nobrowse -mountpoint dmg "$f" > /dev/null
+              (cd dmg && find . -mindepth 1 | sed 's|^\./||') > list.txt
+              hdiutil detach dmg > /dev/null ;;
             # The Windows image has no unzip, 7-Zip is on every runner.
             *.zip) 7z l -ba -slt "$f" | tr -d '\r' | tr '\\' / | sed -n 's/^Path = //p' > list.txt ;;
             *) tar -tzf "$f" > list.txt ;;
           esac
           wc -l list.txt
-          ! grep -E '(^|/)(UT2004|User|Dev|DevUser|Make|Smoke|SmokeUser)\.ini$|\.(log|pdb|obj|o|ilk|exp|lib|a)$|CMakeFiles|vcpkg|(^|/)assets/' list.txt
+          ! grep -E '(^|/)(UT2004|User|Dev|DevUser|Make|Smoke|SmokeUser)\.ini$|\.(log|pdb|obj|o|ilk|exp|lib|a)$|CMakeFiles|vcpkg|(^|/)assets(/|$)' list.txt
 
       - uses: actions/upload-artifact@v4
         with:

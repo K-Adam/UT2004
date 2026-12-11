@@ -119,8 +119,13 @@ static void InitSplash(const TCHAR *filename)
     if (filename == NULL)
         return;
 
+#ifdef __APPLE__
+    // Metal leaves the GL contexts alone. After the software surface is destroyed, the game window's next swap crashes.
+    SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "metal");
+#else
     // A GL backed surface would make its context current and take that away from SDLDrv's.
     SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO))
         return;
 
@@ -157,20 +162,18 @@ static void ExitServerTray(void) {}
 static bool FindContent(void) { return true; }
 #else
 // A dedicated server has no window, the tray icon is where it can be seen and stopped.
-// It lives on its own thread, because Windows blocks the thread that pumps the tray for as long as its menu is open.
-static SDL_Thread* TrayThread = NULL;
-static SDL_AtomicInt TrayShowLog, TrayStop, TrayQuit;
+static SDL_AtomicInt TrayShowLog, TrayStop;
 
-// The menu entries only raise a flag, the engine is not safe to touch from the tray thread.
+// The menu entries only raise a flag, the engine is not safe to touch from a tray thread.
 static void SDLCALL RaiseTrayFlag(void* Flag, SDL_TrayEntry*)
 {
     SDL_SetAtomicInt((SDL_AtomicInt*)Flag, 1);
 }
 
-static int SDLCALL RunServerTray(void*)
+static SDL_Tray* CreateServerTray(void)
 {
     if (!SDL_Init(SDL_INIT_VIDEO))
-        return 0;
+        return NULL;
     // SDL keeps the display awake for games, a server in the tray has no reason to.
     SDL_EnableScreenSaver();
     SDL_Surface *icon = SDL_LoadBMP("../Help/Unreal.bmp");
@@ -179,15 +182,41 @@ static int SDLCALL RunServerTray(void*)
     SDL_Tray *tray = SDL_CreateTray(icon, "UT2004 Server");
     SDL_DestroySurface(icon);
     if (tray == NULL)
-        return 0;
+        return NULL;
     SDL_TrayMenu *menu = SDL_CreateTrayMenu(tray);
     SDL_SetTrayEntryCallback(SDL_InsertTrayEntryAt(menu, -1, "Show log", SDL_TRAYENTRY_BUTTON), RaiseTrayFlag, &TrayShowLog);
     SDL_SetTrayEntryCallback(SDL_InsertTrayEntryAt(menu, -1, "Stop server", SDL_TRAYENTRY_BUTTON), RaiseTrayFlag, &TrayStop);
-    // SDL runs the tray callbacks while it pumps events, the events themselves are of no use here.
+    return tray;
+}
+
+// SDL runs the tray callbacks while it pumps events, the events themselves are of no use here.
+static void PumpTrayEvents(void)
+{
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {}
+}
+
+#ifdef __APPLE__
+// Cocoa only runs on the main thread, so the engine's loop pumps the tray.
+static SDL_Tray* ServerTray = NULL;
+
+static void InitServerTray(void)
+{
+    ServerTray = CreateServerTray();
+}
+#else
+// It lives on its own thread, because Windows blocks the thread that pumps the tray for as long as its menu is open.
+static SDL_Thread* TrayThread = NULL;
+static SDL_AtomicInt TrayQuit;
+
+static int SDLCALL RunServerTray(void*)
+{
+    SDL_Tray *tray = CreateServerTray();
+    if (tray == NULL)
+        return 0;
     while (!SDL_GetAtomicInt(&TrayQuit))
     {
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {}
+        PumpTrayEvents();
         SDL_Delay(50);
     }
     SDL_DestroyTray(tray);
@@ -198,9 +227,13 @@ static void InitServerTray(void)
 {
     TrayThread = SDL_CreateThread(RunServerTray, "ServerTray", NULL);
 }
+#endif
 
 static void PumpServerTray(void)
 {
+#ifdef __APPLE__
+    PumpTrayEvents();
+#endif
     if (SDL_CompareAndSwapAtomicInt(&TrayShowLog, 1, 0))
     {
         // The file writer holds back up to 4 KB, which can be the whole log of a quiet server.
@@ -210,7 +243,8 @@ static void PumpServerTray(void)
 #else
         FString Path = Log.Filename[0] == '/' ? FString(Log.Filename) : FString(GFileManager->CalcHomeDir()) + FString(Log.Filename);
 #endif
-        SDL_OpenURL(appToUtf8(*Path).GetTypedData());
+        // A plain path, which SDL_OpenURL would not take on macOS.
+        appLaunchURL(*Path, TEXT(""));
     }
     if (SDL_GetAtomicInt(&TrayStop))
         appRequestExit(0);
@@ -218,8 +252,12 @@ static void PumpServerTray(void)
 
 static void ExitServerTray(void)
 {
+#ifdef __APPLE__
+    SDL_DestroyTray(ServerTray);
+#else
     SDL_SetAtomicInt(&TrayQuit, 1);
     SDL_WaitThread(TrayThread, NULL);
+#endif
 }
 
 // SDL may answer on another thread, so the result crosses over without the engine's allocator.

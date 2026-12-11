@@ -22,7 +22,16 @@ XINTERFACE_API void   GUIappSprintf( INT MaxLen, TCHAR* Dest, const TCHAR* Fmt, 
 
 #include "XInterfaceClasses.h"
 
-FLOAT GUIScale( UGUIController* Controller );
+// Fixed size fonts and controls pinned in pixels keep their size at every resolution, they suit a 1024x768 screen.
+const FLOAT FixedSizeDesignHeight = 768.f;
+
+FLOAT GUIScale( UGUIController* Controller, FLOAT DesignHeight=1200.f );
+
+// FloatingWindow pins its close button at 24 pixels, it grows as a picture.
+inline UBOOL IsPinnedCloseButton( UGUIStyles* Style )
+{
+	return Style && Style->KeyName==TEXT("CloseButton");
+}
 
 #if __STATIC_LINK
 #define NAMES_ONLY

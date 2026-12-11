@@ -329,8 +329,8 @@ UBOOL UALAudioSubsystem::Init()
 #if DYNAMIC_BIND
 	guard(DynamicBinding);
 #if !__EMSCRIPTEN__
-	// OpenAL Soft as the Windows build copies it into System/, as Linux installs it and as the APK packages it.
-	static const TCHAR* const Libraries[] = { TEXT("OpenAL32.dll"), TEXT("libopenal.so.1"), TEXT("libopenal.so") };
+	// OpenAL Soft as the Windows and macOS builds copy it beside the modules, as Linux installs it and as the APK packages it.
+	static const TCHAR* const Libraries[] = { TEXT("OpenAL32.dll"), TEXT("libopenal.1.dylib"), TEXT("libopenal.so.1"), TEXT("libopenal.so") };
 	DLLHandle = NULL;
 	for( INT i=0; i<ARRAY_COUNT(Libraries) && !DLLHandle; i++ )
 		DLLHandle = appGetDllHandle( Libraries[i] );

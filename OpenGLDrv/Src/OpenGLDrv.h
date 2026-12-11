@@ -493,7 +493,8 @@ class UOpenGLRenderDevice : public URenderDevice
 			MotionBlur,
 			SmoothTerrain,
 			ImprovedFoliage,
-			DetectSettings;
+			DetectSettings,
+			LowerWhenSlow;
 	INT		ResolutionScale;	// Percent of the window the world renders at.
 	FLOAT	DefaultTexMipBias;
 
@@ -577,6 +578,11 @@ class UOpenGLRenderDevice : public URenderDevice
 	FLOAT				SunTexels[FOG_SUN_SIZE * FOG_SUN_SIZE];
 	FMatrix				PrevWorldToCamera;
 	FPlane				PrevProj;
+	DOUBLE				RateStart,
+						RateLast;
+	INT					RateFrames,
+						RateSlowFrames,
+						SlowSpans;
 	UBOOL				PrevViewValid,
 						FrameViewValid,
 						OcclusionHistoryValid,
@@ -665,6 +671,7 @@ class UOpenGLRenderDevice : public URenderDevice
 private:
 	UBOOL InitContext();
 	void DetectOptions();
+	void CheckFrameRate(UViewport* Viewport,SDL_Window* Window);
 	UBOOL InitPostProcess(GLuint VertexShader);
 	void ResetStateCache();
 	void DestroyFramebuffer(FOpenGLFramebuffer& F);

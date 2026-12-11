@@ -6,8 +6,6 @@
 		* Created by Tim Sweeney
 =============================================================================*/
 
-#include <malloc.h>
-
 // Tags.
 enum {MEM_PreTag =0xf0ed1cee};
 enum {MEM_PostTag=0xdeadf00f};
