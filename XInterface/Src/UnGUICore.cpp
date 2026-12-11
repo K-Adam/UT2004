@@ -705,7 +705,7 @@ void  UGUIController::NativePostRender(UCanvas* Canvas)
 			if (!bFixedMouseSize)
 			{
 				if ( ActiveControl!=NULL && ActiveControl->bAcceptsInput && !(ActiveControl->IsA(UGUIPage::StaticClass()) || ActiveControl->IsA(UGUIPanel::StaticClass())) )
-					MouseScale=1.33f;
+					MouseScale = Max( MouseScale, 1.33f );
 			}
 
 			FLOAT MX = Clamp<FLOAT>(MouseX, 0.f, Canvas->SizeX);
