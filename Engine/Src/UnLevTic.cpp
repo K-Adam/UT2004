@@ -819,22 +819,40 @@ void ULevel::TickNetClient( FLOAT DeltaSeconds )
 {
 	guard(ULevel::TickNetClient);
 	clockScope(GStats.DWORDStats(GEngineStats.STATS_Game_NetTickCycles));
-	if( NetDriver->ServerConnection->State==USOCK_Open )
+	UGameEngine* GE = Cast<UGameEngine>(Engine);
+	UNetConnection* Server = NetDriver->ServerConnection;
+	if( Server->State==USOCK_Open )
 	{
-		// Don't replicate any properties from client to server.
+		// Without this the player only sees everyone else stop. The message goes a second after the bunches come back.
+		if( GE && !GE->GPendingLevel && !Server->InternalAck && !GetLevelInfo()->Pauser && NetDriver->Time - Server->LastBunchTime > 1.5 )
+			GE->SetProgress( TEXT(""), LocalizeProgress(TEXT("ServerSilent"),TEXT("Engine")), TEXT(""), 1.f );
 	}
-	else if( NetDriver->ServerConnection->State==USOCK_Closed )
+	else if( Server->State==USOCK_Closed )
 	{
 		// Server disconnected.
 
 		// Determine if it's a map change or disconnect
 
-		UGameEngine* GE = Cast<UGameEngine>(Engine);
+		// A server that drops a player says so in a packet. Silence is a timeout or a dead path, worth one more try.
+		UBOOL Lost = !Server->InternalAck && NetDriver->Time - Server->LastReceiveTime > 1.0;
+		if( Lost && Server->RebindToken.Len() )
+		{
+			UNetPendingLevel::RejoinHost = Server->URL.Host;
+			UNetPendingLevel::RejoinPort = Server->URL.Port;
+			UNetPendingLevel::RejoinToken = Server->RebindToken;
+		}
 
 		if (!(GE && GE->GPendingLevel))
 		{
 			if( GE->Client && GE->Client->Viewports.Num() && GE->Client->Viewports(0)->GUIController )			
 			{
+				if( Lost )
+				{
+					debugf( TEXT("Lost the server, reconnecting") );
+					UNetPendingLevel::AutoReconnect = 1;
+					GE->Exec( TEXT("RECONNECT") );
+					return;
+				}
 				if ( !GE->Client->Viewports(0)->GUIController->bActive )
 				{
 					GE->SetProgress( *FString::Printf(TEXT("menu:%s"),*GE->DisconnectMenuClass), LocalizeError(TEXT("ConnectLost"),TEXT("Engine")), TEXT("") );			

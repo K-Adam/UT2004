@@ -24,6 +24,7 @@ UNetConnection::UNetConnection( UNetDriver* InDriver, const FURL& InURL )
 ,	ProtocolVersion		( MIN_PROTOCOL_VERSION )
 ,	MaxPacket			( 0 )
 ,	LastReceiveTime		( Driver->Time )
+,	LastBunchTime		( Driver->Time )
 ,	LastSendTime		( Driver->Time )
 ,	LastTickTime		( Driver->Time )
 ,	StatUpdateTime		( Driver->Time )
@@ -413,6 +414,10 @@ void UNetConnection::ReceivedPacket( FBitReader& Reader )
 		return;
 	}
 
+	// A stall on either end, or on the path between, shows as a gap here.
+	if( !InternalAck && Driver->Time - LastReceiveTime > 1.0 )
+		debugf( TEXT("Connection silent for %.1f seconds: %s"), Driver->Time - LastReceiveTime, *LowLevelDescribe() );
+
 	// Update receive time to avoid timeout.
 	LastReceiveTime = Driver->Time;
 
@@ -425,8 +430,13 @@ void UNetConnection::ReceivedPacket( FBitReader& Reader )
 	}
 	else InOrdAcc++;
 
+	// A server's connection acks nothing until the client opened it. A client whose address changed reaches the server
+	// as a new connection, and acks from that one would tell it that packets meant for its own had arrived.
+	UBOOL Unopened = !Driver->ServerConnection && !Channels[0];
+
 	// Acknowledge the packet.
-	SendAck( PacketId );
+	if( !Unopened )
+		SendAck( PacketId );
 
 	// Disassemble and dispatch all bunches in the packet.
 	while( !Reader.AtEnd() && State!=USOCK_Closed )
@@ -540,11 +550,13 @@ void UNetConnection::ReceivedPacket( FBitReader& Reader )
 			unguard;
 
 			// Can't handle other channels until control channel exists.
-			if( !Channels[Bunch.ChIndex] && !Channels[0] && (Bunch.ChIndex!=0 || Bunch.ChType!=CHTYPE_Control) )
+			// An unopened server connection takes only the opening one, or a moved client's control bunch would open it.
+			if( !Channels[Bunch.ChIndex] && !Channels[0] && (Bunch.ChIndex!=0 || Bunch.ChType!=CHTYPE_Control || (Unopened && !Bunch.bOpen)) )
 			{
 				appErrorfSlow( NAME_DevNetTraffic, TEXT("Received bunch before connected") );
 				return;
 			}
+			LastBunchTime = Driver->Time;
 
 			// Receiving data.
 			guard(BunchData);
@@ -624,6 +636,8 @@ void UNetConnection::ReceivedPacket( FBitReader& Reader )
 			unguard;
 		}
 	}
+	if( Unopened && Channels[0] )
+		SendAck( PacketId );
 	unguard;
 }
 
@@ -934,7 +948,7 @@ void UNetConnection::Tick()
 	{
 		// Timeout.
 		if( State != USOCK_Closed )
-			debugf( NAME_DevNet, TEXT("Connection timed out after %f seconds (%f)"), Timeout, Driver->Time - LastReceiveTime );
+			debugf( TEXT("Connection timed out after %f seconds (%f): %s"), Timeout, Driver->Time - LastReceiveTime, *LowLevelDescribe() );
 		State = USOCK_Closed;
 	}
 	else

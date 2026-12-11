@@ -85,12 +85,14 @@ class ENGINE_API UNetConnection : public UPlayer
 
 	// Internal.
 	DOUBLE			LastReceiveTime;		// Last time a packet was received, for timeout checking.
+	DOUBLE			LastBunchTime;			// Last time a bunch was received, a server that holds back replication still sends keepalives.
 	DOUBLE			LastSendTime;			// Last time a packet was sent, for keepalives.
 	DOUBLE			LastTickTime;			// Last time of polling.
 	DOUBLE			LastRepTime;			// Time of last replication.
 	INT				QueuedBytes;			// Bytes assumed to be queued up.
 	INT				TickCount;				// Count of ticks.
 	UBOOL			PassedChallenge;		// Whether client has passed the challenge/response mechanism.
+	FString			RebindToken;			// Secret the server gave at login, which moves the connection to a new address.
 	UBOOL			ChallengeSent;			// Until then Challenge is zero and its response a known constant.
 	APawn*			MarginPawn;				// Pawn whose acknowledgement last reset the speed check, only compared.
 	FLOAT			CallBudget;				// What is left for remote calls that broadcast or log.

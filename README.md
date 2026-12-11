@@ -84,6 +84,8 @@ A server listed on the web master logs its link as `Join link:` and keeps it acr
 | Android | `Android/data/org.ut2004.game/files/UT2004/System/` |
 | Web | the browser's IndexedDB for the page |
 
+When an online game freezes or drops, send `UT2004.log` from the host and from the player who saw it. `Long frame` there means the game stalled on that device, `Connection silent` how long nothing arrived from the other side. On the web the browser console shows the same log.
+
 Downloaded game content goes next to that `System` folder. Uninstalling keeps your settings, saves and the downloaded content, delete the folder to remove them.
 
 ## Network connections

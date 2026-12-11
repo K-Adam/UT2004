@@ -60,11 +60,15 @@ struct FWebRtcPeer
 	std::string Answer;
 	// The web master's offer this peer still owes its answer to
 	std::string AnswerId;
+	// A client's new peer for a connection whose own died or went silent. It sends the connection's secret until the
+	// server answers on it, then takes the connection over.
+	bool Replacement = false;
+	DOUBLE RebindTime = 0;
 
 	// Filled from the library's callbacks, natively on its threads
 	std::mutex Lock;
 	std::deque<rtc::binary> Inbox;
-	bool Closed = false;
+	bool Opened = false, Closed = false;
 	// The game thread's side of Inbox, swapped with it each tick
 	std::deque<rtc::binary> Drain;
 };
@@ -76,6 +80,8 @@ struct FWebRtcHost
 	std::optional<std::string> BindAddress;
 	std::string CertPem, KeyPem;
 	std::vector<std::shared_ptr<FWebRtcPeer>> Peers;
+	// When a client may open its next replacement peer
+	DOUBLE ReplaceTime = 0;
 
 #if !__EMSCRIPTEN__
 	uint16_t Port = 0;
@@ -101,7 +107,10 @@ struct FWebRtcHostSocket
 
 	// Filled from the library's callbacks, natively on its threads
 	std::mutex Lock;
-	std::string Id;
+	// The id and key stay after the socket drops, the next socket asks for the same id with the key.
+	// Players keep the id in their address for every map change and reconnect.
+	std::string Id, Key;
+	bool Answered = false;
 	std::deque<FWebRtcOffer> Offers;
 };
 #pragma pack(pop)
@@ -132,6 +141,14 @@ static void WireCallbacks( const std::shared_ptr<FWebRtcPeer>& Peer, size_t MaxM
 			}
 		},
 		[]( std::string ) {} );
+	Peer->Dc->onOpen( [Weak]()
+	{
+		if( auto P = Weak.lock() )
+		{
+			std::lock_guard<std::mutex> Guard( P->Lock );
+			P->Opened = true;
+		}
+	});
 	Peer->Dc->onClosed( MarkClosed );
 	Peer->Pc->onStateChange( [MarkClosed]( rtc::PeerConnection::State State )
 	{
@@ -150,8 +167,25 @@ static rtc::DataChannelInit UnreliableChannel()
 	return Init;
 }
 
+// SCTP would otherwise take a megabyte of packets on a narrow link and deliver them seconds late. With a small buffer
+// the queue shows in bufferedAmount, and WebRtcPeerSend drops packets instead, as a full UDP socket would.
+static void LimitSendBuffer()
+{
+#if !__EMSCRIPTEN__
+	static bool Done = false;
+	if( !Done )
+	{
+		rtc::SctpSettings Settings;
+		Settings.sendBufferSize = WEBRTC_MAX_MESSAGE;
+		rtc::SetSctpSettings( Settings );
+		Done = true;
+	}
+#endif
+}
+
 static void MakeClientPeer( const std::shared_ptr<FWebRtcPeer>& Peer, rtc::Configuration Config, const FWebMasterTurn* Turn )
 {
+	LimitSendBuffer();
 	Config.disableAutoNegotiation = true;
 	Config.maxMessageSize = WEBRTC_MAX_MESSAGE;
 	// ICE only picks the relay when no direct path works
@@ -168,6 +202,7 @@ static void MakeClientPeer( const std::shared_ptr<FWebRtcPeer>& Peer, rtc::Confi
 // A peer of a listening server, for a client that came to its port or sent an offer
 static void MakeHostPeer( const std::shared_ptr<FWebRtcPeer>& Peer, FWebRtcHost* Host, rtc::Configuration Config )
 {
+	LimitSendBuffer();
 	Config.bindAddress = Host->BindAddress;
 	Config.disableAutoNegotiation = true;
 	Config.maxMessageSize = WEBRTC_MAX_MESSAGE;
@@ -212,12 +247,24 @@ UBOOL WebRtcPeerSend( FWebRtcPeer* Peer, const void* Data, INT Count )
 		return 0;
 	try
 	{
-		Peer->Dc->send( (const rtc::byte*)Data, Count );
+		if( Peer->Dc->bufferedAmount() <= WEBRTC_MAX_BUFFERED )
+			Peer->Dc->send( (const rtc::byte*)Data, Count );
 	}
 	catch( const std::exception& )
 	{
 	}
 	return 1;
+}
+
+// For the log, whether the path goes through the TURN relay. A page cannot tell.
+const TCHAR* WebRtcRoute( FWebRtcPeer* Peer )
+{
+#if !__EMSCRIPTEN__
+	rtc::Candidate Local, Remote;
+	if( Peer->Pc && Peer->Pc->getSelectedCandidatePair( &Local, &Remote ) )
+		return Local.type()==rtc::Candidate::Type::Relayed || Remote.type()==rtc::Candidate::Type::Relayed ? TEXT(", relayed") : TEXT(", direct");
+#endif
+	return TEXT("");
 }
 
 void WebRtcRemovePeer( FWebRtcHost* Host, FWebRtcPeer* Peer )
@@ -435,7 +482,11 @@ static void HostSocketMessage( const std::string& Text )
 		return WebMasterLinkReceived( Text );
 	std::lock_guard<std::mutex> Guard( HostSocket->Lock );
 	if( Type=="id" && WebRtcHostIdValid( Id.c_str() ) )
+	{
 		HostSocket->Id = Id;
+		HostSocket->Key = WebRtcJsonString( Message, "key", 32 );
+		HostSocket->Answered = true;
+	}
 	else if( Type=="offer" && !Id.empty() && !Sdp.empty() )
 	{
 		// The oldest has waited longest for its level and is the first to be too late
@@ -454,13 +505,20 @@ static void HostSocketOpen()
 		rtc::WebSocket::Configuration Config;
 		// Without a limit a dead link is only noticed when TCP gives up
 		Config.maxOutstandingPings = 2;
+		Config.pingInterval = std::chrono::milliseconds( 5000 );
 		Config.maxMessageSize = WEBRTC_HOST_SOCKET_MAX_MESSAGE;
 		if( const std::string* Ca = SystemCaBundle() )
 			Config.caCertificatePemFile = *Ca;
 		HostSocket->Socket = std::make_shared<rtc::WebSocket>( Config );
 		HostSocket->Socket->onMessage( []( rtc::binary ) {}, []( std::string Text ) { HostSocketMessage( Text ); } );
 		// http becomes ws and https becomes wss
-		HostSocket->Socket->open( "ws" + std::string( appToUtf8( *WebMasterURL() ).GetTypedData() ).substr( 4 ) + "/host" );
+		std::string Resume;
+		{
+			std::lock_guard<std::mutex> Guard( HostSocket->Lock );
+			if( !HostSocket->Key.empty() )
+				Resume = "?id=" + HostSocket->Id + "&key=" + HostSocket->Key;
+		}
+		HostSocket->Socket->open( "ws" + std::string( appToUtf8( *WebMasterURL() ).GetTypedData() ).substr( 4 ) + "/host" + Resume );
 	}
 	catch( const std::exception& E )
 	{
@@ -506,7 +564,8 @@ FString WebRtcListedDetails( const FString& Own )
 	if( !HostSocket )
 		return Own;
 	std::lock_guard<std::mutex> Guard( HostSocket->Lock );
-	return HostSocket->Id.empty() ? FString() : FString(TEXT("signal:")) + FString( HostSocket->Id.c_str() );
+	// Empty while the socket is down, the master lists the host again once the next one sends its state
+	return HostSocket->Answered ? FString(TEXT("signal:")) + FString( HostSocket->Id.c_str() ) : FString();
 }
 
 // The same limits as new UDP connections, each peer costs a DTLS handshake and SCTP state.
@@ -868,13 +927,13 @@ static void HostSocketTick( UTcpNetDriver* Driver, FWebRtcHost* Host )
 			// The old socket's callbacks must be gone before the next one shares the state
 			S->Socket->resetCallbacks();
 			S->Socket.reset();
-			S->RetryTime = appSeconds() + WEBRTC_HOST_SOCKET_RETRY;
+			// A drop while listed is usually the master restarting, back within a second
+			S->RetryTime = appSeconds() + (S->Logged==FWebRtcHostSocket::Listed ? 1.0 : WEBRTC_HOST_SOCKET_RETRY);
 			if( S->Logged!=FWebRtcHostSocket::Failing )
 				debugf( TEXT("WebRTC: no connection to the web master, trying again every %i seconds"), (INT)WEBRTC_HOST_SOCKET_RETRY );
 			S->Logged = FWebRtcHostSocket::Failing;
-			// A new socket gets a new id
 			std::lock_guard<std::mutex> Guard( S->Lock );
-			S->Id.clear();
+			S->Answered = false;
 			S->Offers.clear();
 		}
 		else if( appSeconds() >= S->RetryTime )
@@ -884,7 +943,7 @@ static void HostSocketTick( UTcpNetDriver* Driver, FWebRtcHost* Host )
 	bool Listed, Offered;
 	{
 		std::lock_guard<std::mutex> Guard( S->Lock );
-		Listed = !S->Id.empty();
+		Listed = S->Answered;
 		Offered = !S->Offers.empty();
 	}
 	if( Listed && S->Logged!=FWebRtcHostSocket::Listed )
@@ -951,12 +1010,67 @@ static void HostSocketTick( UTcpNetDriver* Driver, FWebRtcHost* Host )
 	}
 }
 
+// Moves a connection to another peer. The old one goes, keeping I on the peer it pointed at.
+static void MovePeer( FWebRtcHost* Host, UWebRtcConnection* Connection, const std::shared_ptr<FWebRtcPeer>& Peer, INT& I )
+{
+	debugf( TEXT("WebRTC: %s moved to a new peer%s"), *Connection->LowLevelGetRemoteAddress(), WebRtcRoute( Peer.get() ) );
+	for( INT Old=0; Old<(INT)Host->Peers.size(); Old++ )
+		if( Host->Peers[Old].get()==Connection->Peer )
+		{
+			Host->Peers[Old]->Connection = nullptr;
+			ClosePeer( Host->Peers[Old] );
+			Host->Peers.erase( Host->Peers.begin()+Old );
+			if( Old < I )
+				I--;
+			break;
+		}
+	Connection->Peer = Peer.get();
+	Connection->PeerLostTime = 0;
+	Connection->RemoteAddr = Peer->Addr;
+	Peer->Connection = Connection;
+	Peer->Replacement = false;
+}
+
+// A client opens another peer to the same server when its own died or went silent, one at a time. Not while the next
+// level joins, the server lets go of this one then.
+static void ReplacePeer( UTcpNetDriver* Driver, FWebRtcHost* Host )
+{
+	UWebRtcConnection* Server = Driver->ServerConnection && Driver->ServerConnection->GetClass()==UWebRtcConnection::StaticClass() ? (UWebRtcConnection*)Driver->ServerConnection : NULL;
+	if( !Server || Server->State!=USOCK_Open || !Server->RebindToken.Len() || appSeconds() < Host->ReplaceTime
+	||	(Server->Peer && Driver->Time - Server->LastReceiveTime < 5.0) )
+		return;
+	for( auto& Peer : Host->Peers )
+		if( Peer->Replacement )
+			return;
+	ULevel* Level = Driver->Notify->NotifyGetLevel();
+	UGameEngine* Engine = Level ? Cast<UGameEngine>( Level->Engine ) : NULL;
+	if( Engine && Engine->GPendingLevel )
+		return;
+	// Each try costs an offer, which the web master allows a few of a minute
+	Host->ReplaceTime = appSeconds() + 5.0;
+	FURL URL = Server->URL;
+	FString Error;
+	if( std::shared_ptr<FWebRtcPeer> Peer = ConnectPeer( URL, Error ) )
+	{
+		debugf( TEXT("WebRTC: no answer from the server, trying a new peer") );
+		Peer->Replacement = true;
+		Host->Peers.push_back( Peer );
+	}
+}
+
 void UTcpNetDriver::WebRtcTick()
 {
 	guard(UTcpNetDriver::WebRtcTick);
 	FWebRtcHost* Host = WebRtc;
 	if( !Host )
 		return;
+	// A player that comes back does so within seconds. A closed page or an old build never does, so its slot is freed sooner.
+	for( INT i=0; i<ClientConnections.Num(); i++ )
+	{
+		UWebRtcConnection* Connection = Cast<UWebRtcConnection>( ClientConnections(i) );
+		if( Connection && !Connection->Peer && Connection->PeerLostTime && Time - Connection->PeerLostTime > 15.0 )
+			Connection->State = USOCK_Closed;
+	}
 
 	PortTick( this, Host );
 	if( HostSocket && !ServerConnection )
@@ -978,10 +1092,11 @@ void UTcpNetDriver::WebRtcTick()
 		// clear() frees the storage in MSVC's deque, resize keeps it.
 		std::deque<rtc::binary>& Inbox = Peer->Drain;
 		Inbox.resize( 0 );
-		bool Closed;
+		bool Opened, Closed;
 		{
 			std::lock_guard<std::mutex> Guard( Peer->Lock );
 			Inbox.swap( Peer->Inbox );
+			Opened = Peer->Opened;
 			Closed = Peer->Closed;
 		}
 		if( Closed && Inbox.empty() && !Peer->HostGone && WebRtcOfferAgain( this, Peer->Connection, Peer->CreatedTime ) && WebRtcSignalSetup( Peer->Connection->URL, Peer->SignalId, Peer->Addr ) )
@@ -993,6 +1108,41 @@ void UTcpNetDriver::WebRtcTick()
 			Peer->RetryTime = appSeconds() + WEBRTC_OFFER_RETRY;
 			std::lock_guard<std::mutex> Guard( Peer->Lock );
 			Peer->Closed = Closed = false;
+		}
+
+		if( Peer->Replacement && ServerConnection )
+		{
+			UWebRtcConnection* Server = (UWebRtcConnection*)ServerConnection;
+			// A server that closes a new peer unheard, or is gone from the web master, no longer has this player.
+			// That is an answer, so the player gets the lost connection page and no automatic rejoin.
+			if( Closed && Inbox.empty() && (Opened || Peer->HostGone) )
+			{
+				debugf( TEXT("WebRTC: the server refused the new peer") );
+				Server->LastReceiveTime = Time;
+				Server->State = USOCK_Closed;
+			}
+			else if( !Inbox.empty() )
+				MovePeer( Host, Server, Peer, i );
+			else if( appSeconds() >= Peer->RebindTime )
+			{
+				BYTE Request[REBIND_SIZE];
+				WebRtcPeerSend( Peer.get(), Request, MakeRebind( Request, REBIND_Request, Server->RebindToken, FString() ) );
+				Peer->RebindTime = appSeconds() + 0.5;
+			}
+		}
+
+		// A player whose peer died sends its secret on a new one, which takes the connection over. The secret is
+		// all it takes, ICE and DTLS already proved the path.
+		BYTE Type;
+		FString Token, Cookie;
+		if( !Peer->Connection && !ServerConnection && !Inbox.empty() && ParseRebind( (const BYTE*)Inbox.front().data(), (INT)Inbox.front().size(), Type, Token, Cookie ) )
+		{
+			Inbox.pop_front();
+			UWebRtcConnection* Moved = Type==REBIND_Request ? (UWebRtcConnection*)FindRebind( Token, UWebRtcConnection::StaticClass() ) : NULL;
+			if( Moved )
+				MovePeer( Host, Moved, Peer, i );
+			else
+				Closed = true;
 		}
 
 		while( !Peer->Connection && !ServerConnection && !Inbox.empty() && WebRtcAnswerQuery( Peer.get(), Peer->Queries, (const BYTE*)Inbox.front().data(), (INT)Inbox.front().size() ) )
@@ -1007,7 +1157,17 @@ void UTcpNetDriver::WebRtcTick()
 			for( auto& Data : Inbox )
 				if( WebRtc && Data.size() <= WEBRTC_MAX_PACKET && Peer->Connection->State!=USOCK_Closed )
 					Peer->Connection->ReceivedRawPacket( Data.data(), (INT)Data.size() );
-			if( Closed && WebRtc )
+			// A connection with a secret waits for a new peer until it times out, on either end
+			if( Closed && WebRtc && Peer->Connection->RebindToken.Len() )
+			{
+				debugf( TEXT("WebRTC: lost the peer of %s"), *Peer->Connection->LowLevelGetRemoteAddress() );
+				Peer->Connection->Peer = NULL;
+				Peer->Connection->PeerLostTime = Time;
+				Peer->Connection = nullptr;
+				ClosePeer( Peer );
+				Host->Peers.erase( Host->Peers.begin()+i );
+			}
+			else if( Closed && WebRtc )
 				Peer->Connection->State = USOCK_Closed;
 		}
 		else if( Closed || WebRtcPendingExpired( Peer->CreatedTime, Peer->Queries ) )
@@ -1016,6 +1176,9 @@ void UTcpNetDriver::WebRtcTick()
 			Host->Peers.erase( Host->Peers.begin()+i );
 		}
 	}
+	// After the packets a long frame left waiting, which would otherwise look like silence
+	if( WebRtc )
+		ReplacePeer( this, Host );
 	unguard;
 }
 

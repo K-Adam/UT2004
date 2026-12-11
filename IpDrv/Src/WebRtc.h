@@ -20,6 +20,8 @@
 // The max-message-size of WebRtcSdpEnd, larger messages are refused instead of buffered
 #define WEBRTC_MAX_MESSAGE 16384
 #define WEBRTC_MAX_INBOX 256
+// Bytes waiting for the link past which new packets are dropped
+#define WEBRTC_MAX_BUFFERED 8192
 #define WEBRTC_MAX_PENDING 64
 #define WEBRTC_MIN_PENDING_TIME 2.0
 #define WEBRTC_PENDING_TIMEOUT 15.0
@@ -60,10 +62,12 @@ class UWebRtcConnection : public UTcpipConnection
 	NO_DEFAULT_CONSTRUCTOR(UWebRtcConnection)
 
 	FWebRtcPeer* Peer;
+	DOUBLE PeerLostTime;
 
 	UWebRtcConnection( UNetDriver* InDriver, FWebRtcPeer* InPeer, const sockaddr_in& InAddr, EConnectionState InState, const FURL& InURL )
 	:	UTcpipConnection( INVALID_SOCKET, InDriver, InAddr, InState, 0, InURL )
 	,	Peer( InPeer )
+	,	PeerLostTime( 0 )
 	{
 		MaxPacket = WEBRTC_MAX_PACKET;
 		PacketOverhead = WEBRTC_PACKET_OVERHEAD;
@@ -95,5 +99,6 @@ void WebMasterLinkReceived( const std::string& Json );
 
 // False while the peer's channel is not open
 UBOOL WebRtcPeerSend( FWebRtcPeer* Peer, const void* Data, INT Count );
+const TCHAR* WebRtcRoute( FWebRtcPeer* Peer );
 // Closes the peer and takes it off the host's list
 void WebRtcRemovePeer( FWebRtcHost* Host, FWebRtcPeer* Peer );

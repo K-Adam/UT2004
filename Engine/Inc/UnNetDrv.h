@@ -88,6 +88,9 @@ class ENGINE_API UNetDriver : public USubsystem
 	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
 	virtual void NotifyActorDestroyed( AActor* Actor );
     virtual UBOOL IsDemoDriver() { return 0; } // sjs
+	// The secret a player gets at login, none from a driver that cannot move a connection.
+	virtual FString NewRebindToken() { return FString(); }
+	UNetConnection* FindRebind( const FString& Token, UClass* Class=NULL );
 };
 
 #endif

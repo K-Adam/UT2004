@@ -208,6 +208,18 @@ void UNetDriver::Serialize( FArchive& Ar )
 
 	unguard;
 }
+// The open connection a player's secret belongs to, of exactly Class when given.
+UNetConnection* UNetDriver::FindRebind( const FString& Token, UClass* Class )
+{
+	for( INT i=0; i<ClientConnections.Num() && Token.Len(); i++ )
+	{
+		UNetConnection* Connection = ClientConnections(i);
+		if( Connection->RebindToken==Token && Connection->State!=USOCK_Closed && (!Class || Connection->GetClass()==Class) )
+			return Connection;
+	}
+	return NULL;
+}
+
 void UNetDriver::Destroy()
 {
 	guard(UNetDriver::Destroy);

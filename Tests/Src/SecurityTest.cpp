@@ -1614,6 +1614,94 @@ TEST( Security, GamespyQueryReplyLimit )
 	GTestEngine->GLevel->DestroyActor( Query );
 }
 
+// A player whose address changed moves its connection with the secret from its login, but only once the new
+// address has proved it receives. A packet that does not open a connection is not acked, or a client that moved
+// would take the acks of the new connection as its own.
+TEST( Security, RebindNeedsTokenAndCookie )
+{
+	sockaddr_in Server;
+	memset( &Server, 0, sizeof(Server) );
+	Server.sin_family = AF_INET;
+	Server.sin_port = htons( (unsigned short)GTestEngine->GLevel->URL.Port );
+	Server.sin_addr.s_addr = htonl( INADDR_LOOPBACK );
+	auto Old = socket( AF_INET, SOCK_DGRAM, 0 ), New = socket( AF_INET, SOCK_DGRAM, 0 ), Other = socket( AF_INET, SOCK_DGRAM, 0 );
+	for( auto S : { Old, New, Other } )
+		SetNonBlocking( S );
+	auto Send = [&]( decltype(Old) S, const void* Data, INT Count )
+	{
+		sendto( S, (const char*)Data, Count, 0, (sockaddr*)&Server, sizeof(Server) );
+		RunGame( 0.2f );
+	};
+	auto Received = [&]( decltype(Old) S, unsigned char* Reply = NULL )
+	{
+		unsigned char Buffer[1024];
+		INT Count = 0;
+		for( INT Size; (Size = recvfrom( S, (char*)Buffer, sizeof(Buffer), 0, NULL, NULL )) > 0; )
+			if( Count++==0 && Reply )
+				memcpy( Reply, Buffer, Size );
+		return Count;
+	};
+	auto Port = [&]( decltype(Old) S )
+	{
+		sockaddr_in Addr;
+		SOCKLEN Size = sizeof(Addr);
+		getsockname( S, (sockaddr*)&Addr, &Size );
+		return FString::Printf( TEXT("127.0.0.1:%i"), ntohs(Addr.sin_port) );
+	};
+
+	// An unreliable bunch on channel 5, which a connection that is not open yet refuses
+	FBitWriter Packet( 512*8 );
+	Packet.WriteInt( 1, MAX_PACKETID );
+	Packet.WriteBit( 0 );
+	Packet.WriteBit( 0 );
+	Packet.WriteBit( 0 );
+	Packet.WriteInt( 5, UNetConnection::MAX_CHANNELS );
+	Packet.WriteInt( 0, 512*8 );
+	Packet.WriteBit( 1 );
+	Send( Old, Packet.GetData(), Packet.GetNumBytes() );
+	EXPECT_EQ( 0, Received( Old ) );
+
+	UNetConnection* Player = NULL;
+	UNetDriver* Driver = GTestEngine->GLevel->NetDriver;
+	for( INT i=0; i<Driver->ClientConnections.Num(); i++ )
+		if( Driver->ClientConnections(i)->LowLevelGetRemoteAddress()==Port( Old ) )
+			Player = Driver->ClientConnections(i);
+	ASSERT_TRUE( Player );
+	Player->PassedChallenge = 1;
+	Player->RebindToken = TEXT("0123456789abcdef");
+
+	auto Rebind = [&]( const char* Token, const unsigned char* Cookie )
+	{
+		std::string Data = "\xFFREBINDR";
+		Data += Token;
+		Data.append( (const char*)Cookie, 16 );
+		Data += '\0';
+		return Data;
+	};
+	const unsigned char NoCookie[16] = {};
+	std::string Wrong = Rebind( "fedcba9876543210", NoCookie );
+	Send( Other, Wrong.data(), (INT)Wrong.size() );
+	EXPECT_EQ( 0, Received( Other ) );
+
+	std::string Ask = Rebind( "0123456789abcdef", NoCookie );
+	Send( New, Ask.data(), (INT)Ask.size() );
+	unsigned char Reply[1024] = {};
+	ASSERT_EQ( 1, Received( New, Reply ) );
+	EXPECT_EQ( 'C', Reply[7] );
+	EXPECT_EQ( Port( Old ), Player->LowLevelGetRemoteAddress() );
+
+	std::string Answer = Rebind( "0123456789abcdef", Reply+24 );
+	Send( Other, Answer.data(), (INT)Answer.size() );
+	EXPECT_EQ( Port( Old ), Player->LowLevelGetRemoteAddress() );
+	Send( New, Answer.data(), (INT)Answer.size() );
+	EXPECT_EQ( Port( New ), Player->LowLevelGetRemoteAddress() );
+
+	Player->State = USOCK_Closed;
+	RunGame( 0.2f );
+	for( auto S : { Old, New, Other } )
+		closesocket( S );
+}
+
 // A triangle with one leaf, a two-plane collision hull and a light map, as the BSP build leaves them.
 static UModel* ValidModel( UObject* Outer, FName Name=NAME_None )
 {

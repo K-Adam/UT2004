@@ -24,6 +24,10 @@ class IPDRV_API UTcpipConnection : public UNetConnection
 	UBOOL			OpenedLocally;
 	FResolveInfo*	ResolveInfo;
 	DOUBLE			OpenedTime;
+	UBOOL			LoggedPortUnreach;
+	// A client's rebind requests, and the cookie the server answered the last one with
+	DOUBLE			NextRebindTime;
+	FString			RebindCookie;
 
 	// Constructors and destructors.
 	UTcpipConnection( SOCKET InSocket, UNetDriver* InDriver, sockaddr_in InRemoteAddr, EConnectionState InState, UBOOL InOpenedLocally, const FURL& InURL );
@@ -32,6 +36,16 @@ class IPDRV_API UTcpipConnection : public UNetConnection
 	FString LowLevelGetRemoteAddress();
 	FString LowLevelDescribe();
 };
+
+/*-----------------------------------------------------------------------------
+	Rebind datagrams, see TcpNetDriver.cpp.
+-----------------------------------------------------------------------------*/
+
+enum ERebindType { REBIND_Request='R', REBIND_Cookie='C' };
+#define REBIND_TOKEN 16
+#define REBIND_SIZE (8+2*REBIND_TOKEN+1)
+INT MakeRebind( BYTE* Out, BYTE Type, const FString& Token, const FString& Cookie );
+UBOOL ParseRebind( const BYTE* Data, INT Size, BYTE& Type, FString& Token, FString& Cookie );
 
 /*-----------------------------------------------------------------------------
 	UTcpNetDriver.
@@ -44,7 +58,6 @@ class IPDRV_API UTcpNetDriver : public UNetDriver
 {
 	DECLARE_CLASS(UTcpNetDriver,UNetDriver,CLASS_Transient|CLASS_Config,IpDrv)
 
-	UBOOL AllowPlayerPortUnreach;
 	UBOOL LogPortUnreach;
 	INT MaxConnPerIPPerMinute;
 	UBOOL LogMaxConnPerIPPerMin;
@@ -73,6 +86,7 @@ class IPDRV_API UTcpNetDriver : public UNetDriver
 	UBOOL InitConnect( FNetworkNotify* InNotify, FURL& ConnectURL, FString& Error );
 	UBOOL InitListen( FNetworkNotify* InNotify, FURL& LocalURL, FString& Error );
 	void TickDispatch( FLOAT DeltaTime );
+	FString NewRebindToken();
 	FString LowLevelGetNetworkNumber();
 	void LowLevelDestroy();
 
@@ -81,6 +95,8 @@ class IPDRV_API UTcpNetDriver : public UNetDriver
 	SOCKET OpenSocket( UBOOL Connect, INT Port, INT Tries, FString& Error );
 	void ReopenSocket();
 	UTcpipConnection* GetServerConnection();
+	UBOOL ReceivedRebind( const BYTE* Data, INT Size, sockaddr_in& From );
+	void SendRebind();
 	FSocketData GetSocketData();
 	void WebRtcListen();
 	// Replaces a pending UDP ServerConnection once the WebRTC peer is set up

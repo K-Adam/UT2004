@@ -6,6 +6,11 @@ Revision history:
 	* Created by Tim Sweeney.
 =============================================================================*/
 
+// The system headers go before the engine's, whose macros break them
+#pragma pack(push, 8)
+#include <random>
+#pragma pack(pop)
+
 #include "UnIpDrv.h"
 #include "UnTcpNetDriver.h"
 
@@ -276,6 +281,9 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 				}
 			}
 		}
+		if( Size!=SOCKET_ERROR && ReceivedRebind( Data, Size, FromAddr ) )
+			continue;
+
 		// Figure out which socket the received data came from. WebRTC connections share the address fields but never the socket.
 		UTcpipConnection* Connection = NULL;
 		if( GetServerConnection() && GetServerConnection()->GetClass()==UTcpipConnection::StaticClass() && IpMatches(GetServerConnection()->RemoteAddr,FromAddr) )
@@ -290,21 +298,18 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 			{
 				if( Connection != GetServerConnection() )
 				{
-					// We received an ICMP port unreachable from the client, meaning the client is no longer running the game
-					// (or someone is trying to perform a DoS attack on the client)
-
-					// rcg08182002 Some buggy firewalls get occasional ICMP port
-					// unreachable messages from legitimate players. Still, this code
-					// will drop them unceremoniously, so there's an option in the .INI
-					// file for servers with such flakey connections to let these
-					// players slide...which means if the client's game crashes, they
-					// might get flooded to some degree with packets until they timeout.
-					// Either way, this should close up the usual DoS attacks.
-					if ((Connection->State != USOCK_Open) || (!AllowPlayerPortUnreach))
+					// The client quit, or a NAT or firewall lost track of it for a moment, or someone forged the message.
+					// A player who logged in is left to the timeout, which a forged message cannot bring forward.
+					if( !Connection->PassedChallenge )
 					{
 						if (LogPortUnreach)
 							debugf( TEXT("Received ICMP port unreachable from client %s:%d.  Disconnecting."), *IpString(FromAddr.sin_addr), ntohs(FromAddr.sin_port) );
 						delete Connection;
+					}
+					else if( !Connection->LoggedPortUnreach )
+					{
+						Connection->LoggedPortUnreach = 1;
+						debugf( TEXT("Received ICMP port unreachable from player %s:%d, keeping it"), *IpString(FromAddr.sin_addr), ntohs(FromAddr.sin_port) );
 					}
 				}
 			}
@@ -384,6 +389,7 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 			Other->State = USOCK_Closed;
 	}
 	unclock(TCPNetDriverTime);
+	SendRebind();
 	WebRtcTick();
 
 	// A filtered game port never answers, the WebRTC port the server advertises may still get through
@@ -482,10 +488,10 @@ SOCKET UTcpNetDriver::OpenSocket( UBOOL Connect, INT Port, INT Tries, FString& E
 		debugf(TEXT("setsockopt with IP_RECVERR failed"));
 
     // Increase socket queue size, because we are polling rather than threading
-	// and thus we rely on Windows Sockets to buffer a lot of data on the server.
-	INT RecvSize = Connect ? 0x8000 : 0x20000;
+	// and thus we rely on the system to buffer a lot of data.
+	INT RecvSize = 0x20000;
 	SOCKLEN SizeSize = sizeof(RecvSize);
-	INT SendSize = Connect ? 0x8000 : 0x20000;
+	INT SendSize = 0x20000;
 	setsockopt( S, SOL_SOCKET, SO_RCVBUF, (char*)&RecvSize, SizeSize );
 	getsockopt( S, SOL_SOCKET, SO_RCVBUF, (char*)&RecvSize, &SizeSize );
 	// getsockopt writes back the length, which Ryujinx, a Switch emulator, returns as 0
@@ -546,6 +552,135 @@ UTcpipConnection* UTcpNetDriver::GetServerConnection()
 	return (UTcpipConnection*)ServerConnection;
 }
 
+/*-----------------------------------------------------------------------------
+	Rebind.
+
+	A client whose address changed, behind a NAT that forgot it or on another network, reaches the server from an
+	address it does not know. While it hears nothing it sends its secret in a datagram that ends in a zero byte,
+	which every UE2 build drops unread. The server answers one from a new address with a cookie for that address,
+	and moves the connection once the cookie comes back from there, so a forged source cannot aim a player's
+	stream at someone else.
+-----------------------------------------------------------------------------*/
+
+static const BYTE RebindMagic[7] = { 0xFF, 'R', 'E', 'B', 'I', 'N', 'D' };
+
+INT MakeRebind( BYTE* Out, BYTE Type, const FString& Token, const FString& Cookie )
+{
+	appMemzero( Out, REBIND_SIZE );
+	appMemcpy( Out, RebindMagic, sizeof(RebindMagic) );
+	Out[7] = Type;
+	for( INT i=0; i<REBIND_TOKEN; i++ )
+	{
+		Out[8+i] = i<Token.Len() ? (BYTE)(*Token)[i] : 0;
+		Out[8+REBIND_TOKEN+i] = i<Cookie.Len() ? (BYTE)(*Cookie)[i] : 0;
+	}
+	return REBIND_SIZE;
+}
+
+UBOOL ParseRebind( const BYTE* Data, INT Size, BYTE& Type, FString& Token, FString& Cookie )
+{
+	if( Size!=REBIND_SIZE || appMemcmp( Data, RebindMagic, sizeof(RebindMagic) ) || Data[REBIND_SIZE-1] )
+		return 0;
+	TCHAR T[REBIND_TOKEN+1], C[REBIND_TOKEN+1];
+	for( INT i=0; i<REBIND_TOKEN; i++ )
+	{
+		T[i] = Data[8+i];
+		C[i] = Data[8+REBIND_TOKEN+i];
+	}
+	T[REBIND_TOKEN] = C[REBIND_TOKEN] = 0;
+	Type = Data[7];
+	Token = T;
+	Cookie = C;
+	return 1;
+}
+
+static FString Hex( const BYTE* Data, INT Count )
+{
+	FString Result;
+	for( INT i=0; i<Count; i++ )
+		Result += FString::Printf( TEXT("%02x"), Data[i] );
+	return Result;
+}
+
+static FString RandomHex( INT Count )
+{
+	std::random_device Random;
+	BYTE Data[16];
+	for( INT i=0; i<Count; i++ )
+		Data[i] = (BYTE)Random();
+	return Hex( Data, Count );
+}
+
+FString UTcpNetDriver::NewRebindToken()
+{
+	return RandomHex( REBIND_TOKEN/2 );
+}
+
+static FString RebindCookieFor( const FString& Token, sockaddr_in& Addr )
+{
+	static const FString Secret = RandomHex( 16 );
+	FString Text = FString::Printf( TEXT("%s %s %s:%i"), *Secret, *Token, *IpString( Addr.sin_addr ), ntohs(Addr.sin_port) );
+	TArray<ANSICHAR> Utf8 = appToUtf8( *Text );
+	FMD5Context Context;
+	appMD5Init( &Context );
+	appMD5Update( &Context, (BYTE*)Utf8.GetData(), Utf8.Num() );
+	BYTE Digest[16];
+	appMD5Final( Digest, &Context );
+	return Hex( Digest, REBIND_TOKEN/2 );
+}
+
+UBOOL UTcpNetDriver::ReceivedRebind( const BYTE* Data, INT Size, sockaddr_in& From )
+{
+	BYTE Type;
+	FString Token, Cookie;
+	if( !ParseRebind( Data, Size, Type, Token, Cookie ) )
+		return 0;
+	UTcpipConnection* Server = GetServerConnection();
+	if( Server )
+	{
+		if( Type==REBIND_Cookie && Server->GetClass()==UTcpipConnection::StaticClass() && IpMatches( Server->RemoteAddr, From ) && Token==Server->RebindToken )
+			Server->RebindCookie = Cookie;
+		return 1;
+	}
+	UTcpipConnection* Moved = Type==REBIND_Request ? (UTcpipConnection*)FindRebind( Token, UTcpipConnection::StaticClass() ) : NULL;
+	// Also the requests of a client that only stopped hearing, from where the server already sends
+	if( !Moved || IpMatches( Moved->RemoteAddr, From ) )
+		return 1;
+	FString Expected = RebindCookieFor( Token, From );
+	if( Cookie != Expected )
+	{
+		BYTE Reply[REBIND_SIZE];
+		sendto( Socket, (char*)Reply, MakeRebind( Reply, REBIND_Cookie, Token, Expected ), 0, (sockaddr*)&From, sizeof(From) );
+		return 1;
+	}
+	// What the client sent from there before is a new connection, which goes. A player's address is never taken.
+	for( INT i=ClientConnections.Num()-1; i>=0; i-- )
+	{
+		UTcpipConnection* Other = (UTcpipConnection*)ClientConnections(i);
+		if( Other->GetClass()==UTcpipConnection::StaticClass() && IpMatches( Other->RemoteAddr, From ) )
+		{
+			if( Other->PassedChallenge )
+				return 1;
+			delete Other;
+		}
+	}
+	debugf( TEXT("Player %s moved to %s:%i"), *Moved->LowLevelGetRemoteAddress(), *IpString(From.sin_addr), ntohs(From.sin_port) );
+	Moved->RemoteAddr = From;
+	return 1;
+}
+
+void UTcpNetDriver::SendRebind()
+{
+	UTcpipConnection* Server = GetServerConnection();
+	if( Server && Server->GetClass()==UTcpipConnection::StaticClass() && Server->State==USOCK_Open && Server->RebindToken.Len()
+	&&	Time - Server->LastReceiveTime > 1.0 && appSeconds() >= Server->NextRebindTime )
+	{
+		BYTE Request[REBIND_SIZE];
+		Server->LowLevelSend( Request, MakeRebind( Request, REBIND_Request, Server->RebindToken, Server->RebindCookie ) );
+		Server->NextRebindTime = appSeconds() + 0.5;
+	}
+}
+
 //
 // Return the NetDriver's socket.  For master server NAT socket opening purposes.
 //
@@ -566,7 +701,6 @@ FSocketData UTcpNetDriver::GetSocketData()
 void UTcpNetDriver::StaticConstructor()
 {
 	guard(UTcpNetDriver::StaticConstructor);
-	new(GetClass(),TEXT("AllowPlayerPortUnreach"),	RF_Public)UBoolProperty (CPP_PROPERTY(AllowPlayerPortUnreach), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("LogPortUnreach"),			RF_Public)UBoolProperty (CPP_PROPERTY(LogPortUnreach        ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("MaxConnPerIPPerMinute"),	RF_Public)UIntProperty  (CPP_PROPERTY(MaxConnPerIPPerMinute ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("LogMaxConnPerIPPerMin"),	RF_Public)UBoolProperty (CPP_PROPERTY(LogMaxConnPerIPPerMin ), TEXT("Client"), CPF_Config );

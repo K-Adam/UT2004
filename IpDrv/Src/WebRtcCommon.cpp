@@ -102,7 +102,7 @@ EAcceptConnection WebRtcAccept( UTcpNetDriver* Driver, FWebRtcPeer* Peer, sockad
 		Connection->URL.Host = IpString( Addr.sin_addr );
 		Driver->Notify->NotifyAcceptedConnection( Connection );
 		Driver->ClientConnections.AddItem( Connection );
-		debugf( TEXT("WebRTC connection from %s"), *Connection->LowLevelGetRemoteAddress() );
+		debugf( TEXT("WebRTC connection from %s%s"), *Connection->LowLevelGetRemoteAddress(), WebRtcRoute( Peer ) );
 	}
 	return Accept;
 }

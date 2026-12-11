@@ -127,14 +127,17 @@ UNetPendingLevel::UNetPendingLevel( UEngine* InEngine, const FURL& InURL )
 	// Init.
 	Error     = TEXT("");
 	NetDriver = NULL;
+	GiveUpTime = AutoReconnect ? appSeconds() + 15.0 : 0.0;
+	AutoReconnect = 0;
 
 	// Try to create network driver.
 	UClass* NetDriverClass = StaticLoadClass( UNetDriver::StaticClass(), NULL, TEXT("ini:Engine.Engine.NetworkDevice"), NULL, LOAD_NoFail, NULL );
 	NetDriver = ConstructObject<UNetDriver>( NetDriverClass );
 	if( NetDriver->InitConnect( this, URL, Error ) )
 	{
-		// Send initial message.
-		NetDriver->ServerConnection->Logf( TEXT("HELLO REVISION=0 MINVER=%i VER=%i"), ENGINE_MIN_NET_VERSION, ENGINE_VERSION);
+		// Send initial message. Servers before this port ignore the trailing key.
+		FString Rejoin = RejoinToken.Len() && RejoinHost==URL.Host && RejoinPort==URL.Port ? FString::Printf( TEXT(" REBIND=%s"), *RejoinToken ) : FString();
+		NetDriver->ServerConnection->Logf( TEXT("HELLO REVISION=0 MINVER=%i VER=%i%s"), ENGINE_MIN_NET_VERSION, ENGINE_VERSION, *Rejoin );
 		NetDriver->ServerConnection->FlushNet();
 	}
 	else
@@ -334,6 +337,7 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 		Parse( Text, TEXT("LEVEL="), URL.Map );
 		ParseUBOOL( Text, TEXT("LONE="), LonePlayer );
 		Parse( Text, TEXT("CHALLENGE="), Connection->Challenge );
+		Parse( Text, TEXT("REBIND="), Connection->RebindToken );
 
 		FString gametype;
 		Parse( Text, TEXT("GAME="), gametype);
@@ -424,7 +428,8 @@ void UNetPendingLevel::Tick( FLOAT DeltaTime )
 	check(NetDriver->ServerConnection);
 
 	// Handle timed out or failed connection.
-	if( NetDriver->ServerConnection->State==USOCK_Closed && Error==TEXT("") )
+	UBOOL GaveUp = GiveUpTime && NetDriver->ServerConnection->InPacketId==-1 && appSeconds() > GiveUpTime;
+	if( (NetDriver->ServerConnection->State==USOCK_Closed || GaveUp) && Error==TEXT("") )
 	{
 		Error = LocalizeError(TEXT("ConnectionFailed"),TEXT("Engine"));
 		return;
@@ -447,6 +452,10 @@ void UNetPendingLevel::SendJoin()
 	NetDriver->ServerConnection->FlushNet();
 	unguard;
 }
+UBOOL UNetPendingLevel::AutoReconnect = 0;
+FString UNetPendingLevel::RejoinHost, UNetPendingLevel::RejoinToken;
+INT UNetPendingLevel::RejoinPort = 0;
+
 IMPLEMENT_CLASS(UNetPendingLevel);
 
 /*-----------------------------------------------------------------------------

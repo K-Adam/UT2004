@@ -1260,6 +1260,16 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 			if( Connection->ChallengeSent )
 				return;
 
+			// A player whose connection timed out on its side comes back with its old secret. The connection it left
+			// here would hold its slot and name until it timed out too.
+			FString Rejoin;
+			UNetConnection* Old = Parse( Text, TEXT("REBIND="), Rejoin ) ? Connection->Driver->FindRebind( Rejoin ) : NULL;
+			if( Old )
+			{
+				debugf( TEXT("%s rejoins, closing its old connection"), *Old->LowLevelGetRemoteAddress() );
+				Old->State = USOCK_Closed;
+			}
+
 			// Versions.
 			INT RemoteMinVer=219, RemoteVer=219;
 			Parse( Text, TEXT("MINVER="), RemoteMinVer );
@@ -1427,7 +1437,10 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 			Connection->PassedChallenge = 1;
 			// Not on the first packet, whose source may be forged.
 			debugf( NAME_NetComeGo, TEXT("Open %s %s %s"), GetName(), appTimestamp(), *Connection->LowLevelGetRemoteAddress() );
-			WelcomePlayer( Connection );
+			// Clients before this port ignore the trailing key. Not in WelcomePlayer, demos must not carry it.
+			Connection->RebindToken = Connection->Driver->NewRebindToken();
+			FString Rebind = Connection->RebindToken.Len() ? FString::Printf( TEXT("REBIND=%s"), *Connection->RebindToken ) : FString();
+			WelcomePlayer( Connection, (TCHAR*)*Rebind );
 		}
 		else if( ParseCommand(&Text,TEXT("JOIN")) && !Connection->Actor && Connection->PassedChallenge )
 		{

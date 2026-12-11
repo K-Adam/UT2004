@@ -129,6 +129,7 @@ ReceiveProgress=%s von %s %s (%i%%)
 UnitB=B
 UnitKB=kB
 UnitMB=MB
+ServerSilent=Warte auf den Server...
 ConnectingText="Verbindung herstellen (Abbrechen mit F10):"
 ConnectingURL=%s://%s/%s
 CorruptConnect=Inkompatible Spieldateien!

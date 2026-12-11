@@ -50,6 +50,15 @@ class UNetPendingLevel : public UPendingLevel
 	DECLARE_CLASS(UNetPendingLevel,UPendingLevel,CLASS_Transient,Engine)
 	NO_DEFAULT_CONSTRUCTOR(UNetPendingLevel)
 
+	// An automatic reconnect gives up when the server stays silent this long, the manual one waits the usual timeout.
+	DOUBLE		GiveUpTime;
+
+	// Set by a client that lost its server. The next join to that server names the old session, and the server
+	// lets go of the slot and name it still holds for it.
+	static UBOOL	AutoReconnect;
+	static FString	RejoinHost, RejoinToken;
+	static INT		RejoinPort;
+
 	// Constructors.
 	UNetPendingLevel( UEngine* InEngine, const FURL& InURL );
 
