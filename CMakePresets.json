@@ -139,6 +139,6 @@
   "packagePresets": [
     { "name": "win64", "configurePreset": "win64", "generators": ["ZIP"], "configurations": ["Release"] },
     { "name": "linux64", "configurePreset": "linux64", "generators": ["TGZ"], "configurations": ["Release"] },
-    { "name": "mac-arm64", "configurePreset": "mac-arm64", "generators": ["ZIP"], "configurations": ["Release"] }
+    { "name": "mac-arm64", "configurePreset": "mac-arm64", "generators": ["DragNDrop"], "configurations": ["Release"] }
   ]
 }
