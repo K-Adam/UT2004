@@ -2053,6 +2053,20 @@ void USDLViewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 	UBOOL Resized = false;
 	FLOAT DX = 0, DY = 0;
 
+#ifdef __ANDROID__
+	// In the background every SDL pump waits 100 ms. A network game keeps ticking for its players and pumps twice a second,
+	// anything else sleeps until the app comes back.
+	if( GetOuterUSDLClient()->Window && (SDL_GetWindowFlags( GetOuterUSDLClient()->Window ) & SDL_WINDOW_MINIMIZED) )
+	{
+		static DOUBLE NextPump = 0.0;
+		if( !Actor || Actor->Level->NetMode==NM_Standalone )
+			SDL_WaitEvent( NULL );
+		else if( appSeconds() < NextPump )
+			return;
+		NextPump = appSeconds() + 0.5;
+	}
+#endif
+
 	SDL_Event Event;
 	while( SDL_PollEvent( &Event ) )
 	{

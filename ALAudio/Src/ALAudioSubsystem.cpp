@@ -38,25 +38,39 @@ Revision history:
 #undef ALC_PROC
 #endif
 
-#if __EMSCRIPTEN__
-#include <emscripten/html5.h>
-
+#if __EMSCRIPTEN__ || __ANDROID__
 static ALCdevice* VisibilityDevice = NULL;
+static UBOOL DevicePaused = 0;
 
 static void SetDevicePaused( UBOOL Pause )
 {
 	typedef void (*DeviceFunc)( ALCdevice* );
-	static DeviceFunc PauseDevice = (DeviceFunc) ::alcGetProcAddress( NULL, "alcDevicePauseSOFT" );
-	static DeviceFunc ResumeDevice = (DeviceFunc) ::alcGetProcAddress( NULL, "alcDeviceResumeSOFT" );
-	if( VisibilityDevice )
+	static DeviceFunc PauseDevice = (DeviceFunc) UALAudioSubsystem::alcGetProcAddress( NULL, (ALubyte*)"alcDevicePauseSOFT" );
+	static DeviceFunc ResumeDevice = (DeviceFunc) UALAudioSubsystem::alcGetProcAddress( NULL, (ALubyte*)"alcDeviceResumeSOFT" );
+	DevicePaused = Pause;
+	if( VisibilityDevice && PauseDevice && ResumeDevice )
 		(Pause ? PauseDevice : ResumeDevice)( VisibilityDevice );
 }
+#endif
+
+#if __EMSCRIPTEN__
+#include <emscripten/html5.h>
 
 // A hidden tab throttles the main loop, so the queued audio would stutter. Freeze it instead.
 static bool OnVisibilityChange( int, const EmscriptenVisibilityChangeEvent* Event, void* )
 {
 	SetDevicePaused( Event->hidden );
 	return false;
+}
+#elif __ANDROID__
+#include <SDL3/SDL_events.h>
+
+// A host keeps running in the background, where the game should not be heard.
+static bool SDLCALL OnAppEvent( void*, SDL_Event* Event )
+{
+	if( Event->type==SDL_EVENT_WILL_ENTER_BACKGROUND || Event->type==SDL_EVENT_DID_ENTER_FOREGROUND )
+		SetDevicePaused( Event->type==SDL_EVENT_WILL_ENTER_BACKGROUND );
+	return true;
 }
 #endif
 
@@ -222,6 +236,8 @@ void UALAudioSubsystem::Shutdown()
 #if __EMSCRIPTEN__
 		// The paused state is global in Emscripten and would carry over to the next device.
 		SetDevicePaused( 0 );
+#endif
+#if __EMSCRIPTEN__ || __ANDROID__
 		VisibilityDevice = NULL;
 #endif
 #if !__EMSCRIPTEN__
@@ -501,6 +517,9 @@ UBOOL UALAudioSubsystem::Init()
 	EmscriptenVisibilityChangeEvent Visibility;
 	if( emscripten_get_visibility_status( &Visibility ) == EMSCRIPTEN_RESULT_SUCCESS )
 		SetDevicePaused( Visibility.hidden );
+#elif __ANDROID__
+	VisibilityDevice = SoundDevice;
+	static const bool AppEventHook = SDL_AddEventWatch( OnAppEvent, NULL );
 #endif
 
 	debugf(NAME_Init,TEXT("ALAudio: subsystem initialized."));
@@ -568,6 +587,11 @@ void UALAudioSubsystem::PlaySound( FSoundSource* InSource )
 	// Early outs.
 	if( !Viewport || !InSource->Sound || !InSource->Sound->IsValid() )
         return;
+#if __EMSCRIPTEN__ || __ANDROID__
+	// A paused device holds what was started until it resumes, then plays it all at once
+	if( DevicePaused )
+		return;
+#endif
 
 	// Find matching buffer.
 	FALSoundBuffer* Buffer = FALSoundBuffer::Init( InSource->Sound, this );

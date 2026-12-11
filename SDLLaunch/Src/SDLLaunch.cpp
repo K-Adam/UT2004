@@ -344,7 +344,7 @@ static bool FindContent(void)
 #if __EMSCRIPTEN__
 #include <unistd.h>
 // Emscripten/content.js
-extern "C" int ut_next_frame();
+extern "C" int ut_next_frame( int Network );
 extern "C" void ut_exit(const char* ServerCmd);
 extern "C" void ut_error(const char* Message, const char* ReportUrl, const char* ReportLog);
 extern "C" void ut_place(const char* Map, const char* Host, int Port, const char* WebRtc);
@@ -508,6 +508,10 @@ inline void	CMainLoop::RunLoop(void)
 	{
 		GCurrentTime = NewTime;
 		GDeltaTime = DeltaTime;
+		// A host this slow stalls its players too, so their logs can be matched with this.
+		UGameEngine* GameEngine = Cast<UGameEngine>( Engine );
+		if( DeltaTime > 0.5f && GameEngine && GameEngine->GLevel && GameEngine->GLevel->NetDriver )
+			debugf( TEXT("Long frame: %.1f seconds"), DeltaTime );
 	}
 
 	//Update.
@@ -539,7 +543,8 @@ inline void	CMainLoop::RunLoop(void)
 	ReportPlace( Engine );
 	// The browser shows the frame and runs its events only while the game waits for the next one.
 	// It also tells when the page's Stop server button was pressed.
-	if( ut_next_frame() )
+	UGameEngine* GameEngine = Cast<UGameEngine>( Engine );
+	if( ut_next_frame( GameEngine && (GameEngine->GPendingLevel || (GameEngine->GLevel && GameEngine->GLevel->NetDriver)) ) )
 		appRequestExit( 0 );
 #else
 	if( !GUseFixedTimeStep && IncludeMessaging )
@@ -805,6 +810,8 @@ int main(int argc, char **argv)
 	SDL_SetHint( SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1" );
 	// Mouse clicks would arrive as fingers too and bring the on-screen controls back.
 	SDL_SetHint( SDL_HINT_MOUSE_TOUCH_EVENTS, "0" );
+	// A game on the network has to keep ticking in the background, SDLViewport sleeps for any other.
+	SDL_SetHint( SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0" );
 	// App specific storage needs no permission, and players can still reach the inis over USB.
 	const char* Root = SDL_GetAndroidExternalStoragePath();
 	if( !Root )

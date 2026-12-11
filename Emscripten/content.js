@@ -59,9 +59,29 @@ addToLibrary({
     });
   },
 
-  ut_next_frame__sig: 'i',
+  // A hidden page gets no animation frames. A network game still has to tick for its players, so while one runs a
+  // worker's timer, which the browser does not slow down, ends the frame wait in a hidden page.
+  $UTFrame: { pending: null, request: 0, worker: null },
+  ut_next_frame__deps: ['$UTFrame'],
+  ut_next_frame__sig: 'ii',
   ut_next_frame__async: true,
-  ut_next_frame: () => new Promise((resolve) => requestAnimationFrame(() => resolve(Module.stopRequested ? 1 : 0))),
+  ut_next_frame: (network) => new Promise((resolve) => {
+    const frame = () => {
+      if (UTFrame.pending !== frame) return;
+      UTFrame.pending = null;
+      cancelAnimationFrame(UTFrame.request);
+      resolve(Module.stopRequested ? 1 : 0);
+    };
+    UTFrame.pending = frame;
+    UTFrame.request = requestAnimationFrame(frame);
+    if (network && !UTFrame.worker) {
+      UTFrame.worker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'])));
+      UTFrame.worker.onmessage = () => document.hidden && UTFrame.pending?.();
+    } else if (!network && UTFrame.worker) {
+      UTFrame.worker.terminate();
+      UTFrame.worker = null;
+    }
+  }),
 
   // The page reloads or closes after this, which must wait until the inis appExit wrote are in IndexedDB.
   ut_exit__deps: ['$FS', '$UTF8ToString'],

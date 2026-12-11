@@ -482,6 +482,11 @@ void USDLClient::Tick()
   	for( INT i=0; i<Viewports.Num(); i++ )
 	{
 		USDLViewport* Viewport = CastChecked<USDLViewport>(Viewports(i));
+#if __ANDROID__ || __EMSCRIPTEN__
+		// An app in the background has no GL context, and a hidden page has nobody to draw for.
+		if( Window && (SDL_GetWindowFlags( Window ) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) )
+			continue;
+#endif
   		if ((Viewport->IsRealtime() || (Viewport->DirtyViewport != 0)) && Viewport->SizeX && Viewport->SizeY )
 			Viewport->Repaint( (Viewport->DirtyViewport == -1) ? 0 : 1 );
 	}
