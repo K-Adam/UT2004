@@ -552,6 +552,8 @@ IMPLEMENT_CLASS(AServerQueryClient);
 -----------------------------------------------------------------------------*/
 
 #define DOWNLOADLISTFILE TEXT("AutoPatch.txt")
+// Master rows wait this long for the web list, whose row of a shared host carries its WebRTC details
+#define WEBLISTHOLD 3.0
 
 enum EMasterServerClientState
 {
@@ -577,6 +579,8 @@ class FMasterServerClientLink : public FTcpLink
 	// A server list query asks every master at once through one child link each. A child keeps its servers
 	// and its result for the owner, which hands them to script from its own Poll, never from a socket callback.
 	UBOOL								IsChild;
+	UBOOL								Collating;
+	UBOOL								WebOk;
 	TArray<FMasterServerClientLink*>	Children;
 	DOUBLE								ChildrenStarted;
 	TArray<FServerResponseLine>			Pending;
@@ -591,6 +595,8 @@ public:
 	,	ReceiveCount(0)
 	,	WebList(NULL)
 	,	IsChild(InIsChild)
+	,	Collating(0)
+	,	WebOk(0)
 	,	FinishCode(-1)
 	{
 		SetLinkMode( TCPLINK_FArchive );
@@ -661,14 +667,14 @@ public:
 			Child->Resolve( *Child->MasterServerName );
 		}
 		ChildrenStarted = GCurrentTime;
-		if( !Children.Num() )
-			Actor->delegateOnQueryFinished( RI_ConnectionFailed, 0 );
+		Collating = 1;
 	}
 
 	UBOOL PollChildren( INT WaitTime )
 	{
 		UBOOL Result = 0;
-		UBOOL Done = 1, Ok = 0;
+		UBOOL Done = !WebList, Ok = WebOk;
+		UBOOL Hold = WebList && GCurrentTime - ChildrenStarted < WEBLISTHOLD;
 		// A master's own answer, such as a ban, tells the player more than a failed connection
 		BYTE Failure = RI_ConnectionFailed;
 		TArray<FServerResponseLine> Servers;
@@ -679,9 +685,12 @@ public:
 			// A master that accepts the connection and then goes quiet would hold up the whole list
 			if( GCurrentTime - ChildrenStarted > 20.0 )
 				Child->Finish( RI_ConnectionTimeout, 0 );
-			for( INT j=0; j<Child->Pending.Num(); j++ )
-				new(Servers) FServerResponseLine( Child->Pending(j) );
-			Child->Pending.Empty();
+			if( !Hold )
+			{
+				for( INT j=0; j<Child->Pending.Num(); j++ )
+					new(Servers) FServerResponseLine( Child->Pending(j) );
+				Child->Pending.Empty();
+			}
 			if( Child->FinishCode < 0 )
 				Done = 0;
 			else if( Child->FinishCode == RI_Success )
@@ -690,7 +699,10 @@ public:
 				Failure = Child->FinishCode;
 		}
 		if( Done )
+		{
 			DeleteChildren();
+			Collating = 0;
+		}
 
 		AMasterServerClient* Client = Actor;
 		if( Deliver( Servers ) && Done )
@@ -702,12 +714,14 @@ public:
 	{
 		QueryType = InQueryType;
 		// A WebRTC only client lists the web master, which holds only servers it can join.
-		// Others list the main masters after it. Web-only servers are on the web master alone, and so is the id of a host on its socket.
+		// Others list the main masters too. Web-only servers are on the web master alone, and so is the id of a host on its socket.
 		// The news is the web master's too, a community master only stands in while it cannot be reached.
 		if( WebRtcOnly() || QueryType==CTM_Query || QueryType==CTM_GetMOTD )
 		{
 			if( !WebList )
 				WebList = WebMasterList();
+			if( QueryType==CTM_Query && !WebRtcOnly() )
+				StartChildren();
 			return;
 		}
 		StartMasterQuery();
@@ -736,29 +750,37 @@ public:
 	virtual UBOOL Poll( INT WaitTime )
 	{
 		UBOOL Result = FTcpLink::Poll( WaitTime );
-		if( Children.Num() )
-			return PollChildren( WaitTime ) | Result;
 		UBOOL Ok;
 		TArray<FServerResponseLine> Servers;
 		FString News;
-		if( !WebList || !WebMasterListDone( WebList, Ok, Servers, News ) )
-			return Result;
-		WebMasterRequestFree( WebList );
-		WebList = NULL;
+		if( WebList && WebMasterListDone( WebList, Ok, Servers, News ) )
+		{
+			WebMasterRequestFree( WebList );
+			WebList = NULL;
+			WebOk = Ok;
+			if( !WebListDone( Ok, Servers, News ) )
+				return Result;
+		}
+		if( Collating )
+			Result |= PollChildren( WaitTime );
+		return Result;
+	}
 
-		// Script callbacks may stop the query and delete this link, so only locals are used from here.
+	// Returns whether the link still runs the query. Script callbacks may stop it and delete the link, so only locals are used here.
+	UBOOL WebListDone( UBOOL Ok, TArray<FServerResponseLine>& Servers, const FString& News )
+	{
 		AMasterServerClient* Client = Actor;
 		BYTE Type = QueryType;
 		UBOOL WebOnly = WebRtcOnly();
 		if( !Ok && WebOnly )
 		{
 			Client->delegateOnQueryFinished( RI_ConnectionFailed, 0 );
-			return Result;
+			return 0;
 		}
 		if( Type == CTM_GetMOTD && !Ok )
 		{
 			StartMasterQuery();
-			return Result;
+			return 0;
 		}
 		if( Type == CTM_Query )
 		{
@@ -773,17 +795,12 @@ public:
 					new(Listable) FServerResponseLine( Servers(i) );
 			UBOOL Running = Deliver( Listable );
 			if( !WebOnly )
-			{
-				// A new link at the same address is still waiting for its own web list
-				if( Running && !WebList )
-					StartChildren();
-				return Result;
-			}
+				return Running;
 		}
 		else if( Type == CTM_GetMOTD )
 			Client->delegateOnReceivedMOTDData( MR_MOTD, News );
 		Client->delegateOnQueryFinished( RI_Success, Type );
-		return Result;
+		return 0;
 	}
 
 	void OnResolved( FIpAddr a )
