@@ -165,7 +165,9 @@ static void OpenWeb( UViewport* Viewport, const TCHAR* URL )
 void GOpenWebPage( UViewport* Viewport, const TCHAR* URL )
 {
 	guard(GOpenWebPage);
-	if( !GSandboxDepth || GPrompt.Accepted.FindItemIndex(URL)!=INDEX_NONE )
+	// A stock page may show a link the server's script wrote into it, so on a server every page is asked about.
+	UBOOL Joined = Viewport->Actor && Viewport->Actor->Level->NetMode==NM_Client;
+	if( !(GSandboxDepth || Joined) || GPrompt.Accepted.FindItemIndex(URL)!=INDEX_NONE )
 		OpenWeb( Viewport, URL );
 	else
 		Ask( Viewport->GetOuterUClient(), URL, PK_Web );

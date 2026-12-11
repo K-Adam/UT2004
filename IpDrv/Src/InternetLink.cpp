@@ -36,10 +36,18 @@ Revision history:
 
 IMPLEMENT_CLASS(AInternetLink);
 
+// Links a server's script made or used. Their own events run later from the tick, with none of that script on the stack.
+static TArray<AActor*> GServerLinks;
+
 UBOOL SandboxedLink( AActor* Link )
 {
 	// A server runs any script it has, only a client asks.
-	return GSandboxDepth && Link->XLevel->NetDriver && Link->XLevel->NetDriver->ServerConnection;
+	if( !JoinedClient( Link ) )
+		return 0;
+	// Only a socket link takes itself off the list when it goes.
+	if( GSandboxDepth && Link->IsA( AInternetLink::StaticClass() ) )
+		GServerLinks.AddUniqueItem( Link );
+	return GSandboxDepth || GServerLinks.FindItemIndex( Link )!=INDEX_NONE;
 }
 
 UBOOL IsServerAddr( AActor* Link, DWORD Addr )
@@ -103,6 +111,8 @@ AInternetLink::AInternetLink()
 	Port         = 0;
 	Socket       = INVALID_SOCKET;
 	RemoteSocket = INVALID_SOCKET;
+	if( GSandboxDepth )
+		GServerLinks.AddUniqueItem( this );
 
 	unguard;
 }
@@ -115,6 +125,7 @@ void AInternetLink::Destroy()
 	guard(AInternetLink::Destroy);
 	ForgetPendingLink( this );
 	GPendingResolves.Remove( this );
+	GServerLinks.RemoveItem( this );
     // amb ---
     if (GetSocket() != INVALID_SOCKET)
     {

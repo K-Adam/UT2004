@@ -353,6 +353,11 @@ UBOOL QueryAllowed( FQueryBudget& Budget, const struct FIpAddr& Addr );
 #include "IpDrvClasses.h"
 #include "HTTPDownload.h"
 
+// A client on someone else's server, which runs that server's script.
+inline UBOOL JoinedClient( AActor* Actor )
+{
+	return Actor->XLevel->NetDriver && Actor->XLevel->NetDriver->ServerConnection;
+}
 // Whether a link is used by the script of the server a client joined, whose targets the player allows.
 UBOOL SandboxedLink( AActor* Link );
 enum ELinkUse { LINK_Connect, LINK_Send, LINK_Listen };
@@ -365,6 +370,11 @@ inline INT LinkAllowed( AActor* Link, ELinkUse Use, DWORD Addr, INT Port )
 {
 	return SandboxedLink( Link ) ? SandboxLinkAnswer( Link, Use, Addr, Port ) : 1;
 }
+
+// Serves a listening driver's downloadable packages over HTTP and names itself as the redirect, when the ini turns it on.
+void PackageServerStart( UNetDriver* Driver );
+void PackageServerTick( UNetDriver* Driver );
+void PackageServerStop( UNetDriver* Driver );
 
 #if __STATIC_LINK
 #define NAMES_ONLY

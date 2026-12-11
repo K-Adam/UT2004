@@ -1068,6 +1068,9 @@ void FServerLANInterface::OnReceivedData( FIpAddr SrcAddr, BYTE* Data, INT Count
 void AMasterServerUplink::execReconnect( FFrame& Stack, RESULT_DECL )
 {
 	P_FINISH;
+	// Only a server lists itself, on a joined client it would let the server's script reach any host.
+	if( JoinedClient( this ) )
+		return;
 	if( !LinkPtr )
 		LinkPtr = (PTRINT)(new FMasterServerUplinkLink(this));
 
@@ -1092,6 +1095,9 @@ void AMasterServerUplink::execLogStatLine( FFrame& Stack, RESULT_DECL )
 {
 	P_GET_STR(StatLine);
 	P_FINISH;
+	*(UBOOL*)Result = 0;
+	if( JoinedClient( this ) )
+		return;
 	if( !LinkPtr )
 		LinkPtr = (PTRINT)(new FMasterServerUplinkLink(this));
 	*(UBOOL*)Result = ((FMasterServerUplinkLink*)LinkPtr)->SendStatLine( *StatLine );
