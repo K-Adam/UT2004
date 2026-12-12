@@ -18,7 +18,8 @@ enum EHTTPState
 	HTTP_Connecting			=3,
 	HTTP_ReceivingHeader	=4,
 	HTTP_ReceivingData		=5,
-	HTTP_Closed				=6
+	HTTP_Closed				=6,
+	HTTP_Transfer			=7
 };
 
 class UHTTPDownload : public UDownload
@@ -43,6 +44,7 @@ class UHTTPDownload : public UDownload
 	TArray<BYTE>	ReceivedData;
 	TArray<FString>	Headers;
 	DOUBLE			ConnectStartTime;
+	class FHttpTransfer* Transfer;
 
 	// Constructors.
 	void StaticConstructor();

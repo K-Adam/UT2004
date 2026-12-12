@@ -53,6 +53,8 @@ class ENGINE_API UDownload : public UObject
 	static FString FileMD5( const TCHAR* Filename );
 	// What a compressed file says it unpacks to, -1 when its blocks do not add up to the file.
 	static SQWORD UnpackedSize( const TCHAR* Filename );
+	// Compressed data may grow a little over the package size.
+	QWORD MaxTransfer() const { return ExpectedSize<0 ? 0 : IsCompressed ? (QWORD)ExpectedSize+ExpectedSize/16+4096 : (QWORD)ExpectedSize; }
 };
 
 class ENGINE_API UChannelDownload : public UDownload

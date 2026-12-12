@@ -224,6 +224,7 @@ FHttpTransfer::FHttpTransfer( const FHttpRequest& InRequest )
 		curl_easy_setopt( Easy, CURLOPT_BUFFERSIZE, Request.BufferSize );
 	curl_easy_setopt( Easy, CURLOPT_RESUME_FROM_LARGE, (curl_off_t)Request.ResumeFrom );
 	curl_easy_setopt( Easy, CURLOPT_FOLLOWLOCATION, Request.FollowRedirects ? 1L : 0L );
+	curl_easy_setopt( Easy, CURLOPT_MAXREDIRS, 5L );
 	if( Request.Ipv4 )
 		curl_easy_setopt( Easy, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4 );
 	if( !Request.UserAgent.empty() )

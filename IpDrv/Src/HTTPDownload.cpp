@@ -6,6 +6,9 @@ Revision history:
 	* Created by Jack Porter
 =============================================================================*/
 
+// Standard headers go before the engine's, whose macros (check, min, max) break them.
+#include "HttpTransfer.h"
+
 #include "UnIpDrv.h"
 #include "HTTPDownload.h"
 
@@ -148,6 +151,38 @@ void UHTTPDownload::Resolve()
 	{
 		DownloadError( LocalizeError( TEXT("ConnectionFailed"), TEXT("Engine") ) );
 		HTTPState = HTTP_Closed;
+		return;
+	}
+	UBOOL Https = DownloadURL.Protocol.Caps()==TEXT("HTTPS");
+#if __EMSCRIPTEN__
+	// A page has no sockets. Its browser refuses plain http from a secure page by itself.
+	const UBOOL Fetch = 1;
+#else
+	const UBOOL Fetch = Https;
+#endif
+	if( Fetch )
+	{
+		FString Url = FString(Https ? TEXT("https://") : TEXT("http://")) + DownloadURL.Host;
+		// The port a plain download defaults to means the address named none.
+		if( DownloadURL.Port!=80 )
+			Url += FString::Printf( TEXT(":%i"), DownloadURL.Port );
+		Url += FString(TEXT("/")) + FormatFilename( *(DownloadURL.Map+DownloadURL.OptionString()) );
+		debugf( TEXT("Download from: %s"), *Url );
+
+		FHttpRequest Request;
+		Request.Url = appToUtf8( *Url ).GetTypedData();
+		// The package server may compress for that long before its first byte.
+		Request.StallTime = 30;
+		Request.FollowRedirects = true;
+		Request.MaxSize = (size_t)MaxTransfer();
+		Request.Receive = [this]( const char* Data, size_t Count )
+		{
+			ReceiveData( (BYTE*)Data, (INT)Count );
+			return !*Error;
+		};
+		Transfer = new FHttpTransfer( Request );
+		ConnectStartTime = GCurrentTime;
+		HTTPState = HTTP_Transfer;
 		return;
 	}
 	const TCHAR *h = (*(*ProxyServerHost)) ? *ProxyServerHost : *DownloadURL.Host;
@@ -393,6 +428,32 @@ void UHTTPDownload::Tick(void)
 		if( *Error )
 			HTTPState = HTTP_Closed;
 		break;
+	case HTTP_Transfer:
+		if( !*Error )
+		{
+			SQWORD Before = Transfer->Received;
+			UBOOL Done = Transfer->Poll();
+			if( Transfer->Received!=Before )
+				ConnectStartTime = GCurrentTime;
+			// The web page holds the body in memory until it is complete, and a size of zero sets the transfer no limit.
+			if( (QWORD)Transfer->Received > MaxTransfer() )
+				DownloadError( LocalizeError( TEXT("NetSize"), TEXT("Engine") ) );
+			else if( Done )
+			{
+				if( !Transfer->Ok() && !*Error )
+					DownloadError( LocalizeError( TEXT("ConnectionFailed"), TEXT("Engine") ) );
+			}
+			// The web page's transfer has no timeout of its own, curl gives up earlier.
+			else if( GCurrentTime - ConnectStartTime > 60 )
+				DownloadError( LocalizeError( TEXT("ConnectionFailed"), TEXT("Engine") ) );
+			else
+			{
+				ShowProgress( (INT)Transfer->Received );
+				break;
+			}
+		}
+		HTTPState = HTTP_Closed;
+		break;
 	case HTTP_Closed:
 		DownloadDone();
 		return;
@@ -446,6 +507,8 @@ void UHTTPDownload::Destroy()
 		closesocket( ServerSocket );
 		ServerSocket = INVALID_SOCKET;
 	}
+	delete Transfer;
+	Transfer = NULL;
 	Super::Destroy();
 	unguard;
 }

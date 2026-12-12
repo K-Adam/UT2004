@@ -165,10 +165,9 @@ void UDownload::ReceiveData( BYTE* Data, INT Count )
 		// Opening file failed.
 		DownloadError( LocalizeError(TEXT("NetOpen"),TEXT("Engine")) );
 	}
-	else if( ExpectedSize<0 || (QWORD)Transfered+Count > (IsCompressed ? (QWORD)ExpectedSize+ExpectedSize/16+4096 : (QWORD)ExpectedSize) )
+	else if( ExpectedSize<0 || (QWORD)Transfered+Count > MaxTransfer() )
 	{
-		// The size check after the transfer comes too late to stop a server from filling the disk. Compressed
-		// data may grow a little over the package size.
+		// The size check after the transfer comes too late to stop a server from filling the disk.
 		DownloadError( LocalizeError(TEXT("NetSize"),TEXT("Engine")) );
 	}
 	else
