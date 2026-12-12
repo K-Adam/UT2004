@@ -1052,6 +1052,11 @@ static void HostSocketTick( UTcpNetDriver* Driver, FWebRtcHost* Host )
 		appMemzero( &Addr, sizeof(Addr) );
 		Addr.sin_family = AF_INET;
 		Addr.sin_addr.s_addr = WebRtcPeerIp( Offer.Ip.c_str() );
+		// Retail script cuts a player's address at its colon to ban it, and port 0 is left out of the text
+		static _WORD SignalPort;
+		if( !++SignalPort )
+			SignalPort = 1;
+		Addr.sin_port = htons( SignalPort );
 		INT Evict;
 		if( !AdmitPeer( Driver, Host, Addr, std::string(), Evict ) )
 			continue;
