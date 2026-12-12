@@ -2020,6 +2020,66 @@ TEST( Security, CachedPackageIsDownloaded )
 	EXPECT_FALSE( GDownloadedFile( *(Cached + PATH_SEPARATOR + TEXT("..") + PATH_SEPARATOR + TEXT("..") + PATH_SEPARATOR + TEXT("System") + PATH_SEPARATOR + TEXT("Engine.u")) ) );
 }
 
+// The package server knows the packages a client may download and has no other answer, whatever the path spells.
+TEST( Security, PackageServerServesOnlyPackages )
+{
+	UClass* Class = UObject::StaticLoadClass( UDownload::StaticClass(), NULL, TEXT("IpDrv.HTTPDownload"), NULL, LOAD_NoWarn, NULL );
+	ASSERT_TRUE( Class );
+	FString Url = ((UDownload*)Class->GetDefaultObject())->DownloadParams;
+	INT Port = appAtoi( *Url.Mid( Url.InStr( TEXT(":"), 1 ) + 1 ) );
+	ASSERT_GT( Port, 0 );
+
+	auto Get = [&]( const std::string& Path )
+	{
+		sockaddr_in Server;
+		memset( &Server, 0, sizeof(Server) );
+		Server.sin_family = AF_INET;
+		Server.sin_port = htons( (unsigned short)Port );
+		Server.sin_addr.s_addr = htonl( INADDR_LOOPBACK );
+		auto Socket = socket( AF_INET, SOCK_STREAM, 0 );
+		std::string Request = "GET /" + Path + " HTTP/1.1\r\nHost: x\r\n\r\n", Reply;
+		if( connect( Socket, (sockaddr*)&Server, sizeof(Server) )==0 )
+		{
+			send( Socket, Request.data(), (int)Request.size(), 0 );
+			SetNonBlocking( Socket );
+			// The first request for a package waits for its compression on another thread.
+			for( DOUBLE End=appSeconds()+60.0; appSeconds()<End; )
+			{
+				RunGame( 0.05f );
+				appSleep( 0.01f );
+				char Data[65536];
+				int Count = recv( Socket, Data, sizeof(Data), 0 );
+				if( Count>0 )
+					Reply.append( Data, Count );
+				else if( Count==0 || WSAGetLastError()!=WSAEWOULDBLOCK )
+					break;
+			}
+		}
+		closesocket( Socket );
+		return Reply;
+	};
+
+	// The level an earlier test left, with its dot spelled as a retail client escapes other characters.
+	FString Level = GTestEngine->GLevel->GetLinker()->Filename;
+	for( INT i; (i = Level.InStr( TEXT("/") ))!=-1 || (i = Level.InStr( TEXT("\\") ))!=-1; )
+		Level = Level.Mid( i+1 );
+	std::string Name = TCHAR_TO_ANSI( *Level.Caps() );
+	Name.replace( Name.find( '.' ), 1, "%2e" );
+	std::string Map = Get( Name + ".uz2" );
+	ASSERT_EQ( 0u, Map.find( "HTTP/1.1 200" ) );
+	FString Packed = GSys->CachePath * TEXT("PackageServerTest");
+	FArchive* Ar = GFileManager->CreateFileWriter( *(Packed + COMPRESSED_EXTENSION) );
+	ASSERT_TRUE( Ar );
+	size_t Body = Map.find( "\r\n\r\n" ) + 4;
+	Ar->Serialize( (void*)(Map.data() + Body), (INT)(Map.size() - Body) );
+	delete Ar;
+	EXPECT_EQ( GTestEngine->GLevel->GetLinker()->Loader->TotalSize(), UDownload::UnpackedSize( *(Packed + COMPRESSED_EXTENSION) ) );
+	GFileManager->Delete( *(Packed + COMPRESSED_EXTENSION) );
+
+	for( const char* Path : { "Smoke.ini", "%2e%2e%5cSystem%5cSmoke.ini.uz2", "DM-Rankin.ut2", "" } )
+		EXPECT_EQ( 0u, Get( Path ).find( "HTTP/1.1 404" ) ) << Path;
+}
+
 // A class from a server saves into the folder of the server it came from, never into the player's ini.
 TEST( Security, ServerClassConfigIsKeptPerServer )
 {

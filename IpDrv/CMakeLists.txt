@@ -1,9 +1,9 @@
 ut_module(IpDrv SHARED
   SOURCES AssetDownload.cpp HTTPDownload.cpp InternetLink.cpp IpDrv.cpp MasterServerClient.cpp
-          MasterServerUplink.cpp TcpLink.cpp TcpNetDriver.cpp UCompressCommandlet.cpp
+          MasterServerUplink.cpp PackageServer.cpp TcpLink.cpp TcpNetDriver.cpp UCompressCommandlet.cpp
           UdpLink.cpp UnIpDrvNative.cpp UnSocket.cpp WebMaster.cpp WebRtc.cpp WebRtcCommon.cpp
   PCH UnIpDrv.h IpDrv.cpp
-  NOPCH AssetDownload.cpp TcpNetDriver.cpp WebMaster.cpp WebRtc.cpp WebRtcCommon.cpp
+  NOPCH AssetDownload.cpp PackageServer.cpp TcpNetDriver.cpp WebMaster.cpp WebRtc.cpp WebRtcCommon.cpp
   DEPS Engine $<$<PLATFORM_ID:Windows>:ws2_32>)
 find_package(nlohmann_json CONFIG REQUIRED)
 target_link_libraries(IpDrv PRIVATE nlohmann_json::nlohmann_json Http)

@@ -59,7 +59,14 @@ static UBOOL IsRelative( const TCHAR* Path )
 static FILE* OpenNative( const fs::path& Path, const char* Mode, UBOOL Exclusive )
 {
 #ifdef _WIN32
-	return _wfsopen( Path.c_str(), appFromAnsi(Mode), Exclusive ? _SH_DENYRW : Mode[0]=='r' ? _SH_DENYNO : _SH_DENYWR );
+	// appFromAnsi returns one of the buffers every thread shares, and the package server compresses on its own.
+	wchar_t WideMode[8] = L"";
+	for( INT i=0; Mode[i] && i<7; i++ )
+	{
+		WideMode[i] = Mode[i];
+		WideMode[i+1] = 0;
+	}
+	return _wfsopen( Path.c_str(), WideMode, Exclusive ? _SH_DENYRW : Mode[0]=='r' ? _SH_DENYNO : _SH_DENYWR );
 #else
 	return fopen( Path.c_str(), Mode );
 #endif

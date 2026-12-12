@@ -1823,7 +1823,8 @@ static bool find_alternate_filecase(char *Path)
 CORE_API char* appUnixPath( const TCHAR* Path )
 {
 	guard(appUnixPath);
-	static char UnixPath[1024];
+	// The package server compresses on a thread of its own.
+	static thread_local char UnixPath[1024];
 	char* Cur = UnixPath;
 	appToUtf8( Path, UnixPath, ARRAY_COUNT(UnixPath) );
 

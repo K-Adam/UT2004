@@ -224,6 +224,7 @@ UBOOL UTcpNetDriver::InitListen( FNetworkNotify* InNotify, FURL& LocalURL, FStri
 		Error = TEXT("WebRTC listening failed");
 		return 0;
 	}
+	PackageServerStart( this );
 
 	return 1;
 	unguard;
@@ -391,6 +392,7 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 	unclock(TCPNetDriverTime);
 	SendRebind();
 	WebRtcTick();
+	PackageServerTick( this );
 
 	// A filtered game port never answers, the WebRTC port the server advertises may still get through
 	UTcpipConnection* Pending = GetServerConnection();
@@ -427,6 +429,7 @@ void UTcpNetDriver::LowLevelDestroy()
 {
 	guard(UTcpNetDriver::LowLevelDestroy);
 	WebRtcDestroy();
+	PackageServerStop( this );
 
 	// Close the socket.
 	if( Socket )

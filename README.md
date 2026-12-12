@@ -63,6 +63,8 @@ Without an installer, start `UT2004.exe` (`ut2004-bin` on Linux and macOS) in th
 
 A dedicated server is `UCC server DM-Rankin` (`ucc-bin` on Linux, and `UT2004.app/Contents/MacOS/ucc-bin` on macOS). It does not ask for content, so start the game once on that machine or add the `Paths=` lines of your content to its `UT2004.ini`.
 
+Players download the packages they lack over the game connection, which is slow. With `bEnabled=True` under `[IpDrv.PackageServer]` in `UT2004.ini` the server also answers HTTP on `ListenPort` (default 80) with those packages compressed, and tells clients to download from it, overriding `RedirectToURL`. It serves nothing else. Behind a router, forward that TCP port and set `Host` to the public address or name. A port under 1024 needs root on Linux.
+
 The web page is served from any static host, for example `python -m http.server 8000 -d build/web`.
 
 The web page starts what its address names after the `#`:
