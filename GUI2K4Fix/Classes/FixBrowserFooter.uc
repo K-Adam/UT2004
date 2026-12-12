@@ -7,15 +7,15 @@ function InitComponent( GUIController MyController, GUIComponent MyOwner )
 	Super.InitComponent(MyController, MyOwner);
 
 	// The status text is right aligned, it gives up its left part to the Web check box
-	t_StatusBar.WinLeft = 0.53;
-	t_StatusBar.WinWidth = 0.47;
+	t_StatusBar.WinLeft = 0.58;
+	t_StatusBar.WinWidth = 0.42;
 }
 
 defaultproperties
 {
 	Begin Object class=moCheckBox Name=OnlyWebCheckBox
 		bStandardized=False
-		WinWidth=0.243945
+		WinWidth=0.3
 		WinHeight=0.308203
 		WinLeft=0.275
 		WinTop=0.093073

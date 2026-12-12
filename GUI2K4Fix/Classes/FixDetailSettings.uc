@@ -202,7 +202,7 @@ defaultproperties
 
 	Begin Object class=GUISectionBackground Name=sbOptions
 		WinWidth=0.502751
-		WinHeight=0.630000
+		WinHeight=0.975000
 		WinLeft=0.495826
 		WinTop=0.012761
 		Caption="Options"

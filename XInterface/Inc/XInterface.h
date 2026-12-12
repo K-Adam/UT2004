@@ -26,6 +26,7 @@ XINTERFACE_API void   GUIappSprintf( INT MaxLen, TCHAR* Dest, const TCHAR* Fmt, 
 const FLOAT FixedSizeDesignHeight = 768.f;
 
 FLOAT GUIScale( UGUIController* Controller, FLOAT DesignHeight=1200.f );
+FLOAT GUIControlScale( UGUIController* Controller );
 
 // FloatingWindow pins its close button at 24 pixels, it grows as a picture.
 inline UBOOL IsPinnedCloseButton( UGUIStyles* Style )

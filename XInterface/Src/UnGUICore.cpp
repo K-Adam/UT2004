@@ -2268,7 +2268,7 @@ FLOAT GUIScale( UGUIController* Controller, FLOAT DesignHeight )
 	return Viewport ? Viewport->GUIFontScale( DesignHeight ) : 1.f;
 }
 
-static FLOAT GUIControlScale( UGUIController* Controller )
+FLOAT GUIControlScale( UGUIController* Controller )
 {
 	UViewport* Viewport = GUIViewport( Controller );
 	return Viewport ? Viewport->GUIControlScale() : 1.f;
@@ -2845,8 +2845,15 @@ FLOAT UGUIComponent::ActualHeight( FLOAT Val, UBOOL bForce ) const
 		// Standardized controls hold one line of text, so they grow with it.
 		if (bStandardized)
 			return StandardHeight * Controller->ResY * GUIControlScale( Controller );
-		else
-			Val = WinHeight;
+
+		// A page footer holds a row of buttons that grow with their captions. Its class is script in GUI2K4, matched by name
+		// because a map change can unload and reload it.
+		static const FName NAME_ButtonFooter( TEXT("ButtonFooter") );
+		for ( UClass* Class = GetClass(); Class; Class = Class->GetSuperClass() )
+			if ( Class->GetFName() == NAME_ButtonFooter )
+				return ActualHeight( WinHeight, bForce ) * GUIControlScale( Controller );
+
+		Val = WinHeight;
 	}
 
 	if ( !Controller )

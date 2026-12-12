@@ -521,6 +521,10 @@ void UGUITabControl::PreDraw(UCanvas* Canvas)
 		BottomRow = RowY;
 	}
 
+	// The background reaches down to the grown tabs.
+	if ( bDrawTabAbove && GUIScale(C) > 1.f && BottomRow > Bounds[3] )
+		Bounds[3] = BottomRow;
+
 	if ( bDockPanels )
 	{
 		for ( INT i = 0; i < TabStack.Num(); i++ )
@@ -2364,7 +2368,24 @@ void UGUISectionBackground::AutoPosition(TArray<UGUIComponent*>& Components, FLO
 		MaxCompPerCol = MaxPerColumn;
 
 	FLOAT CompWidth = (TotalWidth - ((Col - 1) * Spacing)) / Col;
-	FLOAT CompOffset = TotalHeight / (appCeil(MaxCompPerCol));	// Amount of space that should be between each components WinTop
+	INT Rows = appCeil(MaxCompPerCol);
+	FLOAT CompOffset = TotalHeight / Rows;	// Amount of space that should be between each components WinTop
+
+	// Rows grown with scaled text would overlap at the retail spacing. The section grows to hold them, down to the bottom of its page.
+	if ( !bFillClient && GUIControlScale(Controller) > 1.f )
+	{
+		for ( INT i = 0; i < CLen; i++ )
+			if ( Components(i) )
+				CompOffset = Max( CompOffset, Components(i)->ActualHeight() );
+		FLOAT Overflow = CompOffset * Rows - TotalHeight;
+		if ( Overflow > 0.5f )
+		{
+			if ( MenuOwner )
+				Overflow = Clamp( MenuOwner->ActualTop() + MenuOwner->ActualHeight() - ActualTop() - ActualHeight(), 0.f, Overflow );
+			WinHeight = RelativeHeight( ActualHeight() + Overflow );
+			CompOffset = (TotalHeight + Overflow) / Rows;
+		}
+	}
 
 	INT ColWrap = appFloor(MaxCompPerCol);	// Where we should start a new column
 	FLOAT X = PosL, Y = PosT;

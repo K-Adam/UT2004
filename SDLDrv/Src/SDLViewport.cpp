@@ -504,6 +504,7 @@ FLOAT USDLViewport::HUDFontScale()
 
 //
 // Phone and tablet screens are dense, the menu fonts grow towards their size on a 2000 point wide screen.
+// Retail rows hold their text up to about 1.5 times its size.
 //
 FLOAT USDLViewport::GUIFontScale( FLOAT DesignHeight )
 {
@@ -511,7 +512,7 @@ FLOAT USDLViewport::GUIFontScale( FLOAT DesignHeight )
 	if( !Window || !IsTouchDevice() )
 		return LayoutTextScale( Window, SizeY, DesignHeight );
 	FLOAT Points = SizeX / Max( SDL_GetDisplayContentScale( SDL_GetDisplayForWindow( Window ) ), 1.f );
-	return Clamp( 2000.f / Points, 1.f, 2.5f );
+	return Clamp( 2000.f / Points, 1.f, 1.5f );
 }
 
 //
