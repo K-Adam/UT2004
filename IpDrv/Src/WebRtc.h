@@ -85,7 +85,7 @@ DWORD WebRtcPeerIp( const char* Text );
 UBOOL WebRtcOfferAgain( UTcpNetDriver* Driver, UWebRtcConnection* Connection, DOUBLE CreatedTime );
 UBOOL WebRtcSignalSetup( FURL& ConnectURL, FString& Id, sockaddr_in& Addr );
 UBOOL WebRtcClientDetails( FURL& ConnectURL, FString& Error, INT& Port, FString& Fingerprint );
-void WebRtcDirectAnswer( const sockaddr_in& Addr, const FString& Fingerprint, std::string& Ufrag, std::string& Answer );
+void WebRtcDirectAnswer( const std::string& Host, INT Port, const FString& Fingerprint, std::string& Ufrag, std::string& Answer );
 void WebRtcServerConnection( UTcpNetDriver* Driver, FWebRtcPeer* Peer, sockaddr_in& Addr, UWebRtcConnection*& Connection, const FURL& ConnectURL );
 UBOOL WebRtcIpLimited( UTcpNetDriver* Driver, sockaddr_in& Addr, INT Connecting );
 EAcceptConnection WebRtcAccept( UTcpNetDriver* Driver, FWebRtcPeer* Peer, sockaddr_in& Addr, UWebRtcConnection*& Connection );

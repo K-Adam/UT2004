@@ -97,6 +97,9 @@ void UTcpipConnection::LowLevelSend( void* Data, INT Count )
 		}
 		else if( ResolveInfo->GetError() )
 		{
+			// A name without an IPv4 address may still be joined over WebRTC, which the next tick tries
+			if( URL.GetOption( TEXT("WebRTC="), NULL ) )
+				return;
 			// Host name resolution just now failed.
 			debugf( NAME_Log, TEXT("%s"), ResolveInfo->GetError() );
 			Driver->ServerConnection->State = USOCK_Closed;
@@ -397,13 +400,21 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 
 	// A filtered game port never answers, the WebRTC port the server advertises may still get through
 	UTcpipConnection* Pending = GetServerConnection();
-	if( ConnectTime && Pending && Pending->Socket && Pending->State==USOCK_Pending && Pending->InPacketId==-1 && !Pending->ResolveInfo
-	&&	appSeconds()-ConnectTime > WEBRTC_FALLBACK_TIME && Pending->URL.GetOption(TEXT("WebRTC="), NULL) )
+	FResolveInfo* Lookup = Pending ? Pending->ResolveInfo : NULL;
+	UBOOL NoAddress = Lookup && Lookup->Resolved() && Lookup->GetError();
+	if( ConnectTime && Pending && Pending->Socket && Pending->State==USOCK_Pending && Pending->InPacketId==-1
+	&&	(NoAddress || (!Lookup && appSeconds()-ConnectTime > WEBRTC_FALLBACK_TIME)) && Pending->URL.GetOption(TEXT("WebRTC="), NULL) )
 	{
 		ConnectTime = 0;
-		debugf( TEXT("UDP got no answer, trying WebRTC") );
+		debugf( TEXT("%s, trying WebRTC"), NoAddress ? Lookup->GetError() : TEXT("UDP got no answer") );
 		FURL URL = Pending->URL;
 		URL.AddOption( TEXT("WebOnly=1") );
+		if( NoAddress )
+		{
+			delete Lookup;
+			Pending->ResolveInfo = NULL;
+			Pending->State = USOCK_Closed;
+		}
 		FString Error;
 		if( WebRtcConnect( URL, Error ) )
 		{

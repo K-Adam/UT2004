@@ -61,6 +61,10 @@ struct FWebRtcPeer
 	// A host given by name is looked up off the game thread. A Fingerprint left means the direct offer waits for it.
 	FResolveInfo* Resolve = nullptr;
 	FString Fingerprint;
+	// A page's direct join by name takes the address the web master lists for it. Firefox drops a name in a
+	// candidate (Mozilla bug 1713128), so it is the fallback.
+	FString Domain;
+	INT GamePort = 0;
 	// The web master's offer this peer still owes its answer to
 	std::string AnswerId;
 	// A client's new peer for a connection whose own died or went silent. It sends the connection's secret until the
@@ -287,6 +291,13 @@ void WebRtcRemovePeer( FWebRtcHost* Host, FWebRtcPeer* Peer )
 	}
 }
 
+// Admins see an IPv6 player by its stand-in address, the log keeps the real one
+static void LogPeerIp( const std::string& Ip, const sockaddr_in& Addr )
+{
+	if( Ip.find( ':' )!=std::string::npos )
+		debugf( TEXT("WebRTC: %s joins as %s"), *FString(Ip.c_str()), *IpString( Addr.sin_addr, ntohs(Addr.sin_port) ) );
+}
+
 // The server learns the ufrag from the first STUN request, so the offer carries the one its answer was written for
 static void OfferDirect( const std::shared_ptr<FWebRtcPeer>& Peer, rtc::Configuration Config, const FWebMasterTurn* Turn )
 {
@@ -302,14 +313,24 @@ static void PeerHost( FWebRtcPeer& Peer, const FString& Host )
 	DWORD Numeric = inet_addr( TCHAR_TO_ANSI(*Host) );
 	if( Numeric != INADDR_NONE )
 		Peer.Addr.sin_addr.s_addr = Numeric;
+	// A page has no resolver, its browser looks the name up when it connects
+#if !__EMSCRIPTEN__
 	else if( !HostTextSignalSuffix( *Host ) )
 		Peer.Resolve = new FResolveInfo( *Host );
+#endif
 }
 
-// Offers to the server at the peer's address, which answers with what WebRtcDirectAnswer made up
-static UBOOL StartDirect( const std::shared_ptr<FWebRtcPeer>& Peer, FString& Error, const FWebMasterTurn* Relay )
+// Offers to the server at the peer's address, or at Name when it has none, which answers with what WebRtcDirectAnswer made up
+static UBOOL StartDirect( const std::shared_ptr<FWebRtcPeer>& Peer, const FString& Name, FString& Error, const FWebMasterTurn* Relay )
 {
-	WebRtcDirectAnswer( Peer->Addr, Peer->Fingerprint, Peer->Ufrag, Peer->Answer );
+	// The name goes into a line of the answer, so only one a server may declare
+	if( !Peer->Addr.sin_addr.s_addr && !HostTextDomain( *Name ) )
+	{
+		Error = FString::Printf( TEXT("Could not resolve %s"), *Name );
+		return 0;
+	}
+	FString Host = Peer->Addr.sin_addr.s_addr ? IpString( Peer->Addr.sin_addr ) : Name;
+	WebRtcDirectAnswer( TCHAR_TO_ANSI(*Host), ntohs(Peer->Addr.sin_port), Peer->Fingerprint, Peer->Ufrag, Peer->Answer );
 	Peer->Fingerprint = TEXT("");
 	// A page has no other way out of a network that only lets TLS through, so its peer waits in WebRtcSignal for the web master's relay
 #if !__EMSCRIPTEN__
@@ -335,8 +356,8 @@ static void ResolvePeer( const std::shared_ptr<FWebRtcPeer>& Peer )
 	if( !Info->Resolved() )
 		return;
 	Peer->Resolve = nullptr;
-	UBOOL Found = !Info->GetError();
-	if( Found )
+	FString Name = FString( Info->GetHostName() ).Locs();
+	if( !Info->GetError() )
 	{
 		Peer->Addr.sin_addr = Info->GetAddr();
 		debugf( TEXT("Resolved %s (%s)"), Info->GetHostName(), *IpString(Info->GetAddr()) );
@@ -348,7 +369,8 @@ static void ResolvePeer( const std::shared_ptr<FWebRtcPeer>& Peer )
 		debugf( TEXT("WebRTC: %s"), Info->GetError() );
 	delete Info;
 	FString Error;
-	if( Peer->Fingerprint.Len() && (!Found || !StartDirect( Peer, Error, nullptr )) )
+	// A name with only an IPv6 address is left to ICE, which looks up both
+	if( Peer->Fingerprint.Len() && !StartDirect( Peer, Name, Error, nullptr ) )
 	{
 		std::lock_guard<std::mutex> Guard( Peer->Lock );
 		Peer->Closed = true;
@@ -382,15 +404,17 @@ static std::shared_ptr<FWebRtcPeer> ConnectPeer( FURL& ConnectURL, FString& Erro
 	Peer->Addr.sin_family = AF_INET;
 	Peer->Addr.sin_port = htons( Port );
 	PeerHost( *Peer, ConnectURL.Host );
-	// A page has no resolver, it fails at once
-	if( Peer->Resolve && Peer->Resolve->Resolved() && Peer->Resolve->GetError() )
-	{
-		Error = FString::Printf( TEXT("Could not resolve %s"), *ConnectURL.Host );
-		return nullptr;
-	}
 	if( Peer->Resolve )
 		return Peer;
-	return StartDirect( Peer, Error, Relay ) ? Peer : nullptr;
+#if __EMSCRIPTEN__
+	if( !Peer->Addr.sin_addr.s_addr && HostTextDomain( *ConnectURL.Host.Locs() ) )
+	{
+		Peer->Domain = ConnectURL.Host.Locs();
+		Peer->GamePort = ConnectURL.Port;
+		return Peer;
+	}
+#endif
+	return StartDirect( Peer, ConnectURL.Host.Locs(), Error, Relay ) ? Peer : nullptr;
 }
 
 UBOOL UTcpNetDriver::WebRtcConnect( FURL& ConnectURL, FString& Error )
@@ -434,6 +458,31 @@ static void WebRtcSignal( const std::shared_ptr<FWebRtcPeer>& Shared )
 	FWebRtcPeer& Peer = *Shared;
 	try
 	{
+		if( Peer.Domain.Len() )
+		{
+			if( !Peer.Lookup )
+			{
+				Peer.Lookup = WebMasterList();
+				return;
+			}
+			FString Ip, Error;
+			if( !WebMasterDomainDone( Peer.Lookup, Peer.Domain, Peer.GamePort, Ip ) )
+				return;
+			WebMasterRequestFree( Peer.Lookup );
+			Peer.Lookup = nullptr;
+			if( Ip.Len() )
+				Peer.Addr.sin_addr.s_addr = inet_addr( TCHAR_TO_ANSI(*Ip) );
+			if( Peer.Connection )
+				Peer.Connection->RemoteAddr = Peer.Addr;
+			FString Name = Peer.Domain;
+			Peer.Domain = TEXT("");
+			if( !StartDirect( Shared, Name, Error, nullptr ) )
+			{
+				std::lock_guard<std::mutex> Guard( Peer.Lock );
+				Peer.Closed = true;
+			}
+			return;
+		}
 		if( Peer.NeedLookup )
 		{
 			if( !Peer.Lookup )
@@ -533,7 +582,7 @@ static void WebRtcSignal( const std::shared_ptr<FWebRtcPeer>& Shared )
 // Whether WebRtcSignal still has a step to take for the peer
 static bool Signaling( const FWebRtcPeer& Peer )
 {
-	return Peer.SignalId.Len() || !Peer.Answer.empty() || Peer.NeedLookup;
+	return Peer.SignalId.Len() || !Peer.Answer.empty() || Peer.NeedLookup || Peer.Domain.Len();
 }
 
 std::string WebRtcJsonString( const nlohmann::json& Object, const char* Key, size_t Max )
@@ -914,9 +963,8 @@ static void PortTick( UTcpNetDriver* Driver, FWebRtcHost* Host )
 		appMemzero( &Addr, sizeof(Addr) );
 		Addr.sin_family = AF_INET;
 		Addr.sin_port = htons( Request.remotePort );
-		Addr.sin_addr.s_addr = inet_addr( Request.remoteAddress.c_str() );
-		if( Addr.sin_addr.s_addr==INADDR_NONE )
-			continue;
+		// An IPv6 client is known to bans and limits by the stand-in address of its /64
+		Addr.sin_addr.s_addr = WebRtcPeerIp( Request.remoteAddress.c_str() );
 
 		INT Evict;
 		if( !AdmitPeer( Driver, Host, Addr, Request.localUfrag, Evict ) )
@@ -924,16 +972,16 @@ static void PortTick( UTcpNetDriver* Driver, FWebRtcHost* Host )
 		// A peer made while the level switches would die with this driver, the client's ICE checks retry against the next one
 		if( Driver->Notify->NotifyAcceptingConnection()!=ACCEPTC_Accept )
 			continue;
+		LogPeerIp( Request.remoteAddress, Addr );
 
 		const std::string& Ufrag = Request.localUfrag;
-		const std::string& Ip = Request.remoteAddress;
 		std::string Offer =
-			"v=0\r\no=- 0 0 IN IP4 " + Ip + "\r\ns=-\r\nc=IN IP4 " + Ip + "\r\nt=0 0\r\na=ice-options:ice2,trickle\r\n"
+			"v=0\r\no=- 0 0 IN IP4 0.0.0.0\r\ns=-\r\nc=IN IP4 0.0.0.0\r\nt=0 0\r\na=ice-options:ice2,trickle\r\n"
 			"m=application " + std::to_string(Request.remotePort) + " UDP/DTLS/SCTP webrtc-datachannel\r\n"
 			"a=mid:0\r\na=setup:active\r\na=ice-ufrag:" + Ufrag + "\r\na=ice-pwd:" + Ufrag + "\r\n"
 			// The client's certificate is unknown and not checked, any sha-256 value passes the parser
 			"a=fingerprint:sha-256 00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00\r\n"
-			+ WebRtcSdpEnd + WebRtcCandidate( Ip, Request.remotePort );
+			+ WebRtcSdpEnd + WebRtcCandidate( Request.remoteAddress, Request.remotePort );
 
 		auto Peer = std::make_shared<FWebRtcPeer>();
 		Peer->Addr = Addr;
@@ -1060,6 +1108,7 @@ static void HostSocketTick( UTcpNetDriver* Driver, FWebRtcHost* Host )
 		INT Evict;
 		if( !AdmitPeer( Driver, Host, Addr, std::string(), Evict ) )
 			continue;
+		LogPeerIp( Offer.Ip, Addr );
 
 		auto Peer = std::make_shared<FWebRtcPeer>();
 		Peer->Addr = Addr;

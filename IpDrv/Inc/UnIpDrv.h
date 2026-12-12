@@ -87,6 +87,7 @@ public:
 	FResolveInfo( const TCHAR* InHostName )
 	{	
 		debugf( TEXT("Resolving %s..."), InHostName );
+		*HostName = 0;
 
 		// The name can come from a server or an HTTP redirect.
 		if( appStrlen(InHostName) >= ARRAY_COUNT(HostName) )
@@ -317,6 +318,8 @@ struct FWebMasterRequest* WebMasterOffer( const FString& HostId, const FString& 
 UBOOL WebMasterOfferDone( struct FWebMasterRequest* Request, UBOOL& Ok, FString& Sdp, UBOOL& Gone );
 // FindServerSignal on a WebMasterList request, Signal is empty when no row has the id or the list failed
 UBOOL WebMasterLookupDone( struct FWebMasterRequest* Request, const FString& Id, FString& Signal );
+// The IPv4 address of the listed server with this Domain and game port, empty when there is none
+UBOOL WebMasterDomainDone( struct FWebMasterRequest* Request, const FString& Domain, INT Port, FString& Ip );
 void WebMasterRequestFree( struct FWebMasterRequest* Request );
 // The web master's ICE answer: its UDP relay (Host), its TLS relay for a page (TlsHost), the caller's public address (Ip)
 // and a STUN server, the ini's StunServer when it names none. Empty when not given. The strings are valid until the next call.

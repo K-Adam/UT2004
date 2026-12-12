@@ -374,16 +374,8 @@ static void ParseServers( const nlohmann::json& Root, TArray<FServerResponseLine
 					{
 						FString Key = JsonText( P, "key" ), Value = JsonText( P, "value" );
 						// The join URL and favorites take this name as the host
-						if( Key==TEXT("Domain") )
-						{
-#if __EMSCRIPTEN__
-							// A page can't look names up
+						if( Key==TEXT("Domain") && !HostTextDomain( *Value ) )
 							continue;
-#else
-							if( !HostTextDomain( *Value ) )
-								continue;
-#endif
-						}
 						FKeyValuePair& Pair = Server->ServerInfo(Server->ServerInfo.AddZeroed());
 						Pair.Key = Key;
 						Pair.Value = Value;
@@ -412,6 +404,22 @@ UBOOL WebMasterLookupDone( FWebMasterRequest* Request, const FString& Id, FStrin
 	if( Ok )
 		WebMasterParseServers( Body.c_str(), Servers );
 	Signal = FindServerSignal( Servers, Id );
+	return 1;
+}
+
+UBOOL WebMasterDomainDone( FWebMasterRequest* Request, const FString& Domain, INT Port, FString& Ip )
+{
+	UBOOL Ok;
+	std::string Body;
+	if( !WebMasterRequestDone( Request, Ok, Body ) )
+		return 0;
+	TArray<FServerResponseLine> Servers;
+	if( Ok )
+		WebMasterParseServers( Body.c_str(), Servers );
+	Ip = TEXT("");
+	for( INT i=0; i<Servers.Num() && !Ip.Len(); i++ )
+		if( Servers(i).Port==Port && IsDottedQuad( *Servers(i).IP ) && Servers(i).IP!=TEXT("0.0.0.0") && GetServerDetail( Servers(i).ServerInfo, TEXT("Domain") )==Domain )
+			Ip = Servers(i).IP;
 	return 1;
 }
 

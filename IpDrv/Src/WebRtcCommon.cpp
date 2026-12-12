@@ -164,11 +164,9 @@ UBOOL WebRtcClientDetails( FURL& ConnectURL, FString& Error, INT& Port, FString&
 	return 1;
 }
 
-// Makes up the client's ufrag and the answer of the server at Addr
-void WebRtcDirectAnswer( const sockaddr_in& Addr, const FString& Fingerprint, std::string& Ufrag, std::string& Answer )
+// Makes up the client's ufrag and the answer of the server at Host, an address or a name the ICE library or the browser looks up
+void WebRtcDirectAnswer( const std::string& Host, INT Port, const FString& Fingerprint, std::string& Ufrag, std::string& Answer )
 {
-	INT Port = ntohs( Addr.sin_port );
-	std::string Ip = TCHAR_TO_ANSI( *IpString(Addr.sin_addr) );
 	std::string Fp = TCHAR_TO_ANSI( *Fingerprint );
 
 	static const char Chars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -178,12 +176,12 @@ void WebRtcDirectAnswer( const sockaddr_in& Addr, const FString& Fingerprint, st
 		Ufrag += Chars[Random() % (sizeof(Chars)-1)];
 
 	Answer =
-		"v=0\r\no=- 0 0 IN IP4 " + Ip + "\r\ns=-\r\nt=0 0\r\na=ice-lite\r\n"
+		"v=0\r\no=- 0 0 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\na=ice-lite\r\n"
 		"m=application " + std::to_string(Port) + " UDP/DTLS/SCTP webrtc-datachannel\r\n"
-		"c=IN IP4 " + Ip + "\r\na=mid:0\r\na=ice-options:ice2\r\n"
+		"c=IN IP4 0.0.0.0\r\na=mid:0\r\na=ice-options:ice2\r\n"
 		"a=ice-ufrag:" + Ufrag + "\r\na=ice-pwd:" + Ufrag + "\r\n"
 		"a=fingerprint:sha-256 " + Fp + "\r\na=setup:passive\r\n"
-		+ WebRtcSdpEnd + WebRtcCandidate( Ip, Port );
+		+ WebRtcSdpEnd + WebRtcCandidate( Host, Port );
 }
 
 void WebRtcServerConnection( UTcpNetDriver* Driver, FWebRtcPeer* Peer, sockaddr_in& Addr, UWebRtcConnection*& Connection, const FURL& ConnectURL )
