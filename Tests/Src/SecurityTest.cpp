@@ -2065,8 +2065,10 @@ TEST( Security, PackageServerServesOnlyPackages )
 		Level = Level.Mid( i+1 );
 	std::string Name = TCHAR_TO_ANSI( *Level.Caps() );
 	Name.replace( Name.find( '.' ), 1, "%2e" );
-	std::string Map = Get( Name + ".uz2" );
+	// A proxy in front may serve under a folder, and a web page needs the header to read the reply.
+	std::string Map = Get( "ut/" + Name + ".uz2" );
 	ASSERT_EQ( 0u, Map.find( "HTTP/1.1 200" ) );
+	EXPECT_NE( std::string::npos, Map.find( "Access-Control-Allow-Origin: *" ) );
 	FString Packed = GSys->CachePath * TEXT("PackageServerTest");
 	FArchive* Ar = GFileManager->CreateFileWriter( *(Packed + COMPRESSED_EXTENSION) );
 	ASSERT_TRUE( Ar );

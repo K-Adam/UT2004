@@ -123,6 +123,8 @@ static UBOOL Answer( FPackageClient& Client )
 		while( *End && *End!=' ' && *End!='\r' && *End!='\n' )
 			End++;
 		FString Name = PercentDecode( Request + 5, End );
+		// A proxy in front may serve under a folder.
+		Name = Name.Mid( Name.InStr( TEXT("/"), 1 ) + 1 );
 		for( INT i=0; i<Driver->MasterMap->List.Num() && !File.Len(); i++ )
 		{
 			const FPackageInfo& Info = Driver->MasterMap->List(i);
@@ -139,7 +141,7 @@ static UBOOL Answer( FPackageClient& Client )
 	if( Client.File )
 	{
 		Client.FileLeft = Client.File->TotalSize();
-		Head = FString::Printf( TEXT("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %i\r\nConnection: close\r\n\r\n"), Client.FileLeft );
+		Head = FString::Printf( TEXT("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %i\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n"), Client.FileLeft );
 	}
 	else
 		Head = TEXT("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
@@ -281,7 +283,8 @@ void PackageServerStart( UNetDriver* Driver )
 
 	// Kept out of the ini, the address is found again at each start.
 	UDownload* Redirect = (UDownload*)UHTTPDownload::StaticClass()->GetDefaultObject();
-	Redirect->DownloadParams = Port==80 ? FString::Printf( TEXT("http://%s/"), *Host ) : FString::Printf( TEXT("http://%s:%i/"), *Host, Port );
+	// A full address is for a proxy in front, which this server knows nothing of.
+	Redirect->DownloadParams = Host.InStr( TEXT("://") )>=0 ? Host : Port==80 ? FString::Printf( TEXT("http://%s/"), *Host ) : FString::Printf( TEXT("http://%s:%i/"), *Host, Port );
 	Redirect->UseCompression = 1;
 	debugf( NAME_Init, TEXT("Package server: %s"), *Redirect->DownloadParams );
 	unguard;
@@ -301,7 +304,7 @@ void PackageServerTick( UNetDriver* Driver )
 		INT Same = 0;
 		for( INT i=0; i<GServer.Clients.Num(); i++ )
 			Same += GServer.Clients(i).Addr==Addr;
-		if( GServer.Clients.Num()>=MAX_CLIENTS || Same>=MAX_CLIENTS_PER_ADDR || !SetNonBlocking( Socket ) )
+		if( GServer.Clients.Num()>=MAX_CLIENTS || (Same>=MAX_CLIENTS_PER_ADDR && !PrivateHost( IpString( From.sin_addr ) )) || !SetNonBlocking( Socket ) )
 		{
 			closesocket( Socket );
 			continue;

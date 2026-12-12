@@ -65,6 +65,8 @@ A dedicated server is `UCC server DM-Rankin` (`ucc-bin` on Linux, and `UT2004.ap
 
 Players download the packages they lack over the game connection, which is slow. With `bEnabled=True` under `[IpDrv.PackageServer]` in `UT2004.ini` the server also answers HTTP on `ListenPort` (default 80) with those packages compressed, and tells clients to download from it, overriding `RedirectToURL`. It serves nothing else. Behind a router, forward that TCP port and set `Host` to the public address or name. A port under 1024 needs root on Linux.
 
+Web players can only download over HTTPS, from the package server or a `RedirectToURL` of your own. Put a TLS reverse proxy in front of the package server and set `Host` to its full address, for example `Host=https://files.example.com/`. Retail clients read that address as plain HTTP on port 80, so keep the package server reachable there under the same path.
+
 The web page is served from any static host, for example `python -m http.server 8000 -d build/web`.
 
 The web page starts what its address names after the `#`:
