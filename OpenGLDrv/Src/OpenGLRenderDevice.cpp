@@ -352,6 +352,10 @@ UBOOL UOpenGLRenderDevice::InitContext()
 	SupportsDXT35		= S3TC || (SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt3") && SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt5"));
 	SupportsFloatTargets = SDL_GL_ExtensionSupported("GL_EXT_color_buffer_float");
 	DynamicVertexBuffer.MapRanges = DynamicIndexBuffer.MapRanges = !strstr((const ANSICHAR*)glGetString(GL_RENDERER),"ANGLE");
+	UBOOL AngleMetal = strstr((const ANSICHAR*)glGetString(GL_RENDERER),"ANGLE Metal") != NULL;
+	RestartLists = !AngleMetal;
+	// ANGLE on Metal makes a full window pass into samples several times slower, phones resolve them on chip for free.
+	SingleSampledPost = AngleMetal;
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE,&MaxTextureSize);
 	MaxAnisotropy = 1;
 	if( SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic") )
@@ -407,10 +411,6 @@ UBOOL UOpenGLRenderDevice::InitContext()
 	glPixelStorei(GL_PACK_ALIGNMENT,1);
 	glEnable(GL_DEPTH_TEST);
 	glEnable(GL_SCISSOR_TEST);
-#ifndef __EMSCRIPTEN__
-	// WebGL 2 always restarts at the highest index and refuses the enum. Without it ANGLE checks each draw's indices for that value.
-	glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
-#endif
 	// Attributes a stream lacks read these, D3D treats missing vertex colours as white.
 	glVertexAttrib4f(GLA_Diffuse,1.f,1.f,1.f,1.f);
 	glVertexAttrib4f(GLA_Specular,1.f,1.f,1.f,1.f);
