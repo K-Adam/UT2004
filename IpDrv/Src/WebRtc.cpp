@@ -58,6 +58,9 @@ struct FWebRtcPeer
 	bool NeedLookup = false, LookedUp = false;
 	// A page's join by port and fingerprint waits for the web master's ICE servers with the answer it made up
 	std::string Answer;
+	// A host given by name is looked up off the game thread. A Fingerprint left means the direct offer waits for it.
+	FResolveInfo* Resolve = nullptr;
+	FString Fingerprint;
 	// The web master's offer this peer still owes its answer to
 	std::string AnswerId;
 	// A client's new peer for a connection whose own died or went silent. It sends the connection's secret until the
@@ -71,6 +74,13 @@ struct FWebRtcPeer
 	bool Opened = false, Closed = false;
 	// The game thread's side of Inbox, swapped with it each tick
 	std::deque<rtc::binary> Drain;
+
+	// The lookup thread still writes to one that has not finished, so that one is left to leak
+	~FWebRtcPeer()
+	{
+		if( Resolve && Resolve->Resolved() )
+			delete Resolve;
+	}
 };
 
 struct FWebRtcHost
@@ -286,25 +296,21 @@ static void OfferDirect( const std::shared_ptr<FWebRtcPeer>& Peer, rtc::Configur
 	Peer->Answer.clear();
 }
 
-// Starts a client peer for the WebRTC details in the URL, null with Error set when that fails.
-// A signaled peer gets its connection in WebRtcSignal, the library takes the STUN server only when it creates one.
-static std::shared_ptr<FWebRtcPeer> ConnectPeer( FURL& ConnectURL, FString& Error, const FWebMasterTurn* Relay = nullptr )
+// A numeric host is the address. A name is looked up on its own thread, a slow resolver would stall the game.
+static void PeerHost( FWebRtcPeer& Peer, const FString& Host )
 {
-	auto Peer = std::make_shared<FWebRtcPeer>();
-	Peer->CreatedTime = appSeconds();
-	Peer->Name = HostTextSignalId( *ConnectURL.Host );
-	if( WebRtcSignalSetup( ConnectURL, Peer->SignalId, Peer->Addr ) )
-		return Peer;
-	if( Peer->Name.Len() )
-	{
-		appMemzero( &Peer->Addr, sizeof(Peer->Addr) );
-		Peer->Addr.sin_family = AF_INET;
-		Peer->Addr.sin_port = htons( ConnectURL.Port );
-		Peer->NeedLookup = true;
-		return Peer;
-	}
-	if( !WebRtcClientSetup( ConnectURL, Error, Peer->Addr, Peer->Ufrag, Peer->Answer ) )
-		return nullptr;
+	DWORD Numeric = inet_addr( TCHAR_TO_ANSI(*Host) );
+	if( Numeric != INADDR_NONE )
+		Peer.Addr.sin_addr.s_addr = Numeric;
+	else if( !HostTextSignalSuffix( *Host ) )
+		Peer.Resolve = new FResolveInfo( *Host );
+}
+
+// Offers to the server at the peer's address, which answers with what WebRtcDirectAnswer made up
+static UBOOL StartDirect( const std::shared_ptr<FWebRtcPeer>& Peer, FString& Error, const FWebMasterTurn* Relay )
+{
+	WebRtcDirectAnswer( Peer->Addr, Peer->Fingerprint, Peer->Ufrag, Peer->Answer );
+	Peer->Fingerprint = TEXT("");
 	// A page has no other way out of a network that only lets TLS through, so its peer waits in WebRtcSignal for the web master's relay
 #if !__EMSCRIPTEN__
 	try
@@ -316,10 +322,75 @@ static std::shared_ptr<FWebRtcPeer> ConnectPeer( FURL& ConnectURL, FString& Erro
 		Error = FString::Printf( TEXT("WebRTC connect failed: %s"), *FString(E.what()) );
 		debugf( TEXT("%s"), *Error );
 		ClosePeer( Peer );
-		return nullptr;
+		return 0;
 	}
 #endif
-	return Peer;
+	return 1;
+}
+
+// Takes the address of a peer whose host was a name. A direct peer offers then, a signaled one went on meanwhile.
+static void ResolvePeer( const std::shared_ptr<FWebRtcPeer>& Peer )
+{
+	FResolveInfo* Info = Peer->Resolve;
+	if( !Info->Resolved() )
+		return;
+	Peer->Resolve = nullptr;
+	UBOOL Found = !Info->GetError();
+	if( Found )
+	{
+		Peer->Addr.sin_addr = Info->GetAddr();
+		debugf( TEXT("Resolved %s (%s)"), Info->GetHostName(), *IpString(Info->GetAddr()) );
+		// A server's script may reach its own server, which is told apart by this address
+		if( Peer->Connection )
+			Peer->Connection->RemoteAddr = Peer->Addr;
+	}
+	else
+		debugf( TEXT("WebRTC: %s"), Info->GetError() );
+	delete Info;
+	FString Error;
+	if( Peer->Fingerprint.Len() && (!Found || !StartDirect( Peer, Error, nullptr )) )
+	{
+		std::lock_guard<std::mutex> Guard( Peer->Lock );
+		Peer->Closed = true;
+	}
+}
+
+// Starts a client peer for the WebRTC details in the URL, null with Error set when that fails.
+// A signaled peer gets its connection in WebRtcSignal, the library takes the STUN server only when it creates one.
+static std::shared_ptr<FWebRtcPeer> ConnectPeer( FURL& ConnectURL, FString& Error, const FWebMasterTurn* Relay = nullptr )
+{
+	auto Peer = std::make_shared<FWebRtcPeer>();
+	Peer->CreatedTime = appSeconds();
+	Peer->Name = HostTextSignalId( *ConnectURL.Host );
+	if( WebRtcSignalSetup( ConnectURL, Peer->SignalId, Peer->Addr ) )
+	{
+		PeerHost( *Peer, ConnectURL.Host );
+		return Peer;
+	}
+	if( Peer->Name.Len() )
+	{
+		appMemzero( &Peer->Addr, sizeof(Peer->Addr) );
+		Peer->Addr.sin_family = AF_INET;
+		Peer->Addr.sin_port = htons( ConnectURL.Port );
+		Peer->NeedLookup = true;
+		return Peer;
+	}
+	INT Port;
+	if( !WebRtcClientDetails( ConnectURL, Error, Port, Peer->Fingerprint ) )
+		return nullptr;
+	appMemzero( &Peer->Addr, sizeof(Peer->Addr) );
+	Peer->Addr.sin_family = AF_INET;
+	Peer->Addr.sin_port = htons( Port );
+	PeerHost( *Peer, ConnectURL.Host );
+	// A page has no resolver, it fails at once
+	if( Peer->Resolve && Peer->Resolve->Resolved() && Peer->Resolve->GetError() )
+	{
+		Error = FString::Printf( TEXT("Could not resolve %s"), *ConnectURL.Host );
+		return nullptr;
+	}
+	if( Peer->Resolve )
+		return Peer;
+	return StartDirect( Peer, Error, Relay ) ? Peer : nullptr;
 }
 
 UBOOL UTcpNetDriver::WebRtcConnect( FURL& ConnectURL, FString& Error )
@@ -1080,6 +1151,8 @@ void UTcpNetDriver::WebRtcTick()
 	for( INT i=(INT)Host->Peers.size()-1; i>=0 && WebRtc; i-- )
 	{
 		std::shared_ptr<FWebRtcPeer> Peer = Host->Peers[i];
+		if( Peer->Resolve )
+			ResolvePeer( Peer );
 		if( Signaling( *Peer ) )
 			WebRtcSignal( Peer );
 		if( !Peer->AnswerId.empty() )
@@ -1099,7 +1172,9 @@ void UTcpNetDriver::WebRtcTick()
 			Opened = Peer->Opened;
 			Closed = Peer->Closed;
 		}
-		if( Closed && Inbox.empty() && !Peer->HostGone && WebRtcOfferAgain( this, Peer->Connection, Peer->CreatedTime ) && WebRtcSignalSetup( Peer->Connection->URL, Peer->SignalId, Peer->Addr ) )
+		// The address a name resolved to stays
+		sockaddr_in Unused;
+		if( Closed && Inbox.empty() && !Peer->HostGone && WebRtcOfferAgain( this, Peer->Connection, Peer->CreatedTime ) && WebRtcSignalSetup( Peer->Connection->URL, Peer->SignalId, Unused ) )
 		{
 			debugf( NAME_DevNet, TEXT("WebRTC: no connection through the web master yet, offering again") );
 			ClosePeer( Peer );

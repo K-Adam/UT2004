@@ -66,7 +66,8 @@ UBOOL WebRtcSignalSetup( FURL& ConnectURL, FString& Id, sockaddr_in& Addr )
 	Addr.sin_family = AF_INET;
 	Addr.sin_port = htons( ConnectURL.Port );
 	// inet_addr gives a name the broadcast address
-	Addr.sin_addr.s_addr = HostTextSignal( *ConnectURL.Host ) ? 0 : inet_addr( TCHAR_TO_ANSI(*ConnectURL.Host) );
+	DWORD Numeric = inet_addr( TCHAR_TO_ANSI(*ConnectURL.Host) );
+	Addr.sin_addr.s_addr = Numeric==INADDR_NONE ? 0 : Numeric;
 	return 1;
 }
 
@@ -147,29 +148,26 @@ UBOOL WebRtcAnswerQuery( FWebRtcPeer* Peer, INT& Queries, const BYTE* Data, INT 
 	return 1;
 }
 
-// Reads the server's details from the URL and makes up the client's ufrag and the server's answer.
-UBOOL WebRtcClientSetup( FURL& ConnectURL, FString& Error, sockaddr_in& Addr, std::string& Ufrag, std::string& Answer )
+// Reads the server's WebRTC port and fingerprint from the URL
+UBOOL WebRtcClientDetails( FURL& ConnectURL, FString& Error, INT& Port, FString& Fingerprint )
 {
 	// The server browser adds the details the server advertises, a typed address needs ?WebRTC=<port>,<fingerprint>
 	FString Details = ConnectURL.GetOption( TEXT("WebRTC="), TEXT("") );
-	FString PortText, Fingerprint;
+	FString PortText;
 	if( !Details.Split( TEXT(","), &PortText, &Fingerprint ) || appAtoi(*PortText)<=0 || appAtoi(*PortText)>65535 || !ValidFingerprint(Fingerprint) )
 	{
 		Error = TEXT("This server has no WebRTC details. Join it from the server browser or add ?WebRTC=<port>,<fingerprint>");
 		debugf( TEXT("WebRTC: %s"), *Error );
 		return 0;
 	}
-	INT Port = appAtoi( *PortText );
+	Port = appAtoi( *PortText );
+	return 1;
+}
 
-	appMemzero( &Addr, sizeof(Addr) );
-	Addr.sin_family = AF_INET;
-	Addr.sin_port = htons(Port);
-	FString ResolveError;
-	if( !IpResolve( TCHAR_TO_ANSI(*ConnectURL.Host), Addr.sin_addr, ResolveError ) )
-	{
-		Error = FString::Printf( TEXT("Could not resolve %s"), *ConnectURL.Host );
-		return 0;
-	}
+// Makes up the client's ufrag and the answer of the server at Addr
+void WebRtcDirectAnswer( const sockaddr_in& Addr, const FString& Fingerprint, std::string& Ufrag, std::string& Answer )
+{
+	INT Port = ntohs( Addr.sin_port );
 	std::string Ip = TCHAR_TO_ANSI( *IpString(Addr.sin_addr) );
 	std::string Fp = TCHAR_TO_ANSI( *Fingerprint );
 
@@ -186,13 +184,12 @@ UBOOL WebRtcClientSetup( FURL& ConnectURL, FString& Error, sockaddr_in& Addr, st
 		"a=ice-ufrag:" + Ufrag + "\r\na=ice-pwd:" + Ufrag + "\r\n"
 		"a=fingerprint:sha-256 " + Fp + "\r\na=setup:passive\r\n"
 		+ WebRtcSdpEnd + WebRtcCandidate( Ip, Port );
-	return 1;
 }
 
 void WebRtcServerConnection( UTcpNetDriver* Driver, FWebRtcPeer* Peer, sockaddr_in& Addr, UWebRtcConnection*& Connection, const FURL& ConnectURL )
 {
 	Driver->ServerConnection = Connection = new UWebRtcConnection( Driver, Peer, Addr, USOCK_Pending, ConnectURL );
-	debugf( NAME_DevNet, TEXT("Game client over WebRTC to %s"), *IpString(Addr.sin_addr,ntohs(Addr.sin_port)) );
+	debugf( NAME_DevNet, TEXT("Game client over WebRTC to %s:%i"), *ConnectURL.Host, ntohs(Addr.sin_port) );
 	Driver->ServerConnection->CreateChannel( CHTYPE_Control, 1, 0 );
 }
 

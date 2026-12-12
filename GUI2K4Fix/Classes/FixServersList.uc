@@ -19,16 +19,62 @@ static function string WebRtcDetails( GameInfo.ServerResponseLine s )
 	return ServerDetail(s, "WebRTC");
 }
 
+static function SetServerDetail( out GameInfo.ServerResponseLine s, string Key, string Value )
+{
+	local int i;
+
+	for ( i = 0; i < s.ServerInfo.Length && s.ServerInfo[i].Key != Key; i++ );
+	s.ServerInfo.Length = Max(s.ServerInfo.Length, i + 1);
+	s.ServerInfo[i].Key = Key;
+	s.ServerInfo[i].Value = Value;
+}
+
 // The host to join and to keep a favorite by. The list only carries a domain the web master checked against the address.
-// A host on the web master's socket is joined through its id, which needs the address.
 static function string JoinHost( GameInfo.ServerResponseLine s )
 {
 	local string Domain;
 
 	Domain = ServerDetail(s, "Domain");
-	if ( Domain == "" || Left(WebRtcDetails(s), 7) ~= "signal:" )
+	if ( Domain == "" )
 		return s.IP;
 	return Domain;
+}
+
+// The web master's list can come after other masters' rows. Their domains then come with index -1, which this copies
+// into the rows and returns true for. A ping reply for a row keeps the row's domain.
+static function bool TakeDomain( out array<GameInfo.ServerResponseLine> Rows, int i, out GameInfo.ServerResponseLine s )
+{
+	local int j;
+	local string Domain;
+	local GameInfo.ServerResponseLine Row;
+
+	Domain = ServerDetail(s, "Domain");
+	if ( i < 0 )
+	{
+		if ( Domain == "" )
+			return false;
+		for ( j = 0; j < Rows.Length; j++ )
+			if ( Rows[j].IP == s.IP && Rows[j].Port == s.Port )
+			{
+				Row = Rows[j];
+				SetServerDetail(Row, "Domain", Domain);
+				Rows[j] = Row;
+			}
+		return true;
+	}
+	if ( Domain == "" && i < Rows.Length && Rows[i].IP == s.IP && Rows[i].Port == s.Port )
+	{
+		Domain = ServerDetail(Rows[i], "Domain");
+		if ( Domain != "" )
+			SetServerDetail(s, "Domain", Domain);
+	}
+	return false;
+}
+
+function MyReceivedPingInfo( int listid, ServerQueryClient.EPingCause PingCause, GameInfo.ServerResponseLine s )
+{
+	if ( !TakeDomain(Servers, listid, s) )
+		Super.MyReceivedPingInfo(listid, PingCause, s);
 }
 
 function AddFavorite( UT2K4ServerBrowser Browser )

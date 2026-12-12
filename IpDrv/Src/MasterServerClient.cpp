@@ -863,11 +863,22 @@ public:
 				if( Client->Query(i).Key == TEXT("gametype") && Client->Query(i).QueryType == QT_Equals )
 					GameType = Client->Query(i).Value;
 			TArray<FServerResponseLine> Listable;
+			PTRINT Link = Client->MSLinkPtr;
+			INT Id = QueryId;
 			for( INT i=0; i<Servers.Num(); i++ )
 			{
+				FString Key = FString::Printf( TEXT("%s:%i"), *Servers(i).IP, Servers(i).Port );
 				FString Domain = GetServerDetail( Servers(i).ServerInfo, TEXT("Domain") );
-				if( Domain.Len() )
-					Domains.Set( *FString::Printf( TEXT("%s:%i"), *Servers(i).IP, Servers(i).Port ), *Domain );
+				if( !Domain.Len() )
+					continue;
+				Domains.Set( *Key, *Domain );
+				// Another master's row went to script before this list came. Script takes a reply for no row as an update.
+				if( Listed.Find( *Key ) )
+				{
+					Client->delegateOnReceivedPingInfo( -1, PC_Unknown, Servers(i) );
+					if( Client->MSLinkPtr!=Link || ((FMasterServerClientLink*)Link)->QueryId!=Id )
+						return 0;
+				}
 			}
 			for( INT i=0; i<Servers.Num(); i++ )
 				if( (!GameType.Len() || Servers(i).GameType == GameType)
