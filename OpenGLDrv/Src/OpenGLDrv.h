@@ -502,7 +502,8 @@ class UOpenGLRenderDevice : public URenderDevice
 			SupportsDXT35,
 			SupportsFloatTargets,
 			ParallelCompile,
-			ProgramBinaries;
+			ProgramBinaries,
+			RestartLists;
 	INT		MaxTextureSize,
 			MaxAnisotropy,
 			MaxSamples;
@@ -620,7 +621,8 @@ class UOpenGLRenderDevice : public URenderDevice
 		UBOOL			Instanced;
 		INT				BoneFirst;		// The palette bound to OGL_BONE_UNIT.
 		UBOOL			Attributes[GLA_Max],
-						BlackDiffuse;
+						BlackDiffuse,
+						PrimitiveRestart;
 		FOpenGLSceneBlock	Scene;
 		UBOOL			Valid;
 	} GL;

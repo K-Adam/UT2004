@@ -998,6 +998,19 @@ void FOpenGLRenderInterface::Draw(EPrimitiveType PrimitiveType,INT FirstIndex,IN
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,CurrentState->IndexBuffer);
 		RenDev->GL.ElementBuffer = CurrentState->IndexBuffer;
 	}
+#ifndef __EMSCRIPTEN__
+	// WebGL 2 always restarts at the highest index and refuses the enum. Without restart ANGLE on D3D11 widens
+	// 16 bit indices, with it ANGLE on Metal scans the indices of every list.
+	UBOOL Restart = Mode == GL_TRIANGLE_STRIP || Mode == GL_TRIANGLE_FAN || RenDev->RestartLists;
+	if( Indexed && RenDev->GL.PrimitiveRestart != Restart )
+	{
+		if( Restart )
+			glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+		else
+			glDisable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+		RenDev->GL.PrimitiveRestart = Restart;
+	}
+#endif
 	FOpenGLMaterialState& M = CurrentState->Material;
 	// Only the perspective world's depth feeds the post process, flat labels and the HUD go to the overlay.
 	UBOOL DepthPass = M.DepthPass && InWorld && !S->RenderTarget && S->CameraToScreen.M[2][3] == 1.f;
