@@ -205,8 +205,11 @@ void FOpenGLRenderInterface::EndWorld()
 	FLOAT Gamma = ParseParam(appCmdLine(),TEXT("NOGAMMA")) ? 1.f : Viewport->GetOuterUClient()->Gamma;
 	RenDev->PostProcess(ViewValid,ViewCameraToScreen,Light,Gamma,ViewValid && RenDev->DepthOfField ? PickFocus() : 0.f,
 		ViewValid && RenDev->VolumetricFog ? PickFogLights() : NULL,BlastWaves);
+	FOpenGLFramebuffer& Scene = RenDev->Scene;
 	if( OverlayUsed )
-		RenDev->DrawFullscreen(RenDev->OverlayProgram,RenDev->Scene.DrawFramebuffer(),RenDev->Scene.Width,RenDev->Scene.Height,RenDev->Overlay.Texture,0,0,1);
+		RenDev->DrawFullscreen(RenDev->OverlayProgram,RenDev->PostFramebuffer(),Scene.Width,Scene.Height,RenDev->Overlay.Texture,0,0,1);
+	if( RenDev->PostFramebuffer() != Scene.DrawFramebuffer() )
+		RenDev->DrawFullscreen(RenDev->CopyProgram,Scene.MultisampleFramebuffer,Scene.Width,Scene.Height,Scene.Texture);
 	OverlayUsed = 0;
 	WorldLights.Empty();
 	Clear(0,FColor(0,0,0),1,1.f,0,0);

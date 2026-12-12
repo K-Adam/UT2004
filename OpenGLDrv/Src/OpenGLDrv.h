@@ -456,7 +456,7 @@ enum EOpenGLHeat { HEAT_None, HEAT_Hot, HEAT_Lava };
 #define HEAT_BLASTS 4
 
 // A colour texture with optional depth and stencil and extra colour textures, the world's reflection and albedo.
-// With multisampling the drawing goes to separate buffers that Resolve copies into the textures.
+// With multisampling most drawing goes to separate buffers that Resolve copies into the textures.
 struct FOpenGLFramebuffer
 {
 	GLuint	Framebuffer,
@@ -503,7 +503,8 @@ class UOpenGLRenderDevice : public URenderDevice
 			SupportsFloatTargets,
 			ParallelCompile,
 			ProgramBinaries,
-			RestartLists;
+			RestartLists,
+			SingleSampledPost;
 	INT		MaxTextureSize,
 			MaxAnisotropy,
 			MaxSamples;
@@ -665,6 +666,8 @@ class UOpenGLRenderDevice : public URenderDevice
 	// Covers the framebuffer with Program. Unit 2 is the depth texture, the others sample linearly.
 	// Over lays premultiplied alpha over.
 	void DrawFullscreen(GLuint Program,GLuint Framebuffer,INT Width,INT Height,GLuint Texture0,GLuint Texture1 = 0,GLuint Depth = 0,UBOOL Over = 0,GLuint Texture3 = 0,GLuint Texture4 = 0,GLuint Texture5 = 0,GLuint Texture6 = 0,GLuint Texture7 = 0);
+	// The post passes draw here, and when it is not Scene's multisampled buffer, EndWorld copies the result into it.
+	GLuint PostFramebuffer() const { return SingleSampledPost ? Scene.Framebuffer : Scene.DrawFramebuffer(); }
 	void PostProcess(UBOOL ViewValid,const FMatrix& CameraToScreen,const FPlane& Light,FLOAT Gamma,FLOAT FocusDistance,const FOpenGLFogLights* Fog,const FPlane* Blasts);
 	void FlushShadows();
 	void CreateFramebuffer(FOpenGLFramebuffer& F,INT Width,INT Height,INT Samples,GLenum Format = GL_RGBA8,UBOOL HasDepth = 1,INT Extra = 0);

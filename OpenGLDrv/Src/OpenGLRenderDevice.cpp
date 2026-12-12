@@ -352,7 +352,10 @@ UBOOL UOpenGLRenderDevice::InitContext()
 	SupportsDXT35		= S3TC || (SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt3") && SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt5"));
 	SupportsFloatTargets = SDL_GL_ExtensionSupported("GL_EXT_color_buffer_float");
 	DynamicVertexBuffer.MapRanges = DynamicIndexBuffer.MapRanges = !strstr((const ANSICHAR*)glGetString(GL_RENDERER),"ANGLE");
-	RestartLists = !strstr((const ANSICHAR*)glGetString(GL_RENDERER),"ANGLE Metal");
+	UBOOL AngleMetal = strstr((const ANSICHAR*)glGetString(GL_RENDERER),"ANGLE Metal") != NULL;
+	RestartLists = !AngleMetal;
+	// ANGLE on Metal makes a full window pass into samples several times slower, phones resolve them on chip for free.
+	SingleSampledPost = AngleMetal;
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE,&MaxTextureSize);
 	MaxAnisotropy = 1;
 	if( SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic") )
