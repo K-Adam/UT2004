@@ -8,9 +8,26 @@
 #include "UnIpDrv.h"
 #include "UnTcpNetDriver.h"
 
-// Advertises the WebRTC port and fingerprint as a server detail. Script rebuilds ServerInfo on every refresh, so each sender adds it again.
-static UBOOL AddWebRtcDetails( AActor* Actor, TArray<FKeyValuePair>& ServerInfo )
+// The name the admin declares for this server, empty when none or when it is no usable name
+static FString ServerDomain()
 {
+	FString Domain;
+	GConfig->GetString( TEXT("IpDrv.MasterServerLink"), TEXT("ServerDomain"), Domain );
+	Domain = Domain.Locs();
+	if( !Domain.Len() || HostTextDomain( *Domain ) )
+		return Domain;
+	static UBOOL Logged;
+	if( !Logged )
+		GWarn->Logf( TEXT("MasterServerUplink: ServerDomain %s is not a host name of at most 64 characters, not advertised"), *Domain );
+	Logged = 1;
+	return FString();
+}
+
+// Advertises the domain, and the WebRTC port and fingerprint, as server details. Script rebuilds ServerInfo on every refresh,
+// so each sender adds them again.
+static UBOOL AddOwnDetails( AActor* Actor, TArray<FKeyValuePair>& ServerInfo )
+{
+	SetServerDetail( ServerInfo, TEXT("Domain"), ServerDomain() );
 	UTcpNetDriver* NetDriver = Cast<UTcpNetDriver>( Actor->XLevel->NetDriver );
 	if( !NetDriver || !NetDriver->WebRtcDetails.Len() )
 		return 0;
@@ -847,7 +864,7 @@ void FMasterServerUplinkLink::CheckRefresh()
 		// The script port is the URL port, the query interface follows the socket's actual port.
 		FServerResponseLine WebState = Actor->ServerState;
 		WebState.Port = NetDriver->GetSocketData().Port;
-		if( Actor->DoUplink && ListedDetails.Len() && AddWebRtcDetails( Actor, WebState.ServerInfo ) )
+		if( Actor->DoUplink && ListedDetails.Len() && AddOwnDetails( Actor, WebState.ServerInfo ) )
 		{
 			SetServerDetail( WebState.ServerInfo, TEXT("WebRTC"), ListedDetails );
 			WebMasterAdvertise( WebState );
@@ -884,7 +901,7 @@ void FMasterServerUplinkLink::CheckRefresh()
 
 			unguard;
 
-			AddWebRtcDetails( Actor, Actor->ServerState.ServerInfo );
+			AddOwnDetails( Actor, Actor->ServerState.ServerInfo );
 			for( INT i=0; i<Connections.Num(); i++ )
 				Connections(i)->SendGameState();
 		}
@@ -979,7 +996,7 @@ void FServerQueryInterface::SendPing( FArchive& ArSend )
 	PingResponse.PlayerInfo.Empty();
 	PingResponse.ServerInfo.Empty();
 	// Browsers learn web support and the join details from the ping, rules only come when a row is clicked
-	AddWebRtcDetails( Uplink->Actor, PingResponse.ServerInfo );
+	AddOwnDetails( Uplink->Actor, PingResponse.ServerInfo );
 	ArSend << PingResponse;
 	ArSend.Flush();
 }
@@ -989,7 +1006,7 @@ void FServerQueryInterface::SendRules( FArchive& ArSend )
 	BYTE Command = QI_Rules;
 
 	TArray<FKeyValuePair>& ServerInfo = Uplink->Actor->ServerState.ServerInfo;
-	AddWebRtcDetails( Uplink->Actor, ServerInfo );
+	AddOwnDetails( Uplink->Actor, ServerInfo );
 	ArSend << Command;
 	for( INT i=0;i<ServerInfo.Num();i++ )
 	{

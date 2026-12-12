@@ -372,9 +372,21 @@ static void ParseServers( const nlohmann::json& Root, TArray<FServerResponseLine
 				for( const nlohmann::json& P : S["info"] )
 					if( P.is_object() && Server->ServerInfo.Num() < MAX_WEB_SERVER_INFO )
 					{
+						FString Key = JsonText( P, "key" ), Value = JsonText( P, "value" );
+						// The join URL and favorites take this name as the host
+						if( Key==TEXT("Domain") )
+						{
+#if __EMSCRIPTEN__
+							// A page can't look names up
+							continue;
+#else
+							if( !HostTextDomain( *Value ) )
+								continue;
+#endif
+						}
 						FKeyValuePair& Pair = Server->ServerInfo(Server->ServerInfo.AddZeroed());
-						Pair.Key = JsonText( P, "key" );
-						Pair.Value = JsonText( P, "value" );
+						Pair.Key = Key;
+						Pair.Value = Value;
 					}
 			// Every host the web master has no address of is listed at 0.0.0.0, which names none of them
 			FString Id = IP==TEXT("0.0.0.0") ? ServerNameId( Server->ServerInfo ) : FString();

@@ -65,14 +65,18 @@ static const ANSICHAR* List =
 	"{\"ip\":\"0.0.0.0\",\"port\":7779,\"info\":[{\"key\":\"WebRTC\",\"value\":\"signal:33333333333333333333333333333333\"}]},"
 	"{\"ip\":\"203.0.113.5\",\"port\":7777,\"info\":[{\"key\":\"Link\",\"value\":\"44444444444444444444444444444444\"},{\"key\":\"WebRTC\",\"value\":\"7779,AB\"}]},"
 	"{\"ip\":\"0.0.0.0\",\"port\":7780,\"info\":[{\"key\":\"Link\\u0000x\",\"value\":\"55555555555555555555555555555555\"},{\"key\":\"WebRTC\",\"value\":\"signal:66666666666666666666666666666666\"}]},"
-	"{\"ip\":\"203.0.113.6\",\"port\":7777,\"name\":\"\\u001b\\u00ff\\u0001\\u0001Red\",\"info\":[]}"
+	"{\"ip\":\"203.0.113.6\",\"port\":7777,\"name\":\"\\u001b\\u00ff\\u0001\\u0001Red\",\"info\":[]},"
+	"{\"ip\":\"203.0.113.7\",\"port\":7777,\"info\":[{\"key\":\"Domain\",\"value\":\"a.com?x\"},{\"key\":\"Domain\",\"value\":\"play.example.com\"}]}"
 	"]}";
 
 TEST( HostText, ListNamesHostsWithoutAnAddress )
 {
 	TArray<FServerResponseLine> Servers;
 	ParseList( List, Servers );
-	ASSERT_EQ( 6, Servers.Num() );
+	ASSERT_EQ( 7, Servers.Num() );
+	// The join URL takes the name as its host, so one that would start another URL part is dropped
+	ASSERT_EQ( 1, Servers(6).ServerInfo.Num() );
+	EXPECT_EQ( 0, appStrcmp( *Servers(6).ServerInfo(0).Value, TEXT("play.example.com") ) );
 	EXPECT_EQ( 0, appStrcmp( *Servers(0).IP, Name ) );
 	EXPECT_EQ( 0, appStrcmp( *Servers(2).IP, TEXT("33333333333333333333333333333333.signal") ) );
 	EXPECT_EQ( 0, appStrcmp( *Servers(3).IP, TEXT("203.0.113.5") ) );

@@ -125,8 +125,9 @@ void UTcpipConnection::LowLevelSend( void* Data, INT Count )
 FString UTcpipConnection::LowLevelGetRemoteAddress()
 {
 	guard(UTcpipConnection::LowLevelGetRemoteAddress);
-	// Favorites and saved admin logins are keyed by this text, and every such host has address 0
-	if( Driver && Driver->ServerConnection==this && HostTextSignal( *URL.Host ) )
+	// Favorites and saved admin logins are keyed by this text. Every host without an address has address 0,
+	// and a server joined by its domain is found again after its address changed.
+	if( Driver && Driver->ServerConnection==this && (HostTextSignal( *URL.Host ) || HostTextDomain( *URL.Host.Locs() )) )
 		return FString::Printf( TEXT("%s:%i"), *URL.Host, URL.Port );
 	return IpString(RemoteAddr.sin_addr,ntohs(RemoteAddr.sin_port));
 	unguard;

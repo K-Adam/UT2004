@@ -50,6 +50,22 @@ class FServerQueryLink : public FUdpLink
 		BYTE PingCause;
 	};
 	TArray<FUnsentPing> UnsentPings;
+	// A favorite kept by its domain is pinged once the name is looked up
+	struct FNamedPing
+	{
+		FResolveInfo* Resolve;
+		INT ServerID, Port;
+		BYTE PingCause, Command;
+		FServerResponseLine CurrentState;
+
+		// The lookup thread still writes to one that has not finished, so that one is left to leak
+		~FNamedPing()
+		{
+			if( Resolve->Resolved() )
+				delete Resolve;
+		}
+	};
+	TArray<FNamedPing> NamedPings;
 
 	void SendCommand( INT i )
 	{
@@ -75,8 +91,36 @@ public:
 		BindPort(InPort);
 		unguard;
 	}
+	void PingNamed( INT ServerID, BYTE PingCause, const FString& Host, INT Port, BYTE Command, FServerResponseLine& CurrentState )
+	{
+		FNamedPing& Ping = NamedPings( NamedPings.AddZeroed() );
+		Ping.Resolve = new FResolveInfo( *Host );
+		Ping.ServerID = ServerID;
+		Ping.Port = Port;
+		Ping.PingCause = PingCause;
+		Ping.Command = Command;
+		Ping.CurrentState = CurrentState;
+	}
 	void Poll()
 	{
+		for( INT i=0; i<NamedPings.Num(); i++ )
+		{
+			FNamedPing& Ping = NamedPings(i);
+			if( !Ping.Resolve->Resolved() )
+				continue;
+			if( Ping.Resolve->GetError() )
+				Refuse( Ping.ServerID, Ping.PingCause );
+			else
+			{
+				FIpAddr Addr;
+				IpGetInt( Ping.Resolve->GetAddr(), Addr.Addr );
+				Addr.Addr = ntohl( Addr.Addr );
+				Addr.Port = Ping.Port;
+				PingServer( Ping.ServerID, Ping.PingCause, Addr, Ping.Command, Ping.CurrentState );
+			}
+			NamedPings.Remove( i-- );
+		}
+
 		while( UnsentPings.Num() )
 		{
 			FUnsentPing Ping = UnsentPings(0);
@@ -254,6 +298,7 @@ public:
 		guard(FServerQueryLink::CancelPings);
 		OutstandingPings.Empty();
 		UnsentPings.Empty();
+		NamedPings.Empty();
 		// A cancelled query through the web master got no answer, so the next click may ask again
 		SignalQueryTimes.Empty();
 		unguard;
@@ -264,7 +309,9 @@ private:
 		FServerResponseLine NewState;
 		ArRecv << NewState;
 			NewState.Ping = Ping;
-		NewState.IP = CurrentState && HostTextSignal( *CurrentState->IP ) ? HostTextCanonical( CurrentState->IP ) : SrcAddr.GetString(0);
+		// A favorite kept by its domain stays keyed by it
+		NewState.IP = CurrentState && HostTextSignal( *CurrentState->IP ) ? HostTextCanonical( CurrentState->IP )
+			: CurrentState && HostTextDomain( *CurrentState->IP.Locs() ) ? CurrentState->IP : SrcAddr.GetString(0);
 		NewState.QueryPort = SrcAddr.Port;
 
 		if( CurrentState )
@@ -304,7 +351,11 @@ private:
 			Actor->delegateOnReceivedPingInfo(OutstandingPings(i).ServerID, OutstandingPings(i).PingCause, NewState );
 		}
 		else
+		{
+			// A LAN reply is the server's own word too
+			SetServerDetail( NewState.ServerInfo, TEXT("Domain"), FString() );
 			Actor->delegateOnReceivedPingInfo( -1, PC_Unknown, NewState );
+		}
 	}
 
 	void OnRulesReply( FArchiveUdpReader& ArRecv, FIpAddr SrcAddr, INT i, FServerResponseLine* CurrentState )
@@ -316,6 +367,9 @@ private:
 			{
 				INT i = NewInfo.AddZeroed();
 				ArRecv << NewInfo(i);
+				// A row's domain is the one the web master checked, the server's own word is not taken for it
+				if( NewInfo(i).Key==TEXT("Domain") )
+					NewInfo.Remove( i );
 			}
 
 			UBOOL HadIP = 0;
@@ -481,6 +535,18 @@ void AServerQueryClient::execPingServer( FFrame& Stack, RESULT_DECL )
 	if( !LinkPtr )
 		return;
 
+	// A favorite typed in by hand may be in any case, and inet_addr gives a name the broadcast address
+	IP = IP.Locs();
+	if( HostTextDomain( *IP ) )
+	{
+		// A server's script may query its own server only, and that one it has the address of
+		if( SandboxedLink( this ) )
+			((FServerQueryLink*)LinkPtr)->Refuse( ServerID, PingCause );
+		else
+			((FServerQueryLink*)LinkPtr)->PingNamed( ServerID, PingCause, IP, Port, Command, CurrentState );
+		return;
+	}
+
 	FIpAddr Addr( *IP, Port );
 	FString Id = HostTextSignalId( *IP );
 	if( IP == TEXT("BROADCAST") )
@@ -586,6 +652,7 @@ class FMasterServerClientLink : public FTcpLink
 	TArray<FServerResponseLine>			Pending;
 	INT									FinishCode;	// -1 while running
 	TMap<FString,UBOOL>					Listed;		// IP:port of every server script got, so each shows once
+	TMap<FString,FString>				Domains;	// IP:port to the domain the web master checked for it
 	// A query started from a script callback may get a link at the old one's address
 	INT									QueryId;
 public:
@@ -639,7 +706,9 @@ public:
 			if( !Listed.Find( *Key ) )
 			{
 				Listed.Set( *Key, 1 );
-				new(New) FServerResponseLine( Servers(i) );
+				// Most servers come from another master, which checks no domain, so a row has the web master's or none
+				FString* Domain = Domains.Find( *Key );
+				SetServerDetail( (new(New) FServerResponseLine( Servers(i) ))->ServerInfo, TEXT("Domain"), Domain ? *Domain : FString() );
 			}
 		}
 		AMasterServerClient* Client = Actor;
@@ -794,6 +863,12 @@ public:
 				if( Client->Query(i).Key == TEXT("gametype") && Client->Query(i).QueryType == QT_Equals )
 					GameType = Client->Query(i).Value;
 			TArray<FServerResponseLine> Listable;
+			for( INT i=0; i<Servers.Num(); i++ )
+			{
+				FString Domain = GetServerDetail( Servers(i).ServerInfo, TEXT("Domain") );
+				if( Domain.Len() )
+					Domains.Set( *FString::Printf( TEXT("%s:%i"), *Servers(i).IP, Servers(i).Port ), *Domain );
+			}
 			for( INT i=0; i<Servers.Num(); i++ )
 				if( (!GameType.Len() || Servers(i).GameType == GameType)
 				&&	(WebOnly || HasServerDetail( Servers(i).ServerInfo, TEXT("WebOnly") ) || !appStrnicmp( *GetServerDetail( Servers(i).ServerInfo, TEXT("WebRTC") ), TEXT("signal:"), 7 )) )

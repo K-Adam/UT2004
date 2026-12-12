@@ -19,6 +19,29 @@ static function string WebRtcDetails( GameInfo.ServerResponseLine s )
 	return ServerDetail(s, "WebRTC");
 }
 
+// The host to join and to keep a favorite by. The list only carries a domain the web master checked against the address.
+// A host on the web master's socket is joined through its id, which needs the address.
+static function string JoinHost( GameInfo.ServerResponseLine s )
+{
+	local string Domain;
+
+	Domain = ServerDetail(s, "Domain");
+	if ( Domain == "" || Left(WebRtcDetails(s), 7) ~= "signal:" )
+		return s.IP;
+	return Domain;
+}
+
+function AddFavorite( UT2K4ServerBrowser Browser )
+{
+	local GameInfo.ServerResponseLine s;
+
+	if ( !IsValid() )
+		return;
+	s = Servers[CurrentListId()];
+	s.IP = JoinHost(s);
+	Browser.OnAddFavorite(s);
+}
+
 function Connect( bool Spectator )
 {
 	local string URL, WebRtc;
@@ -26,7 +49,7 @@ function Connect( bool Spectator )
 	if ( !IsValid() )
 		return;
 
-	URL = PlayerOwner().GetURLProtocol()$"://"$Servers[CurrentListId()].IP$":"$string(Servers[CurrentListId()].Port);
+	URL = PlayerOwner().GetURLProtocol()$"://"$JoinHost(Servers[CurrentListId()])$":"$string(Servers[CurrentListId()].Port);
 	if ( Spectator )
 		URL $= "?SpectatorOnly=1";
 	if ( tp_MyPage.ConnectLAN )

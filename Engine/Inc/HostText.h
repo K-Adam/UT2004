@@ -48,4 +48,27 @@ inline FString HostTextCanonical( const FString& Host )
 	return Id.Len() ? Id + TEXT(".signal") : Host;
 }
 
+// A DNS name a server may declare and a client may join by. It goes into join URLs, favorites and the sandbox's folder
+// names, so it is lowercase, has no character that starts another URL part and is no longer than a folder name may be.
+// The last label starts with a letter, which keeps out the numeric spellings inet_addr reads as an address.
+inline UBOOL HostTextDomain( const TCHAR* Host )
+{
+	INT Len = appStrlen( Host ), LastLabel = 0;
+	if( Len<3 || Len>64 || HostTextSignalSuffix( Host ) )
+		return 0;
+	for( INT i=0; i<Len; i++ )
+	{
+		TCHAR C = Host[i];
+		if( C=='.' )
+		{
+			if( i==LastLabel || i==Len-1 )
+				return 0;
+			LastLabel = i+1;
+		}
+		else if( !((C>='a' && C<='z') || (C>='0' && C<='9') || C=='-') )
+			return 0;
+	}
+	return LastLabel>0 && Host[LastLabel]>='a' && Host[LastLabel]<='z';
+}
+
 #endif
