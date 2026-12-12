@@ -89,7 +89,57 @@ bool FInstall::Fail(const char* Fmt)
     return false;
 }
 
+bool FInstall::WriteFailed()
+{
+    Full = true;
+    return Fail("Couldn't write the content of %s. Is the device out of storage?");
+}
+
+bool FInstall::FoundContent()
+{
+    return Files || Fail("No Animations, Maps, Music, Sounds, StaticMeshes or Textures folders were found in %s.");
+}
+
 static const char* ContentDirs[] = { "Animations", "Maps", "Music", "Sounds", "StaticMeshes", "Textures" };
+
+std::string ContentKey(const char* S)
+{
+    std::string Out(S);
+    for (char& C : Out)
+        C = (char)SDL_tolower((unsigned char)C);
+    return Out;
+}
+
+bool LoadExpected(const char* IniPath, FExpectedFiles& Files)
+{
+    char* Text = (char*)SDL_LoadFile(IniPath, NULL);
+    if (!Text)
+        return false;
+    bool Stock = false, Other = false;
+    char* Save = NULL;
+    for (char* Line = SDL_strtok_r(Text, "\r\n", &Save); Line; Line = SDL_strtok_r(NULL, "\r\n", &Save))
+    {
+        if (Line[0] == '[')
+        {
+            Stock = SDL_strcmp(Line, "[Stock]") == 0;
+            Other = SDL_strcmp(Line, "[Files]") == 0;
+            continue;
+        }
+        char* Eq = SDL_strchr(Line, '=');
+        if (!Eq)
+            continue;
+        *Eq = 0;
+        long long Size;
+        char Md5[64], Path[512];
+        // [Stock] is GUID=size md5 path, [Files] is path=size md5.
+        if (Stock && SDL_sscanf(Eq + 1, "%lld %63s %511s", &Size, Md5, Path) == 3)
+            Files[ContentKey(Path)].push_back({ Size, Md5 });
+        else if (Other && SDL_sscanf(Eq + 1, "%lld %63s", &Size, Md5) == 2)
+            Files[ContentKey(Line)].push_back({ Size, Md5 });
+    }
+    SDL_free(Text);
+    return !Files.empty();
+}
 
 // Archives and folders come from anywhere, so only files inside the content folders are written.
 // The folders may sit one level down, as in an archive of a whole game folder.
@@ -106,7 +156,7 @@ bool ContentPath(const FInstall& I, const char* Rel, char* Dest, size_t DestSize
             {
                 // The engine looks the folders up by these names.
                 SDL_snprintf(Dest, DestSize, "%s/%s%s", I.Root, Dir, Rel + Len);
-                return true;
+                return !I.Expected || I.Expected->count(ContentKey(Dest + SDL_strlen(I.Root) + 1));
             }
         }
         Rel = SDL_strchr(Rel, '/');
@@ -144,7 +194,7 @@ static bool UnzipEntry(SDL_IOStream* Zip, FInstall& I, Sint64 Offset, Sint64 CSi
     static uint8_t In[1 << 16], Out[1 << 18];
     SDL_IOStream* File = CreateContentFile(Dest);
     if (!File)
-        return I.Fail("Couldn't write the content of %s. Is the device out of storage?");
+        return I.WriteFailed();
     z_stream Z = {};
     bool Ok = Method == 0 || inflateInit2(&Z, -MAX_WBITS) == Z_OK;
     bool Inflating = Ok && Method == 8;
@@ -188,11 +238,11 @@ static bool UnzipEntry(SDL_IOStream* Zip, FInstall& I, Sint64 Offset, Sint64 CSi
     if (!SDL_CloseIO(File))
         WriteOk = false;
     if (!WriteOk)
-        return I.Fail("Couldn't write the content of %s. Is the device out of storage?");
+        return I.WriteFailed();
     return Ok || I.Fail("%s is damaged.");
 }
 
-bool Unzip(SDL_IOStream* Zip, FInstall& I)
+static bool Unzip(SDL_IOStream* Zip, FInstall& I)
 {
     Sint64 Size = SDL_GetIOSize(Zip);
     if (Size < 0)
@@ -270,5 +320,124 @@ bool Unzip(SDL_IOStream* Zip, FInstall& I)
         }
     }
     SDL_free(Dir);
+    return Ok;
+}
+
+// Packages on the retail discs are compressed in chunks, each an int32 compressed and uncompressed size and zlib data.
+static bool UnUz2(SDL_IOStream* Iso, FInstall& I, Sint64 Offset, Sint64 Size, const char* Dest)
+{
+    static uint8_t In[1 << 17], Out[1 << 17];
+    SDL_IOStream* File = CreateContentFile(Dest);
+    if (!File)
+        return I.WriteFailed();
+    bool Ok = true, WriteOk = true;
+    for (Sint64 End = Offset + Size; Ok && WriteOk && Offset < End; )
+    {
+        uint8_t Hdr[8];
+        Ok = Offset + 8 <= End && ReadAt(Iso, Hdr, 8, Offset);
+        uint32_t Packed = Ok ? Le32(Hdr) : 0, Unpacked = Ok ? Le32(Hdr + 4) : 0;
+        Ok = Ok && Packed <= sizeof(In) && Unpacked <= sizeof(Out) && Offset + 8 + Packed <= End && ReadAt(Iso, In, Packed, Offset + 8);
+        uLongf Got = Unpacked;
+        Ok = Ok && uncompress(Out, &Got, In, Packed) == Z_OK && Got == Unpacked;
+        WriteOk = !Ok || SDL_WriteIO(File, Out, Unpacked) == Unpacked;
+        Offset += 8 + Packed;
+        I.Progress(8 + Packed);
+    }
+    if (!SDL_CloseIO(File))
+        WriteOk = false;
+    if (!WriteOk)
+        return I.WriteFailed();
+    return Ok || I.Fail("%s is damaged.");
+}
+
+static bool IsoFile(SDL_IOStream* Iso, FInstall& I, std::string Rel, Sint64 Offset, Sint64 Size)
+{
+    bool Uz2 = Rel.size() > 4 && SDL_strcasecmp(Rel.c_str() + Rel.size() - 4, ".uz2") == 0;
+    if (Uz2)
+        Rel.resize(Rel.size() - 4);
+    char Dest[1024];
+    if (!ContentPath(I, Rel.c_str(), Dest, sizeof(Dest)))
+    {
+        I.Progress(Size);
+        return true;
+    }
+    I.Files++;
+    // A stored zip entry is a plain copy.
+    return Uz2 ? UnUz2(Iso, I, Offset, Size, Dest) : UnzipEntry(Iso, I, Offset, Size, 0, Dest);
+}
+
+// Walks a directory of the Joliet tree. Three levels reach the content folders on a multi disc DVD such as CD1/Maps.
+static bool IsoDir(SDL_IOStream* Iso, FInstall& I, Sint64 Sector, Sint64 Size, const std::string& Path, int Depth)
+{
+    uint8_t Block[2048];
+    for (Sint64 Pos = 0; Pos < Size; Pos += sizeof(Block))
+    {
+        if (!ReadAt(Iso, Block, sizeof(Block), Sector * 2048 + Pos))
+            return I.Fail("Couldn't read %s.");
+        // Records don't cross blocks, a zero length pads the rest of one.
+        for (int R = 0; R + 33 < (int)sizeof(Block) && Block[R]; R += Block[R])
+        {
+            const uint8_t* Rec = Block + R;
+            int NameLen = Rec[32];
+            if (Rec[0] < 33 + NameLen || R + Rec[0] > (int)sizeof(Block))
+                return I.Fail("%s is damaged.");
+            // . and ..
+            if (NameLen == 1 && Rec[33] <= 1)
+                continue;
+            if (Rec[25] & 0x80)
+                return I.Fail("%s holds a file in several parts, which the setup can't read.");
+            // UCS-2 big endian, up to the version suffix.
+            std::string Name;
+            for (int C = 0; C + 1 < NameLen; C += 2)
+            {
+                unsigned Code = Rec[33 + C] << 8 | Rec[34 + C];
+                if (Code == ';')
+                    break;
+                if (Code < 0x80)
+                    Name += (char)Code;
+                else if (Code < 0x800)
+                    Name += { (char)(0xC0 | Code >> 6), (char)(0x80 | (Code & 0x3F)) };
+                else
+                    Name += { (char)(0xE0 | Code >> 12), (char)(0x80 | (Code >> 6 & 0x3F)), (char)(0x80 | (Code & 0x3F)) };
+            }
+            bool Ok = !(Rec[25] & 2) ? IsoFile(Iso, I, Path + Name, Le32(Rec + 2) * (Sint64)2048, Le32(Rec + 10))
+                : Depth >= 3 || IsoDir(Iso, I, Le32(Rec + 2), Le32(Rec + 10), Path + Name + "/", Depth + 1);
+            if (!Ok)
+                return false;
+        }
+    }
+    return true;
+}
+
+// Only the Joliet names keep the case and length of the retail file names.
+static bool UnIso(SDL_IOStream* Iso, FInstall& I)
+{
+    uint8_t Desc[2048];
+    for (Sint64 Sector = 16; ReadAt(Iso, Desc, sizeof(Desc), Sector * 2048) && SDL_memcmp(Desc + 1, "CD001", 5) == 0 && Desc[0] != 255; Sector++)
+        if (Desc[0] == 2 && Desc[88] == '%' && Desc[89] == '/' && (Desc[90] == '@' || Desc[90] == 'C' || Desc[90] == 'E'))
+            return IsoDir(Iso, I, Le32(Desc + 158), Le32(Desc + 166), "", 1);
+    return I.Fail("%s has no Joliet file names, which the setup needs.");
+}
+
+bool UnpackArchive(SDL_IOStream* Archive, FInstall& I)
+{
+    uint8_t Magic[5];
+    if (ReadAt(Archive, Magic, 4, 0) && SDL_memcmp(Magic, "PK\3\4", 4) == 0)
+        return Unzip(Archive, I);
+    if (ReadAt(Archive, Magic, 5, 32769) && SDL_memcmp(Magic, "CD001", 5) == 0)
+        return UnIso(Archive, I);
+    return I.Fail("%s is not a .zip or .iso archive.");
+}
+
+bool UnpackFile(FInstall& I)
+{
+    SDL_IOStream* Archive = SDL_IOFromFile(I.Src, "rb");
+    if (!Archive)
+        return I.Fail("Couldn't open %s.");
+    I.Size = SDL_GetIOSize(Archive);
+    I.Done = I.Drawn = 0;
+    I.Draw();
+    bool Ok = UnpackArchive(Archive, I);
+    SDL_CloseIO(Archive);
     return Ok;
 }

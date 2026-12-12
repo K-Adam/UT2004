@@ -192,7 +192,7 @@ public class UT2004Activity extends SDLActivity {
     private void showContentChoice(String reducedUrl, String fullUrl) {
         String[] items = {
             "Ten maps (1 GB download)",
-            "Full game from the Internet Archive (3.8 GB download, needs 13 GB free)",
+            "Full game from the Internet Archive (3.8 to 5.8 GB download, needs up to 12 GB free)",
             "Other source...",
         };
         int[] choice = { 0 };
@@ -230,7 +230,7 @@ public class UT2004Activity extends SDLActivity {
         edit.setText(assetUrl);
         new AlertDialog.Builder(this)
             .setTitle("Game content")
-            .setMessage(assetError + "\n\nEnter another download URL, or pick a .tar.xz, .tar or .zip archive or a folder "
+            .setMessage(assetError + "\n\nEnter another download URL, or pick a .tar.xz, .tar, .zip or .iso archive or a folder "
                         + "with the Maps, Textures and other content folders on this device.")
             .setView(edit)
             .setPositiveButton("Download", (d, w) -> {

@@ -427,7 +427,7 @@ add_custom_target(ucc_make
 
 if(TARGET UCC)
   enable_testing()
-  # The first run's zip reader and path filter, built apart from the engine.
+  # The first run's zip and ISO readers and path filter, built apart from the engine.
   add_executable(content_test SDLLaunch/Src/ContentTest.cpp SDLLaunch/Src/SDLLaunchContent.cpp)
   target_link_libraries(content_test PRIVATE SDL3::SDL3 ZLIB::ZLIB)
   # Outside System, which is what gets packaged.

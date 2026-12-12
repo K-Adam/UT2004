@@ -24,7 +24,7 @@ The [releases](https://github.com/K-Adam/UT2004/releases) carry a build for each
 | `UT2004-<version>-android.apk` | Android 9 or newer on arm64. |
 | `UT2004-<version>-web.zip` | The files of the web page. Only the page at `ut2004.dev` gets the hosted content: on another domain the browser blocks the downloads from `assets.ut2004.dev`, and on localhost the page looks for a local content link instead. In both cases it offers to import a zip of a retail install. Only pages on the origins the web master allows get the server list and can host or join games through it. |
 
-On the first start the game asks for its content. It can download the full game from the [Internet Archive](https://archive.org/details/ut2004-3369) (3.8 GB, about 13 GB of free space while it unpacks), or use the folder of a UT2004 install in place. The Android app also offers a set of ten maps (1 GB) and takes an archive or folder on the device.
+On the first start the game asks for its content. It can download the full game from the Internet Archive, either [a zip of the game](https://archive.org/details/ut2004-3369) (3.8 GB, about 10 GB of free space while it unpacks) or the [Editor's Choice Edition DVD image](https://archive.org/details/ut-2004-ece-dvd) (5.8 GB, about 12 GB), whichever a short test finds faster, with the other as the fallback, use the folder of a UT2004 install in place, or unpack a zip of such a folder or an ISO of the game disc. A download installs only the retail files listed in `System/StockPackages.ini` and leaves out any that differ from their MD5 there. The Android app also offers a set of ten maps (1 GB) and takes an archive or folder on the device.
 
 ## Build
 

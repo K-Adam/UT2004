@@ -6,6 +6,7 @@
 // SDL3.dll uses default packing, the engine builds with /Zp4.
 #pragma pack(push,8)
 #include <SDL3/SDL.h>
+#include <map>
 #include <string>
 #include <vector>
 #pragma pack(pop)
@@ -18,20 +19,41 @@ void PumpSetup();
 void DrawProgress(const char* Label, float Fraction);
 void CloseSetupScreen();
 
+// The size and MD5 of a retail file.
+struct FExpected
+{
+    Sint64 Size;
+    std::string Md5;
+};
+// Some paths have an older retail build too.
+typedef std::map<std::string, std::vector<FExpected>> FExpectedFiles;
+
+// Reads the [Stock] and [Files] sections of StockPackages.ini, keyed by ContentKey.
+bool LoadExpected(const char* IniPath, FExpectedFiles& Files);
+// The lowercase path under the game folder, such as maps/dm-rankin.ut2.
+std::string ContentKey(const char* Rel);
+
 // One attempt at installing the content folders from a URL, an archive or a folder.
 struct FInstall
 {
     // The folder that gets Maps, Textures and the other content folders.
     const char* Root;
     const char* Src;
+    // Set for a download, which then writes only the retail files listed here.
+    const FExpectedFiles* Expected;
     const char* Verb;
     Sint64 Size, Done, Drawn;
     int Files;
+    // The storage ran out, which says nothing about the archive.
+    bool Full;
     char Err[1024];
 
     void Draw();
     void Progress(Sint64 Bytes);
     bool Fail(const char* Fmt);
+    bool WriteFailed();
+    // False with the message when nothing was installed.
+    bool FoundContent();
 };
 
 bool ContentPath(const FInstall& I, const char* Rel, char* Dest, size_t DestSize);
@@ -40,11 +62,13 @@ bool ContentPath(const FInstall& I, const char* Rel, char* Dest, size_t DestSize
 extern std::vector<std::string>* CreatedFiles;
 SDL_IOStream* CreateContentFile(const char* Dest);
 
-// Zip keeps its index at the end, so the stream has to seek.
-bool Unzip(SDL_IOStream* Zip, FInstall& I);
+// Unpacks a zip or an ISO image, both keep their index away from the start, so the stream has to seek.
+bool UnpackArchive(SDL_IOStream* Archive, FInstall& I);
+// Unpacks the zip or ISO at I.Src.
+bool UnpackFile(FInstall& I);
 
-// HttpFile.cpp. Downloads UT_FULL_URL next to the content folders, resuming an earlier attempt, checks it and unpacks it.
-bool InstallFull(FInstall& I);
+// HttpFile.cpp. Downloads and unpacks the full game, checking each file against StockList, with the ISO as a fallback.
+bool InstallFull(FInstall& I, const char* StockList);
 
 // HttpFile.cpp. Blocks until the web master took the crash report or ten seconds passed.
 bool PostReport(const char* Url, const char* Text);

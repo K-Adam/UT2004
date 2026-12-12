@@ -18,6 +18,7 @@ struct FHttpRequest
 	long ConnectTimeout = 10;		// Seconds.
 	long Timeout = 0;				// Seconds for the whole transfer, 0 for none.
 	long StallTime = 0;				// Seconds below 1 KB/s before it gives up, 0 for never. Native only.
+	long BufferSize = 0;			// Bytes libcurl reads at once, 0 for its default. Native only.
 	long long ResumeFrom = 0;		// Native only.
 	bool FollowRedirects = false;	// Native only, the browser always follows.
 	bool Ipv4 = false;				// Native only.

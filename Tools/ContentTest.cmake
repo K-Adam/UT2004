@@ -1,4 +1,4 @@
-# Packs a small game folder as a zip, lets content_test unpack it and checks that exactly the content came out unchanged.
+# Packs a small game folder as a zip, content_test unpacks it and an ISO it builds, and only the content has to come out unchanged.
 file(REMOVE_RECURSE ${DIR})
 string(REPEAT "Deflate has something to do with a repeated line.\n" 4000 Text)
 file(WRITE ${DIR}/in/UT2004/Maps/a.ut2 "${Text}")

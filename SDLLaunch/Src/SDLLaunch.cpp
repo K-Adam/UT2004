@@ -261,27 +261,31 @@ static void ExitServerTray(void)
 }
 
 // SDL may answer on another thread, so the result crosses over without the engine's allocator.
-struct FFolderPick
+struct FPick
 {
     char Path[1024];
     bool Failed;
     SDL_AtomicInt Done;
 };
 
-static void SDLCALL FolderPicked(void* UserData, const char* const* List, int)
+static void SDLCALL Picked(void* UserData, const char* const* List, int)
 {
-    FFolderPick* Pick = (FFolderPick*)UserData;
+    FPick* Pick = (FPick*)UserData;
     // SDL keeps its error text per thread, so it is taken here.
     Pick->Failed = List == NULL;
     SDL_strlcpy(Pick->Path, Pick->Failed ? SDL_GetError() : List[0] ? List[0] : "", sizeof(Pick->Path));
     SDL_SetAtomicInt(&Pick->Done, 1);
 }
 
-// Returns the picked folder, empty when the player backs out or the system has no folder dialog.
-static FString BrowseContent(void)
+// Returns the picked folder or archive, empty when the player backs out or the system has no such dialog.
+static FString BrowseContent(bool Archive)
 {
-    FFolderPick Pick = {};
-    SDL_ShowOpenFolderDialog(FolderPicked, &Pick, NULL, NULL, false);
+    static const SDL_DialogFileFilter Filter = { "Zip or ISO of UT2004", "zip;iso" };
+    FPick Pick = {};
+    if (Archive)
+        SDL_ShowOpenFileDialog(Picked, &Pick, NULL, &Filter, 1, NULL, false);
+    else
+        SDL_ShowOpenFolderDialog(Picked, &Pick, NULL, NULL, false);
     while (!SDL_GetAtomicInt(&Pick.Done))
     {
         SDL_PumpEvents();
@@ -289,7 +293,7 @@ static FString BrowseContent(void)
     }
     if (Pick.Failed)
     {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "UT2004 could not ask for the folder", Pick.Path, NULL);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "UT2004 could not ask for the content", Pick.Path, NULL);
         return TEXT("");
     }
     return appFromUtf8(Pick.Path);
@@ -305,7 +309,8 @@ static bool ContentFolderFits(const FString& Folder)
     return false;
 }
 
-static void DownloadContent(void)
+// Downloads the full game, or unpacks the zip or ISO at Archive.
+static void InstallGame(const FString& Archive)
 {
     // Beside the settings, so it is the game folder unless that one is read-only. The default paths look there.
     FString Folder = GFileManager->CalcHomeDir();
@@ -313,10 +318,18 @@ static void DownloadContent(void)
     while (End > 0 && Folder[End - 1] != '/' && Folder[End - 1] != '\\')
         End--;
     TArray<ANSICHAR> Root = appToUtf8(*Folder.Left(Max(End - 1, 0)));
+    TArray<ANSICHAR> Src = appToUtf8(*Archive);
     FInstall I = {};
     I.Root = Root.GetTypedData();
-    I.Src = UT_FULL_URL;
-    bool Ok = InstallFull(I);
+    I.Src = Src.GetTypedData();
+    bool Ok;
+    if (!Archive.Len())
+        Ok = InstallFull(I, appToUtf8(*(FString(appBaseDir()) + TEXT("StockPackages.ini"))).GetTypedData());
+    else
+    {
+        I.Verb = "Unpacking the game content";
+        Ok = UnpackFile(I) && I.FoundContent();
+    }
     CloseSetupScreen();
     if (!Ok && !SetupQuit)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "UT2004", I.Err, NULL);
@@ -341,16 +354,18 @@ static bool FindContent(void)
     // Without video there is no dialog to ask with, and the engine reports that failure itself.
     if (!SDL_Init(SDL_INIT_VIDEO))
         return true;
-    enum { Quit, Download, Browse };
+    enum { Quit, Download, Browse, Archive };
     static const SDL_MessageBoxButtonData Buttons[] = {
         { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, Quit, "Quit" },
-        { 0, Browse, "Browse..." },
+        { 0, Browse, "Folder..." },
+        { 0, Archive, "Archive..." },
         { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, Download, "Download" },
     };
     static const SDL_MessageBoxData Box = { SDL_MESSAGEBOX_INFORMATION, NULL, "UT2004",
         "The game content was not found.\n\n"
-        "Download it from the Internet Archive (3.8 GB, needs 13 GB of free space), "
-        "or browse to the folder of a UT2004 install, the one that holds Maps and Textures.",
+        "Download it from the Internet Archive (3.8 to 5.8 GB, needs up to 12 GB of free space), "
+        "pick the folder of a UT2004 install, the one that holds Maps and Textures, "
+        "or pick a zip of such a folder or an ISO of the game disc.",
         SDL_arraysize(Buttons), Buttons, NULL };
     bool Found = false;
     while (!Found && !SetupQuit)
@@ -359,12 +374,19 @@ static bool FindContent(void)
         if (!SDL_ShowMessageBox(&Box, &Choice) || Choice == Quit)
             break;
         if (Choice == Download)
+            InstallGame(FString());
+        else if (Choice == Archive)
         {
-            DownloadContent();
+            FString Path = BrowseContent(true);
+            if (Path.Len())
+                InstallGame(Path);
+        }
+        if (Choice != Browse)
+        {
             Found = ContentFound();
             continue;
         }
-        FString Folder = BrowseContent();
+        FString Folder = BrowseContent(false);
         if (!Folder.Len() || !ContentFolderFits(Folder) || !GFileManager->FindFiles(*(Folder * Wildcards[0]), 1, 0).Num())
             continue;
         for (const TCHAR* Wildcard : Wildcards)

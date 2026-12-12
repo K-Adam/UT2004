@@ -297,7 +297,7 @@ static bool Untar(FStreamReader& R, FInstall& I)
         {
             Out = CreateContentFile(Dest);
             if (!Out)
-                return I.Fail("Couldn't write the content of %s. Is the device out of storage?");
+                return I.WriteFailed();
         }
         // Long names come in an entry of their own just before the file.
         bool Meta = Type == 'L' || Type == 'x';
@@ -320,7 +320,7 @@ static bool Untar(FStreamReader& R, FInstall& I)
         if (Out && !SDL_CloseIO(Out))
             WriteOk = false;
         if (!WriteOk)
-            return I.Fail("Couldn't write the content of %s. Is the device out of storage?");
+            return I.WriteFailed();
         if (!ReadOk || !R.Read(Buf, (512 - Size % 512) % 512))
             return R.Fail();
         I.Files += Out != NULL;
@@ -344,21 +344,12 @@ static bool Unpack(int Fd, FInstall& I)
             return I.Fail("Not enough memory to unpack %s.");
         return Untar(R, I);
     }
-    if (R.Avail >= 4 && SDL_memcmp(R.In, "PK\3\4", 4) == 0)
-    {
-        // Unzip counts what it reads itself.
-        I.Done = I.Drawn = 0;
-        // SDL opens content:// URIs through the ContentResolver, a download has nothing to seek in.
-        SDL_IOStream* Zip = SDL_strncmp(I.Src, "content:", 8) ? NULL : SDL_IOFromFile(I.Src, "rb");
-        if (!Zip)
-            return I.Fail("%s can't be read as a local file, which zip archives need.");
-        bool Ok = Unzip(Zip, I);
-        SDL_CloseIO(Zip);
-        return Ok;
-    }
     if (R.Avail >= 512 && TarHeaderValid((const char*)R.In))
         return Untar(R, I);
-    return I.Fail("%s is not a .tar.xz, .tar or .zip archive.");
+    // SDL opens content:// URIs through the ContentResolver, a download has nothing to seek in.
+    if (SDL_strncmp(I.Src, "content:", 8))
+        return I.Fail("%s is not a .tar.xz or .tar archive, and zip and ISO archives have to be local files.");
+    return UnpackFile(I);
 }
 
 // Turns a pending Java exception into the error message.
@@ -397,7 +388,7 @@ static bool CopyFile(const char* Uri, const char* Dest, FInstall& I)
     if (Out && !SDL_CloseIO(Out))
         WriteOk = false;
     if (!WriteOk)
-        return I.Fail("Couldn't write the content of %s. Is the device out of storage?");
+        return I.WriteFailed();
     return ReadOk || I.Fail("Couldn't read a file in %s.");
 }
 
@@ -455,7 +446,10 @@ static bool TryInstall(JNIEnv* Env, jclass Activity, FInstall& I)
 {
     // The full game is too large to unpack while it arrives, and its download has to survive a lost connection.
     if (SDL_strcmp(I.Src, UT_FULL_URL) == 0)
-        return InstallFull(I);
+    {
+        std::string Stock = std::string(I.Root) + "/System/StockPackages.ini";
+        return InstallFull(I, Stock.c_str());
+    }
     jstring JSrc = Env->NewStringUTF(I.Src);
     jmethodID ListTree = Env->GetStaticMethodID(Activity, "listAssetTree", "(Ljava/lang/String;)[Ljava/lang/String;");
     jobjectArray Tree = (jobjectArray)Env->CallStaticObjectMethod(Activity, ListTree, JSrc);
@@ -496,8 +490,7 @@ static bool TryInstall(JNIEnv* Env, jclass Activity, FInstall& I)
     Env->DeleteLocalRef(JSrc);
     if (Ok && SetupQuit)
         Ok = I.Fail("Setup was closed.");
-    if (Ok && !I.Files)
-        Ok = I.Fail("No Animations, Maps, Music, Sounds, StaticMeshes or Textures folders were found in %s.");
+    Ok = Ok && I.FoundContent();
     return Ok;
 }
 

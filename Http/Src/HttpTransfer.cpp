@@ -220,6 +220,8 @@ FHttpTransfer::FHttpTransfer( const FHttpRequest& InRequest )
 		curl_easy_setopt( Easy, CURLOPT_LOW_SPEED_LIMIT, 1024L );
 		curl_easy_setopt( Easy, CURLOPT_LOW_SPEED_TIME, Request.StallTime );
 	}
+	if( Request.BufferSize )
+		curl_easy_setopt( Easy, CURLOPT_BUFFERSIZE, Request.BufferSize );
 	curl_easy_setopt( Easy, CURLOPT_RESUME_FROM_LARGE, (curl_off_t)Request.ResumeFrom );
 	curl_easy_setopt( Easy, CURLOPT_FOLLOWLOCATION, Request.FollowRedirects ? 1L : 0L );
 	if( Request.Ipv4 )
