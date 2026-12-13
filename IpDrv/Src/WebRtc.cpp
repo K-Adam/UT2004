@@ -1291,7 +1291,8 @@ void UTcpNetDriver::WebRtcTick()
 			{
 				debugf( TEXT("WebRTC: lost the peer of %s"), *Peer->Connection->LowLevelGetRemoteAddress() );
 				Peer->Connection->Peer = NULL;
-				Peer->Connection->PeerLostTime = Time;
+				// A peer that goes after the player fell silent died with its path, which may come back after the outage
+				Peer->Connection->PeerLostTime = Time - Peer->Connection->LastReceiveTime < 5.0 ? Time : 0;
 				Peer->Connection = nullptr;
 				ClosePeer( Peer );
 				Host->Peers.erase( Host->Peers.begin()+i );
