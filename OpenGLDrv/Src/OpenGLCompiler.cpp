@@ -860,9 +860,10 @@ public:
 			Emit(TEXT("\tr%i += ApplyFog(r%i.rgb * r%i, vec3(0.0));\n"),Base,Spec,SpecMask);
 		Emit(TEXT("\tFragColor = vec4(r%i, r%i.a + r%i - r%i.a * r%i);\n"),Base,C,Glow,C,Glow);
 		// Puddle decals mask colour and reflectivity with one texture, so the opacity is the reflectivity.
+		// The reflection is traced from the depth beneath, so a surface that writes its own depth does not reflect.
 		// The fog hides it like the rest of the surface.
-		State.Reflectivity = EnvSpecular;
-		if( EnvSpecular )
+		State.Reflectivity = EnvSpecular && !State.ZWrite;
+		if( State.Reflectivity )
 			Emit(TEXT("\tReflection = vec4(ApplyFog(r%i.rgb * r%i, vec3(0.0)), FragColor.a * ApplyFog(vec3(1.0), vec3(0.0)).x);\n"),Spec,SpecMask);
 		else
 			Emit(TEXT("\tReflection = vec4(0.0);\n"));
