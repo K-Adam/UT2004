@@ -40,8 +40,8 @@ static function string JoinHost( GameInfo.ServerResponseLine s )
 	return Domain;
 }
 
-// The web master's list can come after other masters' rows. Their domains then come with index -1, which this copies
-// into the rows and returns true for. A ping reply for a row keeps the row's domain.
+// The web master's list can come after other masters' rows. Their domains and flags then come with index -1, which this
+// copies into the rows and returns true for. A ping reply for a row keeps the row's domain.
 static function bool TakeDomain( out array<GameInfo.ServerResponseLine> Rows, int i, out GameInfo.ServerResponseLine s )
 {
 	local int j;
@@ -58,6 +58,7 @@ static function bool TakeDomain( out array<GameInfo.ServerResponseLine> Rows, in
 			{
 				Row = Rows[j];
 				SetServerDetail(Row, "Domain", Domain);
+				Row.Flags = s.Flags;
 				Rows[j] = Row;
 			}
 		return true;

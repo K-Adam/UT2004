@@ -652,7 +652,7 @@ class FMasterServerClientLink : public FTcpLink
 	TArray<FServerResponseLine>			Pending;
 	INT									FinishCode;	// -1 while running
 	TMap<FString,UBOOL>					Listed;		// IP:port of every server script got, so each shows once
-	TMap<FString,FString>				Domains;	// IP:port to the domain the web master checked for it
+	TMap<FString,FServerResponseLine>	WebRows;	// IP:port to the web master's row, for servers whose domain it checked
 	// A query started from a script callback may get a link at the old one's address
 	INT									QueryId;
 public:
@@ -706,9 +706,12 @@ public:
 			if( !Listed.Find( *Key ) )
 			{
 				Listed.Set( *Key, 1 );
-				// Most servers come from another master, which checks no domain, so a row has the web master's or none
-				FString* Domain = Domains.Find( *Key );
-				SetServerDetail( (new(New) FServerResponseLine( Servers(i) ))->ServerInfo, TEXT("Domain"), Domain ? *Domain : FString() );
+				// Other masters check no domain and may list a server without its flags, so a row takes both from the web master's row or has no domain
+				FServerResponseLine* Row = new(New) FServerResponseLine( Servers(i) );
+				FServerResponseLine* Web = WebRows.Find( *Key );
+				SetServerDetail( Row->ServerInfo, TEXT("Domain"), Web ? GetServerDetail( Web->ServerInfo, TEXT("Domain") ) : FString() );
+				if( Web )
+					Row->Flags = Web->Flags;
 			}
 		}
 		AMasterServerClient* Client = Actor;
@@ -871,7 +874,7 @@ public:
 				FString Domain = GetServerDetail( Servers(i).ServerInfo, TEXT("Domain") );
 				if( !Domain.Len() )
 					continue;
-				Domains.Set( *Key, *Domain );
+				WebRows.Set( *Key, Servers(i) );
 				// Another master's row went to script before this list came. Script takes a reply for no row as an update.
 				if( Listed.Find( *Key ) )
 				{
