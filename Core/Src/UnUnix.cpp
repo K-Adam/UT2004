@@ -1041,11 +1041,12 @@ void* appGetDllHandle( const TCHAR* Filename )
 	if( Result == NULL )
 	{
 		Result = (void*)dlopen( appToAnsi(*(Path + DLLEXT)), RTLD_NOW | RTLD_GLOBAL );
-        #ifdef LOOKING_FOR_UNDEFINED_SYMBOLS
-    		Error = dlerror();
-    		if( Error != NULL )
-    		debugf( "dlerror(): %s", Error );
-        #endif
+		// A module that is there but fails to load is missing one of its own libraries, which only this names.
+		if( Result == NULL && access( appToAnsi(*(Path + DLLEXT)), F_OK ) == 0 )
+		{
+			Error = dlerror();
+			debugf( NAME_Warning, TEXT("%s"), ANSI_TO_TCHAR(Error) );
+		}
 	}
 
 	if (Result != NULL)
