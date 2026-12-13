@@ -599,6 +599,8 @@ static const ANSICHAR* VolumetricFragmentShader =
 // The range comes from neighbours at the point's own depth, or what a swaying twig left behind would
 // still fit the range of the sky beside it and outline the twig. A half size texel is centred half a
 // pixel past the pixel it was traced for, read anywhere else the history creeps across the screen.
+// The weapon rides with the camera, its history is where it is now. Whatever moves on its own, the
+// weapon's bob or a vehicle, leaves history that no longer fits the range and is dropped.
 static const ANSICHAR* ResolveFragmentShader =
 	POST_COMMON
 	"uniform sampler2D Frame, History;\n"
@@ -617,56 +619,23 @@ static const ANSICHAR* ResolveFragmentShader =
 	"		{\n"
 	"			ivec2 N = clamp(Q + ivec2(X, Y), ivec2(0), Size - 1);\n"
 	"			float ND = DepthAt(N * 2);\n"
-	"			if ((ND >= 1.0) != Sky || (!Sky && abs(LinearZ(ND) - Z) > 0.05 * Z + 1.0))\n"
+	"			if ((ND >= 1.0) != Sky || (ND < Split) != (D < Split) || (!Sky && abs(LinearZ(ND) - Z) > 0.05 * Z + 1.0))\n"
 	"				continue;\n"
 	"			vec4 S = texelFetch(Frame, N, 0);\n"
 	"			Lo = min(Lo, S);\n"
 	"			Hi = max(Hi, S);\n"
 	"		}\n"
 	"	vec2 NDC = (vec2(P) + 0.5) / vec2(textureSize(Depth, 0)) * 2.0 - 1.0;\n"
-	"	vec4 Prev = Reproject * (Sky ? vec4(NDC * Proj.xy, 1.0, 0.0) : vec4(PosAt(P), 1.0));\n"
-	"	vec2 UV0 = Prev.xy / (Prev.z * PrevProj.xy) * 0.5 + 0.5;\n"
-	"	float W = Prev.z > 0.0 && all(greaterThan(UV0, vec2(0.0))) && all(lessThan(UV0, vec2(1.0))) ? HistoryWeight : 0.0;\n"
-	"	UV0 = (UV0 * vec2(textureSize(Depth, 0)) + 0.5) / (2.0 * vec2(textureSize(History, 0)));\n"
-	"	FragColor = mix(C, clamp(texture(History, UV0), Lo, Hi), W);\n"
-	"}\n";
-
-// The occlusion history is kept wherever the depth stored beside it in B still matches. Limiting it to the current neighbourhood would discard a thin shadow that only
-// some of the frames hit. The weapon stays in place on the screen. A half size texel is centred half
-// a pixel past the pixel it was traced for.
-static const ANSICHAR* OcclusionResolveFragmentShader =
-	POST_COMMON
-	"uniform sampler2D Frame, History;\n"
-	"uniform mat4 Reproject;\n"
-	"uniform vec4 PrevProj;\n"
-	"uniform float HistoryWeight;\n"
-	"float Encode(float Z)\n"
-	"{\n"
-	"	return clamp(log2(max(Z, 1.0)) / 16.0, 0.0, 1.0);\n"
-	"}\n"
-	"void main()\n"
-	"{\n"
-	"	ivec2 Q = ivec2(gl_FragCoord.xy), P = Q * 2;\n"
-	"	vec2 C = texelFetch(Frame, Q, 0).rg;\n"
-	"	float D = DepthAt(P);\n"
-	"	if (D >= 1.0)\n"
-	"	{\n"
-	"		FragColor = vec4(C, 1.0, 1.0);\n"
-	"		return;\n"
-	"	}\n"
-	"	vec3 Pos = PosAt(P);\n"
-	"	vec4 Prev = vec4(Pos, 1.0);\n"
-	"	vec2 UV0 = ToUV(Pos);\n"
+	"	vec2 UV0 = NDC * 0.5 + 0.5;\n"
+	"	float W = HistoryWeight;\n"
 	"	if (D >= Split)\n"
 	"	{\n"
-	"		Prev = Reproject * Prev;\n"
+	"		vec4 Prev = Reproject * (Sky ? vec4(NDC * Proj.xy, 1.0, 0.0) : vec4(PosAt(P), 1.0));\n"
 	"		UV0 = Prev.xy / (Prev.z * PrevProj.xy) * 0.5 + 0.5;\n"
+	"		W = Prev.z > 0.0 && all(greaterThan(UV0, vec2(0.0))) && all(lessThan(UV0, vec2(1.0))) ? HistoryWeight : 0.0;\n"
 	"	}\n"
 	"	UV0 = (UV0 * vec2(textureSize(Depth, 0)) + 0.5) / (2.0 * vec2(textureSize(History, 0)));\n"
-	"	vec3 H = texture(History, UV0).rgb;\n"
-	"	bool Inside = Prev.z > 0.0 && all(greaterThan(UV0, vec2(0.0))) && all(lessThan(UV0, vec2(1.0)));\n"
-	"	float W = Inside ? HistoryWeight * (1.0 - smoothstep(0.008, 0.016, abs(H.b - Encode(Prev.z)))) : 0.0;\n"
-	"	FragColor = vec4(mix(C, H.rg, W), Encode(Pos.z), 1.0);\n"
+	"	FragColor = mix(C, clamp(texture(History, UV0), Lo, Hi), W);\n"
 	"}\n";
 
 UBOOL UOpenGLRenderDevice::InitPostProcess(GLuint VertexShader)
@@ -680,9 +649,8 @@ UBOOL UOpenGLRenderDevice::InitPostProcess(GLuint VertexShader)
 	OverlayProgram		= CompileProgram(VertexShader,OverlayFragmentShader);
 	IndirectProgram		= CompileProgram(VertexShader,IndirectFragmentShader);
 	ReflectProgram		= CompileProgram(VertexShader,ReflectFragmentShader);
-	OcclusionResolveProgram	= CompileProgram(VertexShader,OcclusionResolveFragmentShader);
 
-	GLuint Programs[] = { CopyProgram, OcclusionProgram, OcclusionResolveProgram, CompositeProgram, DepthOfFieldProgram, VolumetricProgram, ResolveProgram, OverlayProgram, IndirectProgram, ReflectProgram };
+	GLuint Programs[] = { CopyProgram, OcclusionProgram, CompositeProgram, DepthOfFieldProgram, VolumetricProgram, ResolveProgram, OverlayProgram, IndirectProgram, ReflectProgram };
 	for( INT i=0; i<ARRAY_COUNT(Programs); i++ )
 	{
 		if( !Programs[i] )
@@ -728,7 +696,7 @@ void UOpenGLRenderDevice::PostProcess(UBOOL ViewValid,const FMatrix& CameraToScr
 		glUniform2f(glGetUniformLocation(OcclusionProgram,"Strength"),AmbientOcclusion ? 1.f : 0.f,ContactShadows ? 0.6f : 0.f);
 		glUniform1f(glGetUniformLocation(OcclusionProgram,"FrameIndex"),(FLOAT)(FrameCount & 1023));
 		DrawFullscreen(OcclusionProgram,Occlusion.Framebuffer,Occlusion.Width,Occlusion.Height,0,0,World.DepthTexture);
-		OcclusionTexture = Accumulate(OcclusionResolveProgram,Occlusion,OcclusionHistory,OcclusionHistoryValid,GL_RGBA8,Proj,Reproject);
+		OcclusionTexture = Accumulate(ResolveProgram,Occlusion,OcclusionHistory,OcclusionHistoryValid,GL_RG8,Proj,Reproject);
 	}
 	else
 		OcclusionHistoryValid = 0;

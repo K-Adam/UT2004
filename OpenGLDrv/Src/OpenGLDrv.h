@@ -532,7 +532,6 @@ class UOpenGLRenderDevice : public URenderDevice
 			DepthOfFieldProgram,
 			VolumetricProgram,
 			ResolveProgram,
-			OcclusionResolveProgram,
 			OverlayProgram,
 			IndirectProgram,
 			ReflectProgram,
