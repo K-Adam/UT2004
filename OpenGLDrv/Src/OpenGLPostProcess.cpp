@@ -270,7 +270,10 @@ static const ANSICHAR* IndirectFragmentShader =
 	"			continue;\n"
 	"		vec3 V = PosAt(Q) - C;\n"
 	"		float VV = dot(V, V);\n"
-	"		float W = max(dot(V, N) * inversesqrt(VV + 0.01) - 0.1, 0.0) * max(1.0 - VV / (Radius * Radius), 0.0);\n"
+	// A tap nearer the camera stands for less area than a pixel at the point's depth, so a twig up close does not
+	// light what is behind it like a wall would.
+	"		float Near = min((C.z + V.z) / C.z, 1.0);\n"
+	"		float W = max(dot(V, N) * inversesqrt(VV + 0.01) - 0.1, 0.0) * max(1.0 - VV / (Radius * Radius), 0.0) * Near * Near;\n"
 	"		vec3 L = texelFetch(Frame, Q, 0).rgb;\n"
 	"		Sum += (L - min(FogColor * FogAt(C + V, Up, Fog), L)) * W;\n"
 	"	}\n"
