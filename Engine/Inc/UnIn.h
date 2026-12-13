@@ -70,7 +70,6 @@ class ENGINE_API UInput : public USubsystem
 	virtual const TCHAR* GetLocalizedKeyName( EInputKey Key ) const;
 	virtual int FindKeyName( const TCHAR* KeyName, EInputKey& iKey ) const;
 	virtual UBOOL IsBoundTo( const TCHAR* Command, const BYTE& iKey ) const;
-	virtual const TCHAR* TranslateAlias( const TCHAR* Alias ) const;
 	virtual void ExecInputCommands( const TCHAR* Cmd, FOutputDevice& Ar );
 
 	// Accessors.

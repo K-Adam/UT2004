@@ -1731,9 +1731,7 @@ void USDLViewport::UpdateGamepad( UBOOL InMenu, FLOAT DeltaSeconds )
             ShapeStick( V[SDL_GAMEPAD_AXIS_LEFTX], V[SDL_GAMEPAD_AXIS_LEFTY], DeadZone, 1.f );
             FLOAT Look = ShapeStick( V[SDL_GAMEPAD_AXIS_RIGHTX], V[SDL_GAMEPAD_AXIS_RIGHTY], DeadZone, Max( Client->PadLookExponent, 0.1f ) );
             FLOAT LookScale = Clamp( Client->PadLookSensitivity, 0.25f, 3.f );
-            // A space fighter binds the look stick's Y to throttle.
-            if( !Actor->bIsSpaceFighter )
-                V[SDL_GAMEPAD_AXIS_RIGHTY] *= Client->PadInvertY ? -LookScale : LookScale;
+            V[SDL_GAMEPAD_AXIS_RIGHTY] *= Client->PadInvertY ? -LookScale : LookScale;
             // Holding the look stick at the edge ramps up the turn rate, so fine aim and quick turns both work.
             PadEdgeTime = Look > 0.95f ? PadEdgeTime + DeltaSeconds : 0.f;
             V[SDL_GAMEPAD_AXIS_RIGHTX] *= LookScale * (1.f + Client->PadTurnBoost * Clamp( (PadEdgeTime - 0.15f) / 0.3f, 0.f, 1.f ));

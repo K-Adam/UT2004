@@ -573,64 +573,7 @@ UBOOL UInput::Process( FOutputDevice& Ar, EInputKey iKey, EInputAction State, FL
 //
 void UInput::DirectAxis( EInputKey iKey, FLOAT Length, FLOAT Delta )
 {
-	FString Binding;
-
-	/*	-= speed hack =- for spacefighter joystick controls
-		something cleaner might follow after shipping... X X 
-		Aliases are translated before execution, so Speed=<Length> can be concatenated,
-		and interpreted as the same command */
-	if ( Viewport->Actor->bIsSpaceFighter )
-	{
-		if ( Abs(Length) < 0.1 )
-		{
-			// Global DeadZone. SpaceFighter uses a combination of keys for rolling...
-			// so this "hack" prevents from having jump key always pressed, disabling strafing...
-			Binding = FString::Printf( TEXT("") );
-		}
-		else if ( iKey == IK_JoyX ) 
-		{
-			FString Alias = FString::Printf(TEXT("SpaceFighter_JoyX"));
-			Binding = TranslateAlias( *Alias );
-		}
-		else if ( iKey == IK_JoyY )	
-		{
-			FString Alias = FString::Printf(TEXT("SpaceFighter_JoyY"));
-			Binding = TranslateAlias( *Alias );
-		}
-		else if ( iKey == IK_JoyZ )
-		{
-			FString Alias = FString::Printf(TEXT("SpaceFighter_JoyZ"));
-			Binding = TranslateAlias( *Alias );
-		}
-		else if ( iKey == IK_JoySlider1 )
-		{
-			FString Alias = FString::Printf(TEXT("SpaceFighter_JoySlider1"));
-			Binding = TranslateAlias( *Alias );
-		}
-		else if ( iKey == IK_JoySlider2 )
-		{
-			FString Alias = FString::Printf(TEXT("SpaceFighter_JoySlider2"));
-			Binding = TranslateAlias( *Alias );
-		}
-		else if ( iKey == IK_JoyR )
-		{
-			FString Alias = FString::Printf(TEXT("SpaceFighter_JoyR"));
-			Binding = TranslateAlias( *Alias );	
-		}
-		else if ( iKey == IK_JoyU )
-		{
-			FString Alias = FString::Printf(TEXT("SpaceFighter_JoyU"));
-			Binding = TranslateAlias( *Alias );	
-		}
-		else if ( iKey == IK_JoyV )	
-		{
-			FString Alias = FString::Printf(TEXT("SpaceFighter_JoyV"));
-			Binding = TranslateAlias( *Alias );
-		}
-	}
-	else
-		Binding = *Bindings[iKey];
-	
+	FString Binding = *Bindings[iKey];
 	FString Left	= Binding;
 	FString Right	= Binding;
 
@@ -650,25 +593,6 @@ void UInput::DirectAxis( EInputKey iKey, FLOAT Length, FLOAT Delta )
 		ExecInputCommands( *Command, *GLog );
 		SetInputAction( IST_None );
 	}
-}
-
-const TCHAR* UInput::TranslateAlias( const TCHAR* Alias ) const
-{
-	guard(UInput::TranslateAlias);
-
-	FName Name(Alias,FNAME_Find);
-	if ( Name != NAME_None )
-	{
-		for ( INT i=0; i<ARRAY_COUNT(Aliases); i++ )
-		{
-			if ( Aliases[i].Alias == Name )
-				return *Aliases[i].Command;
-		}
-	}
-
-	FString Nothing = FString::Printf(TEXT(""));
-	return *Nothing;
-	unguard;
 }
 
 /*-----------------------------------------------------------------------------
