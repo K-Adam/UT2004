@@ -5,7 +5,7 @@ An unofficial, non-commercial port of Unreal Tournament 2004 (build 3369) to mod
 ## What it is
 
 - Windows (x86, x64), Linux (x86, x64, arm64), macOS (Apple Silicon), Android (arm64) and the web (WebAssembly).
-- SDL3 for windows and input, OpenGL ES 3 for rendering (ANGLE on Windows and macOS, WebGL 2 on the web), OpenAL for sound, Bullet behind the Karma physics API.
+- SDL3 for windows and input, OpenGL ES 3 for rendering (ANGLE on Windows and macOS, where it runs on Metal, WebGL 2 on the web), OpenAL for sound, Bullet behind the Karma physics API.
 - Network compatible with retail build 3369. WebRTC transport next to UDP, so browsers can join and host.
 - No editor. The command line tools of `ucc` are kept.
 

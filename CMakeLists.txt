@@ -288,7 +288,7 @@ if(VCPKG_TOOLCHAIN)
     set(GLES_TARGET unofficial::angle::libGLESv2)
   elseif(APPLE)
     find_package(OpenAL CONFIG REQUIRED)
-    # macOS has no OpenGL ES, ANGLE runs it on the desktop OpenGL.
+    # macOS has no OpenGL ES, ANGLE runs it on Metal.
     find_package(unofficial-angle CONFIG REQUIRED)
     set(GLES_TARGET unofficial::angle::libGLESv2)
   else()

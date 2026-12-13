@@ -368,6 +368,10 @@ void FOpenGLIndexBuffer::Cache(FIndexBuffer* Source)
 
 BYTE* FOpenGLDynamicBuffer::Lock(INT Bytes,INT Alignment,INT& Offset)
 {
+	// ANGLE on Metal waits for the GPU on an upload of partial words, it blits only whole ones.
+	while( Alignment % 4 )
+		Alignment *= 2;
+	Bytes = Align(Bytes,4);
 	Offset = ((Used + Alignment - 1) / Alignment) * Alignment;
 	if( !Buffer )
 		glGenBuffers(1,&Buffer);
@@ -413,7 +417,7 @@ void FOpenGLDynamicBuffer::Unlock(INT Bytes)
 		else
 #endif
 		if( Bytes > 0 )
-			glBufferSubData(Target,LockedOffset,Min(Bytes,LockedBytes),Scratch.GetTypedData());
+			glBufferSubData(Target,LockedOffset,Align(Min(Bytes,LockedBytes),4),Scratch.GetTypedData());
 	}
 	LockedBytes = 0;
 }

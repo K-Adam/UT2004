@@ -814,7 +814,7 @@ void UOpenGLRenderDevice::PostProcess(UBOOL ViewValid,const FMatrix& CameraToScr
 	if( Defocus )
 		CreateFramebuffer(Focus,World.Width,World.Height,0,GL_RGBA8,0);
 	FOpenGLFramebuffer& Target = Defocus ? Focus : Scene;
-	DrawFullscreen(CompositeProgram,Target.DrawFramebuffer(),Target.Width,Target.Height,World.Texture,
+	DrawFullscreen(CompositeProgram,Defocus ? Focus.Framebuffer : PostFramebuffer(),Target.Width,Target.Height,World.Texture,
 		OcclusionTexture,World.DepthTexture,0,World.ExtraTextures[EXTRA_Reflection],ScatterTexture,
 		IndirectTexture,World.ExtraTextures[EXTRA_Albedo],ReflectTexture);
 	if( ViewValid )
@@ -829,7 +829,7 @@ void UOpenGLRenderDevice::PostProcess(UBOOL ViewValid,const FMatrix& CameraToScr
 		glUniform4fv(glGetUniformLocation(DepthOfFieldProgram,"Params"),1,&Params.X);
 		glUniform3fv(glGetUniformLocation(DepthOfFieldProgram,"Focus"),1,&Lens.X);
 		glUniform1ui(glGetUniformLocation(DepthOfFieldProgram,"Seed"),Seed);
-		DrawFullscreen(DepthOfFieldProgram,Scene.DrawFramebuffer(),Scene.Width,Scene.Height,Focus.Texture,0,World.DepthTexture);
+		DrawFullscreen(DepthOfFieldProgram,PostFramebuffer(),Scene.Width,Scene.Height,Focus.Texture,0,World.DepthTexture);
 	}
 }
 
