@@ -49,6 +49,7 @@ public:
 	bool RangeRefused = false;	// The server can't resume.
 	long Status = 0;			// 0 when no reply came.
 	long long Received = 0;
+	long long Total = 0;			// The reply's size as its server gave it, 0 when it gave none.
 	std::string Body;
 	std::string Error;
 

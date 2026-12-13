@@ -77,6 +77,7 @@ struct FHttpTransfer::FImpl
 	emscripten_fetch_t* Fetch;
 	bool Finished;
 	long long Loaded;
+	long long Total;
 };
 
 static void FetchFinished( emscripten_fetch_t* Fetch )
@@ -88,8 +89,11 @@ static void FetchFinished( emscripten_fetch_t* Fetch )
 
 static void FetchProgress( emscripten_fetch_t* Fetch )
 {
-	if( Fetch->userData )
-		((FHttpTransfer::FImpl*)Fetch->userData)->Loaded = Fetch->dataOffset + Fetch->numBytes;
+	FHttpTransfer::FImpl* Impl = (FHttpTransfer::FImpl*)Fetch->userData;
+	if( !Impl )
+		return;
+	Impl->Loaded = Fetch->dataOffset + Fetch->numBytes;
+	Impl->Total = Fetch->totalBytes;
 }
 
 FHttpTransfer::FHttpTransfer( const FHttpRequest& InRequest )
@@ -128,6 +132,7 @@ bool FHttpTransfer::Poll()
 		return true;
 	emscripten_fetch_t* Fetch = Impl->Fetch;
 	Received = Impl->Finished ? Fetch->numBytes : Impl->Loaded;
+	Total = Impl->Total;
 	// The reply is held in memory until it is complete, so one that outgrows its limit is dropped here.
 	bool Large = Request.MaxSize && (size_t)Received > Request.MaxSize;
 	if( !Large && !Impl->Finished )
@@ -169,6 +174,10 @@ size_t FHttpTransfer::Write( char* Data, size_t Size, size_t Count, void* Transf
 	if( T->Request.MaxSize && (size_t)T->Received + Bytes > T->Request.MaxSize )
 		return 0;
 	T->Received += Bytes;
+	curl_off_t Length = 0;
+	curl_easy_getinfo( T->Impl->Easy, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &Length );
+	if( Length > 0 )
+		T->Total = Length;
 	if( !T->Request.Receive )
 	{
 		T->Body.append( Data, Bytes );

@@ -448,6 +448,9 @@ void UHTTPDownload::Tick(void)
 				DownloadError( LocalizeError( TEXT("ConnectionFailed"), TEXT("Engine") ) );
 			else
 			{
+				// A compressed file is shorter than the package size the progress starts with.
+				if( Transfer->Total > 0 )
+					Info->DownloadSize = (INT)Min<long long>( Transfer->Total, MaxTransfer() );
 				ShowProgress( (INT)Transfer->Received );
 				break;
 			}
