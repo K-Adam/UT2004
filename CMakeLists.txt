@@ -455,7 +455,10 @@ if(UT_ASSETS_DIR AND TARGET UCC)
   add_test(NAME package_sweep
     COMMAND ${CMAKE_COMMAND} -DUCC=$<TARGET_FILE:UCC> "-DPACKAGES=../../Scripts/*.u ../assets/src/Maps/*.ut2" -P ${CMAKE_SOURCE_DIR}/Tools/PackageSweep.cmake
     WORKING_DIRECTORY ${UT_SYSTEM_DIR})
-  set(UT_SERVER_TESTS server_smoke package_sweep)
+  add_test(NAME render_smoke
+    COMMAND ${CMAKE_COMMAND} -DCLIENT=$<TARGET_FILE:SDLLaunch> -P ${CMAKE_SOURCE_DIR}/Tools/RenderSmoke.cmake
+    WORKING_DIRECTORY ${UT_SYSTEM_DIR})
+  set(UT_SERVER_TESTS server_smoke package_sweep render_smoke)
   if(TARGET ut_tests)
     add_test(NAME engine
       COMMAND ut_tests DM-Rankin?game=XGame.xDeathMatch?MinPlayers=4?QuickStart=true -INI=Smoke.ini -USERINI=SmokeUser.ini -nohomedir -multihome=127.0.0.1 -PORT=7800

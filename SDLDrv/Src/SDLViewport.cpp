@@ -2546,7 +2546,9 @@ UBOOL USDLViewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY, 
 #endif
 			SDL_SetWindowResizable( Window, !GIsEditor );
 		}
-		SDL_ShowWindow( Window );
+		// Tests that render need no window on the desktop, and SDL's offscreen driver has no GL where ANGLE is the EGL.
+		if( !ParseParam( appCmdLine(), TEXT("hidden") ) )
+			SDL_ShowWindow( Window );
 		SDL_SyncWindow( Window );
 
 		// The OS may limit the window.
