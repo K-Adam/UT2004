@@ -96,7 +96,7 @@ ENGINE_API FArchive& operator<<( FArchive& Ar, FBspNode& N )
 {
 	guard(FBspNode<<);
 	Ar << N.Plane << N.ZoneMask << N.NodeFlags << AR_INDEX(N.iVertPool) << AR_INDEX(N.iSurf);
-	Ar << AR_INDEX(N.iChild[0]) << AR_INDEX(N.iChild[1]) << AR_INDEX(N.iChild[2]);
+	Ar << AR_INDEX(N.iBack) << AR_INDEX(N.iFront) << AR_INDEX(N.iPlane);
 	Ar << AR_INDEX(N.iCollisionBound) << AR_INDEX(N.iRenderBound);
 
 	if(Ar.Ver() >= 70)

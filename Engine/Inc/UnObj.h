@@ -112,12 +112,12 @@ public:
 	INT				iVertPool;		// 4  Index of first vertex in vertex pool, =iTerrain if NumVertices==0 and NF_TerrainFront.
 	INT				iSurf;			// 4  Index to surface information.
 
-	// iBack:  4  Index to node in front (in direction of Normal).
-	// iFront: 4  Index to node in back  (opposite direction as Normal).
+	// iBack:  4  Index to node in back  (opposite direction as Normal).
+	// iFront: 4  Index to node in front (in direction of Normal).
 	// iPlane: 4  Index to next coplanar poly in coplanar list.
-	union { INT iBack; INT iChild[1]; };
-	        INT iFront;
-			INT iPlane;
+	// iChild must span both, indexing past a one element array lets gcc drop the exit of loops over the children.
+	union { struct { INT iBack; INT iFront; }; INT iChild[2]; };
+	INT iPlane;
 
 	FSphere			ExclusiveSphereBound;	// 16 Bounding sphere excluding child nodes.
 

@@ -35,7 +35,7 @@ FGlobalMath::FGlobalMath()
 	// Must be 32-bit unsigned or the particle system breaks.
 	check(sizeof(qRandSeed) == 4);
 
-	qRandSeed = appRand() * appRand(); // sjs
+	qRandSeed = (DWORD)appRand() * (DWORD)appRand();
 }
 
 /*-----------------------------------------------------------------------------
