@@ -2113,6 +2113,16 @@ void USDLViewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 	}
 #endif
 
+	// Raw mouse input keeps queueing through a map load, the first frame after it would turn the view by
+	// all of it at once. A spectator has no pitch limit, so that turned the view upside down.
+	static DOUBLE LastPump = 0.0;
+	if( appSeconds() - LastPump > 1.0 )
+	{
+		SDL_PumpEvents();
+		SDL_FlushEvent( SDL_EVENT_MOUSE_MOTION );
+	}
+	LastPump = appSeconds();
+
 	SDL_Event Event;
 	while( SDL_PollEvent( &Event ) )
 	{
