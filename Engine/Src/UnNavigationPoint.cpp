@@ -303,7 +303,8 @@ void ANavigationPoint::Destroy()
 
 	AActor::Destroy();
 
-	if ( GIsEditor )
+	// A dying level takes all its paths with it, and its actors may already be destroyed
+	if ( GIsEditor && XLevel && !(XLevel->GetFlags() & RF_Unreachable) )
 	{
 		Level->bPathsRebuilt = 0;
 

@@ -1316,8 +1316,8 @@ void ATerrainInfo::Destroy()
 {
 	guard(ATerrainInfo::Destroy);
 	FFoliage::ForgetTerrain(this);
-	if( Level && Level->XLevel && GIsEditor )
-		Level->XLevel->UpdateTerrainArrays();
+	if( XLevel && !(XLevel->GetFlags() & RF_Unreachable) && GIsEditor )
+		XLevel->UpdateTerrainArrays();
 	Super::Destroy();
 	unguard;
 }
