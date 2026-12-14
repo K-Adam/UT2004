@@ -72,7 +72,7 @@ UExporter* UExporter::FindExporter( UObject* Object, const TCHAR* FileType )
 //
 // Export an object to an archive.
 //
-void UExporter::ExportToArchive( UObject* Object, UExporter* InExporter, FArchive& Ar, const TCHAR* FileType )
+UBOOL UExporter::ExportToArchive( UObject* Object, UExporter* InExporter, FArchive& Ar, const TCHAR* FileType )
 {
 	guard(UExporter::ExportToArchive);
 	check(Object);
@@ -83,13 +83,14 @@ void UExporter::ExportToArchive( UObject* Object, UExporter* InExporter, FArchiv
 	}
 	if( !Exporter )
 	{
-		GWarn->Logf( TEXT("No %s exporter found for %s"), FileType, Object, Object->GetFullName() );
-		return;
+		GWarn->Logf( TEXT("No %s exporter found for %s"), FileType, Object->GetFullName() );
+		return 0;
 	}
 	check(Object->IsA(Exporter->SupportedClass));
-	Exporter->ExportBinary( Object, FileType, Ar, GWarn );
+	UBOOL Result = Exporter->ExportBinary( Object, FileType, Ar, GWarn );
 	if( !InExporter )
 		delete Exporter;
+	return Result;
 	unguard;
 }
 
@@ -196,7 +197,8 @@ UBOOL UExporter::ExportToFile( UObject* Object, UExporter* InExporter, const TCH
 	else
 	{
 		FBufferArchive Buffer;
-		ExportToArchive( Object, Exporter, Buffer, FileType );
+		if( !ExportToArchive( Object, Exporter, Buffer, FileType ) )
+			goto Done;
 		if( NoReplaceIdentical )
 		{
 			TArray<BYTE> FileBytes;

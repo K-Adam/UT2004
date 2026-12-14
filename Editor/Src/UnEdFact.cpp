@@ -3002,39 +3002,75 @@ void UTextureExporterDDS::StaticConstructor()
 #ifndef DDSD_MIPMAPCOUNT
 #define DDSD_MIPMAPCOUNT 131072
 #endif
+static_assert( sizeof(DDSURFACEDESC2) == 124, "DDS file header layout" );
+
 UBOOL UTextureExporterDDS::ExportBinary( UObject* Object, const TCHAR* Type, FArchive& Ar, FFeedbackContext* Warn )
 {
 	guard(UTextureExporterDDS::ExportBinary);
 	UTexture* Texture = CastChecked<UTexture>( Object );
 
-	if ( !(Texture->Format == TEXF_DXT1 || Texture->Format == TEXF_DXT3 || Texture->Format == TEXF_DXT5) )
+	ETextureFormat	Format = (ETextureFormat)Texture->Format;
+	UBOOL			Compressed = IsDXTC(Format);
+	if( !Texture->Mips.Num() || (!Compressed && Texture->Format != TEXF_RGBA8 && Texture->Format != TEXF_P8) )
 		return 0;
 
+	// Cubemaps and procedural textures keep data that does not match their format.
+	for( INT m=0; m<Texture->Mips.Num(); m++ )
+	{
+		FMipmap& Mip = Texture->Mips(m);
+		Mip.DataArray.Load();
+		if( Mip.DataArray.Num() != GetMipBytes(Format,Mip.USize,Mip.VSize) )
+		{
+			for( INT u=0; u<=m; u++ )
+				Texture->Mips(u).DataArray.Unload();
+			return 0;
+		}
+	}
 
 	FDDSFileHeader hdr;
 	appMemset( &hdr.desc, 0, sizeof(DDSURFACEDESC2) );
 
 	hdr.Magic				= 0x20534444;
-	hdr.desc.dwFlags		= DDSD_LINEARSIZE|DDSD_WIDTH|DDSD_HEIGHT|DDSD_PIXELFORMAT|DDSD_MIPMAPCOUNT|DDSD_CAPS;
+	hdr.desc.dwFlags		= (Compressed ? DDSD_LINEARSIZE : DDSD_PITCH)|DDSD_WIDTH|DDSD_HEIGHT|DDSD_PIXELFORMAT|DDSD_MIPMAPCOUNT|DDSD_CAPS;
 	hdr.desc.dwSize			= sizeof(DDSURFACEDESC2);
 	hdr.desc.dwWidth		= Texture->USize;
 	hdr.desc.dwHeight		= Texture->VSize;
 	hdr.desc.dwMipMapCount	= Texture->Mips.Num();
+	hdr.desc.dwLinearSize	= Compressed ? GetMipBytes(Format,Texture->USize,Texture->VSize) : Texture->USize * 4;
+	hdr.desc.ddpfPixelFormat.dwSize	= sizeof(DDPIXELFORMAT);
+	hdr.desc.ddsCaps.dwCaps	= DDSCAPS_TEXTURE | (Texture->Mips.Num() > 1 ? DDSCAPS_MIPMAP|DDSCAPS_COMPLEX : 0);
 
-	if ( Texture->Format == TEXF_DXT1 )
-		hdr.desc.ddpfPixelFormat.dwFourCC = ('D' | 'X'<<8 | 'T'<<16 | '1'<<24 );
-	else if ( Texture->Format == TEXF_DXT3 )
-		hdr.desc.ddpfPixelFormat.dwFourCC = ('D' | 'X'<<8 | 'T'<<16 | '3'<<24 );
-	else if ( Texture->Format == TEXF_DXT5 )
-		hdr.desc.ddpfPixelFormat.dwFourCC = ('D' | 'X'<<8 | 'T'<<16 | '5'<<24 );
+	if( Compressed )
+	{
+		hdr.desc.ddpfPixelFormat.dwFlags	= DDPF_FOURCC;
+		hdr.desc.ddpfPixelFormat.dwFourCC	= 'D' | 'X'<<8 | 'T'<<16 | (Texture->Format == TEXF_DXT1 ? '1' : Texture->Format == TEXF_DXT3 ? '3' : '5')<<24;
+	}
+	else
+	{
+		// Palettes become BGRA as well, few DDS readers take 8-bit palettized data.
+		hdr.desc.ddpfPixelFormat.dwFlags			= DDPF_RGB|DDPF_ALPHAPIXELS;
+		hdr.desc.ddpfPixelFormat.dwRGBBitCount		= 32;
+		hdr.desc.ddpfPixelFormat.dwRBitMask			= 0x00ff0000;
+		hdr.desc.ddpfPixelFormat.dwGBitMask			= 0x0000ff00;
+		hdr.desc.ddpfPixelFormat.dwBBitMask			= 0x000000ff;
+		hdr.desc.ddpfPixelFormat.dwRGBAlphaBitMask	= 0xff000000;
+	}
 
 	Ar.Serialize( &hdr, sizeof(hdr) );
 
 	for(DWORD m=0; m<hdr.desc.dwMipMapCount; m++ )
 	{
-		Texture->Mips(m).DataArray.Load();
-		Ar.Serialize( Texture->Mips(m).DataArray.GetTypedData(), Texture->Mips(m).DataArray.Num() );
-		Texture->Mips(m).DataArray.Unload();
+		FMipmap& Mip = Texture->Mips(m);
+		Mip.DataArray.Load();
+		if( Format == TEXF_P8 )
+		{
+			TArray<BYTE> Expanded( Mip.USize * Mip.VSize * 4 );
+			Texture->GetRenderInterface()->GetTextureInterface()->GetTextureData( m, Expanded.GetTypedData(), Mip.USize * 4, TEXF_RGBA8, 0 );
+			Ar.Serialize( Expanded.GetTypedData(), Expanded.Num() );
+		}
+		else
+			Ar.Serialize( Mip.DataArray.GetTypedData(), Mip.DataArray.Num() );
+		Mip.DataArray.Unload();
 	}
 
 	Ar.Close();

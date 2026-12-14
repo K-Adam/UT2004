@@ -79,7 +79,7 @@ class UBatchExportCommandlet : public UCommandlet
 				if( UExporter::ExportToFile(*It, NULL, *Filename, 1, 0) )
 					GWarn->Logf( TEXT("Exported %s to %s"), It->GetFullName(), *Filename );
 				else
-					appErrorf(TEXT("Can't export %s to file %s"),It->GetFullName(),*Filename);
+					GWarn->Logf( NAME_Warning, TEXT("Can't export %s to file %s"), It->GetFullName(), *Filename );
 			}
 		}
 		GIsRequestingExit=1;

@@ -295,6 +295,12 @@ inline INT GetBytesPerPixel(ETextureFormat Format,INT NumPixels)
 	return 0;
 }
 
+// A DXT mip is stored in whole 4x4 blocks.
+inline INT GetMipBytes(ETextureFormat Format,INT USize,INT VSize)
+{
+	return GetBytesPerPixel(Format,IsDXTC(Format) ? Max(USize,4) * Max(VSize,4) : USize * VSize);
+}
+
 //
 //  CalculateTexelPointer
 //

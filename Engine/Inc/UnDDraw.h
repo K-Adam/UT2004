@@ -158,7 +158,7 @@ typedef struct _DDSURFACEDESC2
     DWORD               dwWidth;                // width of input surface
     union
     {
-        LONG            lPitch;                 // distance to start of next line (return value only)
+        INT             lPitch;                 // 32 bits as in a DDS file header, long is 64 bits on LP64
         DWORD           dwLinearSize;           // Formless late-allocated optimized surface size
     } DUMMYUNIONNAMEN(1);
     union
@@ -175,7 +175,7 @@ typedef struct _DDSURFACEDESC2
     } DUMMYUNIONNAMEN(2);
     DWORD               dwAlphaBitDepth;        // depth of alpha buffer requested
     DWORD               dwReserved;             // reserved
-    LPVOID              lpSurface;              // pointer to the associated surface memory
+    DWORD               lpSurface;              // 32 bits as in a DDS file header, a pointer would shift the fields after it on 64-bit
     union
     {
         DDCOLORKEY      ddckCKDestOverlay;      // color key for destination overlay use
@@ -229,6 +229,12 @@ typedef struct _DDSURFACEDESC2
  * The FourCC code is valid.
  */
 #define DDPF_FOURCC				0x00000004l
+
+#define DDPF_ALPHAPIXELS		0x00000001l
+
+#define DDSCAPS_COMPLEX			0x00000008l
+#define DDSCAPS_TEXTURE			0x00001000l
+#define DDSCAPS_MIPMAP			0x00400000l
 
 /*
  * The RGB data in the pixel format structure is valid.
