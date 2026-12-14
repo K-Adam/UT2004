@@ -7,6 +7,8 @@
 #include "UnFoliagePrivate.h"
 
 #define FOLIAGE_LODS	3
+// A replacement blown up further shows its blades and leaves as ribbons, the retail mesh holds up better there.
+#define FOLIAGE_MAX_SCALE	3.01f
 
 /*-----------------------------------------------------------------------------
 	Resources.
@@ -818,9 +820,11 @@ static FFoliageGroup* BuildGroup(FFoliageSet* Set,const FFoliageMeshEntry& Entry
 static FFoliageSet* LayerSet(FFoliageLibrary* Library,ATerrainInfo* Terrain,INT LayerIndex,FFoliageMeshEntry& Entry)
 {
 	// Plants hanging from an inverted terrain or standing over a hole in it keep the retail placement.
-	if( !Library || Terrain->Inverted || Terrain->DecoLayers(LayerIndex).ShowOnInvisibleTerrain )
+	const FDecorationLayer& Layer = Terrain->DecoLayers(LayerIndex);
+	if( !Library || Terrain->Inverted || Layer.ShowOnInvisibleTerrain
+	||	Layer.ScaleMultiplier.GetMax().GetMax() > FOLIAGE_MAX_SCALE )
 		return NULL;
-	Entry = FindMesh(Library,Terrain->DecoLayers(LayerIndex).StaticMesh);
+	Entry = FindMesh(Library,Layer.StaticMesh);
 	return Entry.Set == INDEX_NONE ? NULL : Library->Sets(Entry.Set);
 }
 
@@ -1018,8 +1022,10 @@ void FFoliage::ForgetTerrain(ATerrainInfo* Terrain,INT SectorIndex)
 UBOOL FFoliage::ReplacesActor(FLevelSceneNode* SceneNode,AActor* Actor)
 {
 	// A skin or a projector means the map wants this very mesh, a mirrored one has no rotation to pass on.
-	if( Actor->DrawType != DT_StaticMesh || !Actor->StaticMesh || !Actor->bStatic || Actor->bDeferRendering || Actor->UV2Texture || Actor->Projectors.Num() || Actor->Skins.Num()
-	||	Actor->DrawScale <= 0.f || Actor->DrawScale3D.X <= 0.f || Actor->DrawScale3D.Y <= 0.f || Actor->DrawScale3D.Z <= 0.f )
+	// Only additive actors are deferred past the point the plants are drawn.
+	if( Actor->DrawType != DT_StaticMesh || !Actor->StaticMesh || !Actor->bStatic || Actor->Style == STY_Additive || Actor->UV2Texture || Actor->Projectors.Num() || Actor->Skins.Num()
+	||	Actor->DrawScale <= 0.f || Actor->DrawScale3D.X <= 0.f || Actor->DrawScale3D.Y <= 0.f || Actor->DrawScale3D.Z <= 0.f
+	||	Actor->DrawScale * Actor->DrawScale3D.GetMax() > FOLIAGE_MAX_SCALE )
 		return 0;
 	FFoliageLibrary* Library = GetEnabledLibrary(SceneNode);
 	return Library && FindMesh(Library,Actor->StaticMesh).Set != INDEX_NONE;
