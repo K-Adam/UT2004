@@ -333,6 +333,10 @@ FProjectorRenderInfo::FProjectorRenderInfo( AProjector* InProjector, DOUBLE InEx
 							  (InProjector->bGradient && InProjector->GradientTexture ? PRF_Gradient : 0) |
 							  (InProjector->bProjectOnAlpha ? PRF_ProjectOnAlpha : 0 ) |
 							  (InProjector->bProjectOnBackfaces ? PRF_ProjectOnBackfaces : 0);
+	Direction				= InProjector->Rotation.Vector();
+	Origin					= InProjector->Location;
+	NearZ					= 0.5f * InProjector->DrawScale * Material->MaterialUSize() / appTan(0.5f * InProjector->FOV * PI / 180.f);
+	MaxTraceDistance		= InProjector->MaxTraceDistance;
 }
 
 /*-----------------------------------------------------------------------------
@@ -560,6 +564,7 @@ void AProjector::CalcMatrix()
 	{
 		RenderInfo->Matrix = Matrix;
 		RenderInfo->InverseMatrix = Matrix.Inverse();
+		RenderInfo->Direction = Rotation.Vector();
 	}
 
 	unguard;

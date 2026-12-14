@@ -38,6 +38,11 @@ struct FProjectorRenderInfo
 	FPlane				FrustumPlanes[6];
 	FMatrix				GradientMatrix;
 	DWORD				ProjectorFlags;
+	// Clipping a decal later, after the projector is abandoned, needs its placement as it was here.
+	FVector				Direction,
+						Origin;
+	FLOAT				NearZ,
+						MaxTraceDistance;
 
 	FProjectorRenderInfo( AProjector* InProjector, DOUBLE InExpires = 0, FLOAT InFadeInTime = 0.f );
 	~FProjectorRenderInfo()

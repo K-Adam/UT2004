@@ -148,6 +148,16 @@ public:
 	virtual void GetRawStreamData(void** Dest,INT FirstVertex) { *Dest = &Vertices(FirstVertex); }
 };
 
+// The triangles of a section that a decal of the level lands on. The matrix tells a decal apart from a later one
+// at the same address.
+struct FTrunkDecal
+{
+	FProjectorRenderInfo*	RenderInfo;
+	FMatrix					Matrix;
+	INT						Section;
+	FRawIndexBuffer			Indices;
+};
+
 struct FTrunkActor
 {
 	ULevel*					Level;
@@ -156,6 +166,7 @@ struct FTrunkActor
 	FTrunkStream*			Cards;		// The retail vertices of the whole mesh, for the twigs and leaves of a tree that sways.
 	FFoliageInstanceStream	Instance;
 	FLOAT					Height;
+	TArray<FTrunkDecal*>	Decals;
 
 	FTrunkActor() : Cards(NULL) {}
 	~FTrunkActor()
@@ -163,6 +174,8 @@ struct FTrunkActor
 		for( INT i=0; i<Streams.Num(); i++ )
 			delete Streams(i);
 		delete Cards;
+		for( INT i=0; i<Decals.Num(); i++ )
+			delete Decals(i);
 	}
 	void Flush(URenderDevice* RenDev)
 	{
@@ -172,6 +185,8 @@ struct FTrunkActor
 		if( Cards )
 			RenDev->FlushResource(Cards->CacheId);
 		RenDev->FlushResource(Instance.CacheId);
+		for( INT i=0; i<Decals.Num(); i++ )
+			RenDev->FlushResource(Decals(i)->Indices.CacheId);
 	}
 };
 
@@ -854,6 +869,51 @@ static FTrunkActor* BuildTrunkActor(const FTrunkMesh& Mesh,FDynamicActor* Owner,
 	Drawing.
 -----------------------------------------------------------------------------*/
 
+// Keeps the triangles FTriangleClipper would keep of the retail ones: those in the projector's frustum, before its
+// trace distance ends, and facing it unless it projects on backfaces.
+static FTrunkDecal* FindTrunkDecal(FTrunkActor* Built,INT SectionIndex,FDynamicActor* Owner,FProjectorRenderInfo* RenderInfo,
+	const FVector* Positions,const FVector* Normals,INT Stride,INT NumVertices,const _WORD* Indices,INT NumIndices)
+{
+	for( INT d=0; d<Built->Decals.Num(); d++ )
+		if( Built->Decals(d)->RenderInfo == RenderInfo && Built->Decals(d)->Section == SectionIndex
+		&&	!appMemcmp(&Built->Decals(d)->Matrix,&RenderInfo->Matrix,sizeof(FMatrix)) )
+			return Built->Decals(d);
+
+	FTrunkDecal* Decal = new FTrunkDecal;
+	Decal->RenderInfo = RenderInfo;
+	Decal->Matrix = RenderInfo->Matrix;
+	Decal->Section = SectionIndex;
+	Built->Decals.AddItem(Decal);
+
+	const FVector&			WorldDirection = RenderInfo->Direction;
+	FVector					LocalDirection = Owner->WorldToLocal.TransformNormal(-WorldDirection).SafeNormal();
+	FLOAT					MinZ = RenderInfo->NearZ,
+							MaxZ = MinZ + RenderInfo->MaxTraceDistance;
+	TArray<BYTE>			Codes(NumVertices);
+	TArray<FLOAT>			Attenuation(NumVertices);
+	for( INT v=0; v<NumVertices; v++ )
+	{
+		const FVector& Normal = *(const FVector*)((const BYTE*)Normals + v * Stride);
+		FVector World = Owner->LocalToWorld.TransformFVector(*(const FVector*)((const BYTE*)Positions + v * Stride));
+		FVector P = RenderInfo->Matrix.TransformFVector(World);
+		Codes(v) = (P.X < -0.001f) | ((P.X > P.Z + 0.001f) << 1) | ((P.Y < -0.001f) << 2) | ((P.Y > P.Z + 0.001f) << 3)
+			| ((P.Z < MinZ - 0.001f) << 4) | ((P.Z > MaxZ + 0.001f) << 5);
+		Attenuation(v) = (RenderInfo->ProjectorFlags & PRF_ProjectOnBackfaces) ? 1.f : Max(Normal | LocalDirection,0.f);
+		if( RenderInfo->ProjectorFlags & PRF_Gradient )
+			Attenuation(v) *= Clamp(1.f - ((World - RenderInfo->Origin) | WorldDirection) / RenderInfo->MaxTraceDistance,0.f,1.f);
+	}
+	for( INT i=0; i+2<NumIndices; i+=3 )
+	{
+		INT A = Indices[i], B = Indices[i+1], C = Indices[i+2];
+		if( (Codes(A) & Codes(B) & Codes(C)) || Attenuation(A) + Attenuation(B) + Attenuation(C) == 0.f )
+			continue;
+		Decal->Indices.Indices.AddItem(A);
+		Decal->Indices.Indices.AddItem(B);
+		Decal->Indices.Indices.AddItem(C);
+	}
+	return Decal;
+}
+
 DWORD FFoliage::RenderTrunks(FLevelSceneNode* SceneNode,FDynamicActor* Owner,TList<FProjectorRenderInfo*>* Projectors,UBOOL LightsSet,FRenderInterface* RI)
 {
 	guard(FFoliage::RenderTrunks);
@@ -901,6 +961,19 @@ DWORD FFoliage::RenderTrunks(FLevelSceneNode* SceneNode,FDynamicActor* Owner,TLi
 			delete ProjectorBase->StaticMeshProjectors(p);
 			ProjectorBase->StaticMeshProjectors.Remove(p--);
 		}
+	for( INT d=0; d<Built->Decals.Num(); d++ )
+	{
+		UBOOL Live = 0;
+		for( INT p=0; !Live && p<ProjectorBase->StaticMeshProjectors.Num(); p++ )
+			Live = ProjectorBase->StaticMeshProjectors(p)->RenderInfo == Built->Decals(d)->RenderInfo
+				&& !appMemcmp(&Built->Decals(d)->Matrix,&ProjectorBase->StaticMeshProjectors(p)->RenderInfo->Matrix,sizeof(FMatrix));
+		if( !Live )
+		{
+			SceneNode->Viewport->RenDev->FlushResource(Built->Decals(d)->Indices.CacheId);
+			delete Built->Decals(d);
+			Built->Decals.Remove(d--);
+		}
+	}
 	// Opaque sections first, then the blended ones with their triangles sorted from the back, as the retail path draws a tree.
 	for( INT Pass=0; Pass<2; Pass++ )
 	for( INT s=0; s<Mesh.Sections.Num(); s++ )
@@ -939,11 +1012,6 @@ DWORD FFoliage::RenderTrunks(FLevelSceneNode* SceneNode,FDynamicActor* Owner,TLi
 			continue;
 		RI->PushState();
 		RI->EnableLighting(0,0);
-		for( INT p=0; p<ProjectorBase->StaticMeshProjectors.Num(); p++ )
-		{
-			RI->SetMaterial(ProjectorBase->StaticMeshProjectors(p)->RenderInfo->GetMaterial(SceneNode,Material));
-			RI->DrawInstanced(PT_TriangleList,FirstIndex,NumTriangles,1);
-		}
 		for( INT p=0; LightsSet && p<ProjectorBase->Projectors.Num(); p++ )
 		{
 			FProjectorRenderInfo* Info = ProjectorBase->Projectors(p);
@@ -962,6 +1030,29 @@ DWORD FFoliage::RenderTrunks(FLevelSceneNode* SceneNode,FDynamicActor* Owner,TLi
 				continue;
 			RI->SetMaterial(Info->GetMaterial(SceneNode,Material));
 			RI->DrawInstanced(PT_TriangleList,FirstIndex,NumTriangles,1);
+		}
+		// The retail clipper keeps one info per section a decal hits, each section here is clipped once per decal.
+		// The refined section has its own vertices, the cards of a swaying tree the retail ones.
+		const FVector*	Positions = Section ? &Section->Positions(0) : &StaticMesh->VertexStream.Vertices(0).Position;
+		const FVector*	Normals = Section ? &Section->Normals(0) : &StaticMesh->VertexStream.Vertices(0).Normal;
+		INT				Stride = Section ? sizeof(FVector) : sizeof(FStaticMeshVertex),
+						NumVertices = Section ? Section->Positions.Num() : StaticMesh->VertexStream.Vertices.Num(),
+						NumIndices = Section ? Section->Indices.Indices.Num() : StaticMesh->Sections(s).NumPrimitives * 3;
+		const _WORD*	Indices = Section ? &Section->Indices.Indices(0) : &StaticMesh->IndexBuffer.Indices(StaticMesh->Sections(s).FirstIndex);
+		for( INT p=0; p<ProjectorBase->StaticMeshProjectors.Num(); p++ )
+		{
+			FProjectorRenderInfo* RenderInfo = ProjectorBase->StaticMeshProjectors(p)->RenderInfo;
+			UBOOL Seen = 0;
+			for( INT q=0; !Seen && q<p; q++ )
+				Seen = ProjectorBase->StaticMeshProjectors(q)->RenderInfo == RenderInfo;
+			if( Seen )
+				continue;
+			FTrunkDecal* Decal = FindTrunkDecal(Built,s,Owner,RenderInfo,Positions,Normals,Stride,NumVertices,Indices,NumIndices);
+			if( !Decal->Indices.Indices.Num() )
+				continue;
+			RI->SetIndexBuffer(&Decal->Indices,0);
+			RI->SetMaterial(RenderInfo->GetMaterial(SceneNode,Material));
+			RI->DrawInstanced(PT_TriangleList,0,Decal->Indices.Indices.Num() / 3,1);
 		}
 		RI->PopState();
 	}
