@@ -2562,8 +2562,10 @@ CORE_API FString appGuardExecText( const void* Frame )
 }
 
 #if _MSC_VER
-static INT GuardFilter()
+void appLogException( const void* Info );
+static INT GuardFilter( const void* Info )
 {
+	appLogException( Info );
 	appGuardHistory();
 	return EXCEPTION_CONTINUE_SEARCH;
 }
@@ -2576,7 +2578,7 @@ CORE_API void appGuardedCall( void (*Func)( void* ), void* Arg )
 	{
 		Func( Arg );
 	}
-	__except( GuardFilter() )
+	__except( GuardFilter( GetExceptionInformation() ) )
 	{}
 #else
 	Func( Arg );

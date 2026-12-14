@@ -494,8 +494,73 @@ BOOL WINAPI CtrlCHandler( DWORD dwCtrlType )
 	}
 	return 1;
 }
-static LONG WINAPI GuardUnhandled( EXCEPTION_POINTERS* )
+static void LogCodeAddress( const TCHAR* Prefix, const void* Address )
 {
+	HMODULE Module = NULL;
+	TCHAR Path[MAX_PATH] = TEXT("?");
+	if( GetModuleHandleExW( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)Address, &Module ) )
+		GetModuleFileNameW( Module, Path, ARRAY_COUNT(Path) );
+	const TCHAR* Name = wcsrchr( Path, '\\' ) ? wcsrchr( Path, '\\' ) + 1 : Path;
+	debugf( NAME_Critical, TEXT("%s %s+%llX"), Prefix, Name, (QWORD)((const BYTE*)Address - (const BYTE*)Module) );
+}
+
+#if _WIN64
+// A stack too corrupt to walk may fault, which only ends the walk.
+static void LogStack( const CONTEXT* Start )
+{
+	CONTEXT Context = *Start;
+	__try
+	{
+		for( INT i=0; i<32; i++ )
+		{
+			DWORD64 Base = 0;
+			PRUNTIME_FUNCTION Function = RtlLookupFunctionEntry( Context.Rip, &Base, NULL );
+			// Only a leaf function has no unwind data, its return address is on top of the stack.
+			if( !Function && i > 0 )
+				break;
+			if( Function )
+			{
+				PVOID Handler;
+				DWORD64 Frame;
+				RtlVirtualUnwind( UNW_FLAG_NHANDLER, Base, Context.Rip, Function, &Context, &Handler, &Frame, NULL );
+			}
+			else
+			{
+				Context.Rip = *(DWORD64*)Context.Rsp;
+				Context.Rsp += 8;
+			}
+			if( !Context.Rip )
+				break;
+			LogCodeAddress( TEXT("from"), (const void*)Context.Rip );
+		}
+	}
+	__except( EXCEPTION_EXECUTE_HANDLER )
+	{}
+}
+#endif
+
+// The guard names only the frames, the module and offset of each native frame find its instruction in the symbols.
+void appLogException( const void* Info )
+{
+	// The guarded call and the unhandled filter both see the same crash.
+	static UBOOL Logged = 0;
+	if( Logged )
+		return;
+	Logged = 1;
+	const EXCEPTION_POINTERS* Pointers = (const EXCEPTION_POINTERS*)Info;
+	const EXCEPTION_RECORD* Record = Pointers->ExceptionRecord;
+	if( Record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && Record->NumberParameters >= 2 )
+		debugf( NAME_Critical, TEXT("Exception %08X %s %llX"), Record->ExceptionCode, Record->ExceptionInformation[0] == 1 ? TEXT("writing") : Record->ExceptionInformation[0] == 8 ? TEXT("executing") : TEXT("reading"), (QWORD)Record->ExceptionInformation[1] );
+	else
+		debugf( NAME_Critical, TEXT("Exception %08X"), Record->ExceptionCode );
+	LogCodeAddress( TEXT("at"), Record->ExceptionAddress );
+#if _WIN64
+	LogStack( Pointers->ContextRecord );
+#endif
+}
+static LONG WINAPI GuardUnhandled( EXCEPTION_POINTERS* Info )
+{
+	appLogException( Info );
 	appGuardHistory();
 	if( GLog )
 		GLog->Flush();
