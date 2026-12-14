@@ -172,6 +172,7 @@ void UAssetDownload::Tick()
 		long Status = Transfer->Complete ? Transfer->Status : 0;
 		if( !Transfer->Ok() && !*Error )
 		{
+			debugf( NAME_DevNet, TEXT("Asset host failed: %s (%i) %s"), Info->Parent->GetName(), (INT)Status, *appFromUtf8( Transfer->Error.c_str() ) );
 			DownloadError( LocalizeError(TEXT("ConnectionFailed"),TEXT("Engine")) );
 			// A file the host lacks says nothing about the host, and neither does an address that a server named.
 			if( (Status<400 || Status>=500) && Connection->DownloadInfo(AttemptNumber).Params==HostUrl() )
