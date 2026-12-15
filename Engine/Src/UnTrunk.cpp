@@ -6,6 +6,7 @@
 #include "UnRenderPrivate.h"
 #include "UnFoliage.h"
 #include "UnFoliagePrivate.h"
+#include <squish.h>
 
 /*-----------------------------------------------------------------------------
 	Resources.
@@ -75,7 +76,8 @@ struct FTrunkBark
 struct FTrunkStyle
 {
 	FTrunkBark*	Bark;		// NULL keeps the retail material.
-	UBOOL		Stitch;		// Moves the pieces of the retail mapping so the bark runs through along the limbs.
+	UBOOL		Stitch,		// Moves the pieces of the retail mapping so the bark runs through along the limbs.
+				Masked;		// Takes a retail material cut out by alpha, its cut out branches stay flat. Only without Bark.
 	FLOAT		RepeatU,	// How often the bark runs over one repeat of the retail material.
 				RepeatV,
 				Round,		// How far a new vertex goes toward the curve its neighbours' normals describe, 1 is all the way.
@@ -246,6 +248,8 @@ static FTrunkLibrary* LoadTrunks()
 			GConfig->GetFloat(*Section,TEXT("TintJitter"),New.TintJitter,FOLIAGE_INI);
 			New.Sway		= 0.f;
 			GConfig->GetFloat(*Section,TEXT("Sway"),New.Sway,FOLIAGE_INI);
+			New.Masked		= 0;
+			GConfig->GetBool(*Section,TEXT("Masked"),New.Masked,FOLIAGE_INI);
 			FString BarkName;
 			if( GConfig->GetString(*Section,TEXT("Bark"),BarkName,FOLIAGE_INI) )
 			{
@@ -267,6 +271,11 @@ static FTrunkLibrary* LoadTrunks()
 					Loaded = &Barks.Set(*BarkName,Bark);
 				}
 				New.Bark = *Loaded;
+			}
+			if( New.Masked && New.Bark )
+			{
+				debugf(NAME_Warning,TEXT("Foliage: %s has a Bark, which would lose the retail alpha, so it takes no masked material"),*Section);
+				New.Masked = 0;
 			}
 			Style = &Names.Set(*It.Value(),Library->Styles.AddItem(New));
 		}
@@ -295,10 +304,13 @@ static FTrunkLibrary* GetEnabledTrunks(FLevelSceneNode* SceneNode)
 }
 
 // The style of the first listed material down a section's material, which has to be opaque all the way.
-// A leaf card that shares a bark's texture stays what it is.
-static const FTrunkStyle* FindStyle(FTrunkLibrary* Library,UMaterial* Material)
+// A leaf card that shares a bark's texture stays what it is. A Masked style also takes a material cut out by
+// alpha testing, Cutout is then the texture whose alpha does the cut.
+static const FTrunkStyle* FindStyle(FTrunkLibrary* Library,UMaterial* Material,UTexture*& Cutout)
 {
-	const FTrunkStyle* Style = NULL;
+	const FTrunkStyle*	Style = NULL;
+	UBOOL				Tested = 0;
+	Cutout = NULL;
 	for( INT Depth=0; Material && Depth<8; Depth++ )
 	{
 		INT*			Listed = Library->Materials.Find(Material->GetPathName());
@@ -308,14 +320,78 @@ static const FTrunkStyle* FindStyle(FTrunkLibrary* Library,UMaterial* Material)
 		UTexture*		Texture = Cast<UTexture>(Material);
 		if( Listed && !Style )
 			Style = &Library->Styles(*Listed);
-		if( (Blend && (Blend->AlphaTest || Blend->FrameBufferBlending != FB_Overwrite))
-		||	(Shader && (Shader->Opacity || Shader->OutputBlending != OB_Normal))
-		||	(Texture && (Texture->bMasked || Texture->bAlphaTexture)) )
+		if( (Blend && Blend->FrameBufferBlending != FB_Overwrite)
+		||	(Shader && Shader->OutputBlending != OB_Masked && (Shader->OutputBlending != OB_Normal || Shader->Opacity)) )
 			return NULL;
+		Tested |= (Blend && Blend->AlphaTest) || (Shader && Shader->OutputBlending == OB_Masked);
+		if( Shader && Shader->Opacity )
+			Cutout = Cast<UTexture>(Shader->Opacity);
+		else if( Texture && (Texture->bMasked || Texture->bAlphaTexture) )
+		{
+			// Alpha that blends rather than cuts has no edge a flat card would keep.
+			if( !Texture->bMasked && !Tested )
+				return NULL;
+			if( !Cutout )
+				Cutout = Texture;
+		}
 		Material = Shader ? Shader->Diffuse : Modifier ? Modifier->Material : NULL;
 	}
+	if( (Tested || Cutout) && Style && (!Style->Masked || !Cutout) )
+		return NULL;
 	return Style;
 }
+
+static QWORD EdgeKey(INT A,INT B)
+{
+	return ((QWORD)Min(A,B) << 32) | (QWORD)Max(A,B);
+}
+
+// The alpha of a cut out texture, from its first mip of at most 256 texels across.
+struct FTrunkCutout
+{
+	TArray<BYTE>	Alpha;
+	INT				Width,
+					Height;
+
+	UBOOL Load(UTexture* Texture)
+	{
+		INT m = 0;
+		while( m + 1 < Texture->Mips.Num() && Texture->Mips(m).USize > 256 )
+			m++;
+		if( !Texture->Mips.IsValidIndex(m) )
+			return 0;
+		FMipmap&		Mip = Texture->Mips(m);
+		ETextureFormat	Format = (ETextureFormat)Texture->Format;
+		UBOOL			WasLoaded = Mip.DataArray.Num() > 0;
+		Mip.DataArray.Load();
+		Width	= Mip.USize;
+		Height	= Mip.VSize;
+		if( (Format == TEXF_P8 || Format == TEXF_RGBA8 || IsDXTC(Format)) && Mip.DataArray.Num() == GetMipBytes(Format,Width,Height) )
+		{
+			TArray<BYTE>	Pixels;
+			const BYTE*		Src = &Mip.DataArray(0);
+			if( IsDXTC(Format) )
+			{
+				Pixels.Add(Width * Height * 4);
+				squish::DecompressImage(Pixels.GetTypedData(),Width,Height,Src,Format == TEXF_DXT1 ? squish::kDxt1 : Format == TEXF_DXT3 ? squish::kDxt3 : squish::kDxt5);
+				Src = Pixels.GetTypedData();
+			}
+			Alpha.Add(Width * Height);
+			for( INT i=0; i<Alpha.Num(); i++ )
+				Alpha(i) = Format == TEXF_P8 ? (Texture->bMasked && !Src[i] ? 0 : 255) : Src[i * 4 + 3];
+		}
+		// What the renderer loaded it may still read.
+		if( !WasLoaded )
+			Mip.DataArray.Unload();
+		return Alpha.Num() > 0;
+	}
+
+	UBOOL Opaque(FLOAT U,FLOAT V)
+	{
+		INT X = appFloor(U * Width) % Width, Y = appFloor(V * Height) % Height;
+		return Alpha((X < 0 ? X + Width : X) + (Y < 0 ? Y + Height : Y) * Width) > 127;
+	}
+};
 
 /*-----------------------------------------------------------------------------
 	Mapping.
@@ -547,7 +623,7 @@ static FVector ClosestOnTriangle(const FVector& P,const FVector& A,const FVector
 
 // Splits every triangle of a section in four. A new vertex sits on the middle of an edge, pulled toward the
 // planes the normals at the edge's ends describe, which is Phong tessellation. The retail vertices stay.
-static FTrunkSection* RefineSection(UStaticMesh* StaticMesh,INT SectionIndex,const FTrunkStyle* Style)
+static FTrunkSection* RefineSection(UStaticMesh* StaticMesh,INT SectionIndex,const FTrunkStyle* Style,UTexture* Cutout)
 {
 	guard(FFoliage::RefineSection);
 
@@ -594,6 +670,37 @@ static FTrunkSection* RefineSection(UStaticMesh* StaticMesh,INT SectionIndex,con
 		CornerUVs(i * 2)		= StaticMesh->UVStreams(0).UVs(Indices(Section.FirstIndex + i)).U;
 		CornerUVs(i * 2 + 1)	= StaticMesh->UVStreams(0).UVs(Indices(Section.FirstIndex + i)).V;
 	}
+
+	// Branches cut out of the bark texture are flat cards in the trunk's section. A triangle that shows any cut
+	// out texel is one, and the edges it touches stay straight so the card does not bend.
+	TMap<QWORD,UBOOL>	CardEdges;
+	FTrunkCutout		Alpha;
+	if( Cutout && Alpha.Load(Cutout) )
+	{
+		for( INT i=0; i<NumCorners; i+=3 )
+		{
+			static const FLOAT Samples[7][3] = { {1,0,0}, {0,1,0}, {0,0,1}, {.5f,.5f,0}, {0,.5f,.5f}, {.5f,0,.5f}, {1/3.f,1/3.f,1/3.f} };
+			UBOOL Card = 0;
+			for( INT k=0; k<7 && !Card; k++ )
+			{
+				FLOAT U = 0.f, V = 0.f;
+				for( INT c=0; c<3; c++ )
+				{
+					U += Samples[k][c] * CornerUVs((i + c) * 2);
+					V += Samples[k][c] * CornerUVs((i + c) * 2 + 1);
+				}
+				Card = !Alpha.Opaque(U,V);
+			}
+			for( INT c=0; Card && c<3; c++ )
+				CardEdges.Set(EdgeKey(Weld(i + c),Weld(i + (c + 1) % 3)),1);
+		}
+	}
+	else if( Cutout )
+	{
+		debugf(TEXT("Foliage: the alpha of %s cannot be read, its section keeps the retail trunk"),Cutout->GetPathName());
+		return NULL;
+	}
+
 	if( Style->Bark && Style->Stitch )
 	{
 		TArray<FVector> Corners;
@@ -639,7 +746,7 @@ static FTrunkSection* RefineSection(UStaticMesh* StaticMesh,INT SectionIndex,con
 		{
 			INT		A = V[c],
 					B = V[(c + 1) % 3];
-			QWORD	Key = ((QWORD)Min(A,B) << 32) | (QWORD)Max(A,B);
+			QWORD	Key = EdgeKey(A,B);
 			INT*	Found = Middles.Find(Key);
 			if( Found )
 			{
@@ -651,7 +758,9 @@ static FTrunkSection* RefineSection(UStaticMesh* StaticMesh,INT SectionIndex,con
 					NB = WeldNormals(FineWeld(B)),
 					Pull = (NA * ((Middle - Fine->Positions(A)) | NA) + NB * ((Middle - Fine->Positions(B)) | NB)) * (-0.5f * Style->Round);
 			FLOAT	Length = Pull.Size();
-			if( Length > Style->RoundMax )
+			if( CardEdges.Find(EdgeKey(FineWeld(A),FineWeld(B))) )
+				Pull = FVector(0,0,0);
+			else if( Length > Style->RoundMax )
 				Pull *= Style->RoundMax / Length;
 			V[3 + c] = Middles.Set(Key,Fine->Positions.AddItem(Middle + Pull));
 			Fine->Normals.AddItem((Fine->Normals(A) + Fine->Normals(B)).SafeNormal());
@@ -722,9 +831,10 @@ static FTrunkMesh& FindTrunkMesh(FTrunkLibrary* Library,UStaticMesh* StaticMesh)
 	for( INT i=0; StaticMesh->Sections.Num() <= 31 && i<StaticMesh->Sections.Num(); i++ )
 	{
 		UMaterial*			Material = i < StaticMesh->Materials.Num() ? StaticMesh->Materials(i).Material : NULL;
-		const FTrunkStyle*	Style = Material && Material->RequiredUVStreams() == 1 ? FindStyle(Library,Material) : NULL;
+		UTexture*			Cutout = NULL;
+		const FTrunkStyle*	Style = Material && Material->RequiredUVStreams() == 1 ? FindStyle(Library,Material,Cutout) : NULL;
 		if( Style )
-			New.Sections(i) = RefineSection(StaticMesh,i,Style);
+			New.Sections(i) = RefineSection(StaticMesh,i,Style,Cutout);
 		if( New.Sections(i) )
 		{
 			New.Refined |= 1u << i;
