@@ -1,0 +1,26 @@
+diff --git a/src/impl/socket.hpp b/src/impl/socket.hpp
+--- a/src/impl/socket.hpp
++++ b/src/impl/socket.hpp
+@@ -81,7 +81,7 @@
+ #define NO_PMTUDISC
+ #endif
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__SWITCH__)
+ #define NO_IFADDRS
+ #else
+ #include <ifaddrs.h>
+diff --git a/src/impl/sctptransport.cpp b/src/impl/sctptransport.cpp
+--- a/src/impl/sctptransport.cpp
++++ b/src/impl/sctptransport.cpp
+@@ -23,6 +23,10 @@
+ #include <thread>
+ #include <unordered_set>
+ #include <vector>
++
++#ifndef _WIN32
++#include <arpa/inet.h>
++#endif
+ 
+ // RFC 8831: SCTP MUST support performing Path MTU discovery without relying on ICMP or ICMPv6 as
+ // specified in [RFC4821] by using probing messages specified in [RFC4820].

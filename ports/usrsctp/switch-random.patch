@@ -1,0 +1,36 @@
+diff --git a/usrsctplib/user_environment.c b/usrsctplib/user_environment.c
+--- a/usrsctplib/user_environment.c
++++ b/usrsctplib/user_environment.c
+@@ -329,6 +329,32 @@
+ 	}
+ 	return;
+ }
++#elif defined(__SWITCH__)
++#include <unistd.h>
++
++void
++init_random(void)
++{
++	return;
++}
++
++void
++read_random(void *buf, size_t size)
++{
++	/* getentropy takes at most 256 bytes at a time */
++	while (size > 0) {
++		size_t n = size < 256 ? size : 256;
++		getentropy(buf, n);
++		buf = (char *)buf + n;
++		size -= n;
++	}
++}
++
++void
++finish_random(void)
++{
++	return;
++}
+ #elif defined(__Fuchsia__)
+ #include <zircon/syscalls.h>
+ 

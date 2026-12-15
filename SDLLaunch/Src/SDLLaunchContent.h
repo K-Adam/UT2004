@@ -1,4 +1,4 @@
-// First run setup shared by the desktop and Android launchers: the progress screen and the zip reader.
+// First run setup shared by the desktop, Android and Switch launchers: the progress screen and the zip reader.
 // SDLLaunchContent.cpp uses SDL and zlib only, so it also builds on its own for the test.
 
 #pragma once
@@ -70,5 +70,29 @@ bool UnpackFile(FInstall& I);
 // HttpFile.cpp. Downloads and unpacks the full game, checking each file against StockList, with the ISO as a fallback.
 bool InstallFull(FInstall& I, const char* StockList);
 
-// HttpFile.cpp. Blocks until the web master took the crash report or ten seconds passed.
-bool PostReport(const char* Url, const char* Text);
+// A hosted archive of the content, kept beside the content folders between attempts. The digest and sizes are empty
+// and zero for a test URL, which then goes unchecked.
+struct FDownload
+{
+    const char* Url;
+    const char* Sha256;
+    Sint64 Size;
+    Sint64 Unpacked;
+    bool (*Unpack)(SDL_IOStream* File, FInstall& I);
+};
+
+// HttpFile.cpp. Downloads D, resuming an earlier attempt, checks it and unpacks it.
+bool InstallDownload(FInstall& I, const FDownload& D);
+bool InstallUnfinished(const char* Root, const FDownload& D);
+
+#if __SWITCH__
+// TarXz.cpp
+extern const FDownload AssetsDownload;
+// SDLLaunchContent.cpp. The pad's A, B or X, the buttons the lines name, or unknown when the app closes.
+SDL_GamepadButtonLabel AskSetup(const char* const* Lines, int Count);
+// The dedicated server's screen. SDL reads the Switch pads' state when polled, so polling only with each redraw
+// misses short presses. True when the pad asks it to stop.
+bool PollServerScreen();
+// The newest lines of the log, like a terminal.
+void DrawServerScreen(const char* const* Lines, int Count);
+#endif

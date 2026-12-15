@@ -213,7 +213,6 @@ TCHAR* SocketError( INT Code )
 		case EPROTOTYPE:			return TEXT("EPROTOTYPE");
 		case ENOPROTOOPT:			return TEXT("ENOPROTOOPT");
 		case EPROTONOSUPPORT:		return TEXT("EPROTONOSUPPORT");
-		case ESOCKTNOSUPPORT:		return TEXT("ESOCKTNOSUPPORT");
 		case EOPNOTSUPP:			return TEXT("EOPNOTSUPP");
 		case EPFNOSUPPORT:			return TEXT("EPFNOSUPPORT");
 		case EAFNOSUPPORT:			return TEXT("EAFNOSUPPORT");
@@ -227,7 +226,6 @@ TCHAR* SocketError( INT Code )
 		case ENOBUFS:				return TEXT("ENOBUFS");
 		case EISCONN:				return TEXT("EISCONN");
 		case ENOTCONN:				return TEXT("ENOTCONN");
-		case ESHUTDOWN:				return TEXT("ESHUTDOWN");
 		case ETOOMANYREFS:			return TEXT("ETOOMANYREFS");
 		case ETIMEDOUT:				return TEXT("ETIMEDOUT");
 		case ECONNREFUSED:			return TEXT("ECONNREFUSED");
@@ -236,10 +234,15 @@ TCHAR* SocketError( INT Code )
 		case EHOSTDOWN:				return TEXT("EHOSTDOWN");
 		case EHOSTUNREACH:			return TEXT("EHOSTUNREACH");
 		case ENOTEMPTY:				return TEXT("ENOTEMPTY");
-		case EUSERS:				return TEXT("EUSERS");
 		case EDQUOT:				return TEXT("EDQUOT");
 		case ESTALE:				return TEXT("ESTALE");
+#ifdef ESHUTDOWN
+		// newlib has none of these
+		case ESOCKTNOSUPPORT:		return TEXT("ESOCKTNOSUPPORT");
+		case ESHUTDOWN:				return TEXT("ESHUTDOWN");
+		case EUSERS:				return TEXT("EUSERS");
 		case EREMOTE:				return TEXT("EREMOTE");
+#endif
 #if !__EMSCRIPTEN__
 		// Emscripten numbers errno like WASI, where these clash with EACCES and the like. It looks nothing up anyway.
 		case HOST_NOT_FOUND:		return TEXT("HOST_NOT_FOUND");
@@ -327,6 +330,48 @@ UBOOL SetSocketLinger( INT Socket )
 	return ( setsockopt( Socket, SOL_SOCKET, SO_LINGER, (char*)&ling, sizeof(ling) ) == 0 );
 }
 
+
+INT SelectSocket( INT Socket, INT Check, INT TimeoutSeconds )
+{
+	TimeoutSeconds = Max( TimeoutSeconds, 0 );
+#if __WINSOCK__
+	fd_set Sets[3];
+	for( INT i=0; i<3; i++ )
+	{
+		FD_ZERO( &Sets[i] );
+		if( Check & (1<<i) )
+			FD_SET( Socket, &Sets[i] );
+	}
+	TIMEVAL Time = { TimeoutSeconds, 0 };
+	if( select( Socket + 1, &Sets[0], &Sets[1], &Sets[2], &Time ) == SOCKET_ERROR )
+		return SOCKET_ERROR;
+	INT Ready = 0;
+	for( INT i=0; i<3; i++ )
+		if( FD_ISSET( Socket, &Sets[i] ) )
+			Ready |= 1<<i;
+	return Ready;
+#else
+	pollfd Poll = { Socket, 0, 0 };
+	Poll.events = (Check & SOCKET_Readable ? POLLIN : 0) | (Check & SOCKET_Writable ? POLLOUT : 0) | (Check & SOCKET_Except ? POLLPRI : 0);
+	INT Result = poll( &Poll, 1, TimeoutSeconds * 1000 );
+	if( Result > 0 && (Poll.revents & POLLNVAL) )
+	{
+		errno = EBADF;
+		return SOCKET_ERROR;
+	}
+	if( Result <= 0 )
+		return Result;
+	// Like select, a hangup or an error counts as readable and writable
+	INT Ready = 0;
+	if( Poll.revents & (POLLIN | POLLHUP | POLLERR) )
+		Ready |= SOCKET_Readable;
+	if( Poll.revents & (POLLOUT | POLLHUP | POLLERR) )
+		Ready |= SOCKET_Writable;
+	if( Poll.revents & POLLPRI )
+		Ready |= SOCKET_Except;
+	return Ready & Check;
+#endif
+}
 
 UBOOL SetSocketRecvErr( INT Socket )
 {

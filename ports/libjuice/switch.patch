@@ -1,0 +1,64 @@
+diff --git a/src/random.c b/src/random.c
+index 46bd8f8..02289c8 100644
+--- a/src/random.c
++++ b/src/random.c
+@@ -49,6 +49,18 @@ static int random_bytes(void *buf, size_t size) {
+ 	return !status ? 0 : -1;
+ }
+ 
++#elif defined(__SWITCH__)
++
++#include <unistd.h>
++
++static int random_bytes(void *buf, size_t size) {
++	// getentropy takes at most 256 bytes at a time
++	for (size_t i = 0; i < size; i += 256)
++		if (getentropy((char *)buf + i, size - i < 256 ? size - i : 256))
++			return -1;
++	return 0;
++}
++
+ #else
+ static int random_bytes(void *buf, size_t size) {
+ 	(void)buf;
+diff --git a/src/socket.h b/src/socket.h
+index 93899f5..b1058e6 100644
+--- a/src/socket.h
++++ b/src/socket.h
+@@ -81,7 +81,7 @@ typedef ULONG nfds_t;
+ #define NO_PMTUDISC
+ #endif
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(__SWITCH__)
+ #define NO_IFADDRS
+ #else
+ #include <ifaddrs.h>
+diff --git a/src/udp.c b/src/udp.c
+index fddd773..2b2a5fa 100644
+--- a/src/udp.c
++++ b/src/udp.c
+@@ -553,6 +553,23 @@ int udp_get_addrs(socket_t sock, addr_record_t *records, size_t count) {
+ 
+ 	freeifaddrs(ifas);
+ 
++#elif defined(__SWITCH__)
++	// The console has one interface, gethostid gives its IPv4 address in network order
++	struct sockaddr_in sin;
++	memset(&sin, 0, sizeof(sin));
++	sin.sin_family = AF_INET;
++	sin.sin_addr.s_addr = (in_addr_t)gethostid();
++	// Without a network libnx gives the loopback address in host order
++	if (sin.sin_addr.s_addr == 0 || sin.sin_addr.s_addr == INADDR_LOOPBACK)
++		return 0;
++	addr_set_port((struct sockaddr *)&sin, port);
++	if (count > 0) {
++		memcpy(&records[0].addr, &sin, sizeof(sin));
++		records[0].len = sizeof(sin);
++		records[0].socktype = SOCK_DGRAM;
++	}
++	return 1;
++
+ #else // NO_IFADDRS defined
+ 	char buf[4096];
+ 	struct ifconf ifc;
