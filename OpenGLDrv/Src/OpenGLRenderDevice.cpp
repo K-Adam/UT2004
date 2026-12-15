@@ -348,8 +348,10 @@ UBOOL UOpenGLRenderDevice::InitContext()
 	debugf(TEXT("GL_VERSION    : %s"),appFromAnsi((const ANSICHAR*)glGetString(GL_VERSION)));
 
 	UBOOL S3TC			= SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") || SDL_GL_ExtensionSupported("GL_WEBGL_compressed_texture_s3tc");
-	SupportsDXT1		= S3TC || SDL_GL_ExtensionSupported("GL_EXT_texture_compression_dxt1");
-	SupportsDXT35		= S3TC || (SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt3") && SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt5"));
+	// The Metal driver of macOS virtual machines offers DXT but crashes uploading it, so textures are decompressed there.
+	UBOOL VirtualMac	= strstr((const ANSICHAR*)glGetString(GL_RENDERER),"Apple Paravirtual device") != NULL;
+	SupportsDXT1		= !VirtualMac && (S3TC || SDL_GL_ExtensionSupported("GL_EXT_texture_compression_dxt1"));
+	SupportsDXT35		= !VirtualMac && (S3TC || (SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt3") && SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt5")));
 	SupportsFloatTargets = SDL_GL_ExtensionSupported("GL_EXT_color_buffer_float");
 	DynamicVertexBuffer.MapRanges = DynamicIndexBuffer.MapRanges = !strstr((const ANSICHAR*)glGetString(GL_RENDERER),"ANGLE");
 	UBOOL AngleMetal = strstr((const ANSICHAR*)glGetString(GL_RENDERER),"ANGLE Metal") != NULL;
@@ -358,7 +360,8 @@ UBOOL UOpenGLRenderDevice::InitContext()
 	SingleSampledPost = AngleMetal;
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE,&MaxTextureSize);
 	MaxAnisotropy = 1;
-	if( SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic") )
+	// llvmpipe's anisotropic sampling never finishes some projector draws on ARM.
+	if( SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic") && !strstr((const ANSICHAR*)glGetString(GL_RENDERER),"llvmpipe") )
 	{
 		GLfloat Max = 1.f;
 		glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT,&Max);

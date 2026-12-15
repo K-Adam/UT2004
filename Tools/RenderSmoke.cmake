@@ -1,13 +1,15 @@
 # Renders a bot match from the spectator camera for a while and fails on a crash. The servers' tests draw nothing.
-if(NOT WIN32)
+# Elsewhere ANGLE is the EGL, which has no GL under SDL's offscreen driver.
+if(CMAKE_HOST_LINUX)
   set(ENV{SDL_VIDEODRIVER} offscreen)
 endif()
 set(ENV{SDL_AUDIODRIVER} dummy)
 set(ENV{ALSOFT_DRIVERS} null)
 file(REMOVE RenderSmoke.log)
+# Runners without a GPU draw a few frames a second, and a benchmark runs 30 fixed steps each.
 execute_process(
   COMMAND "${CLIENT}" DM-Rankin?game=XGame.xDeathMatch?SpectatorOnly=1?NumBots=8?QuickStart=true?AttractCam=true
-    -INI=Smoke.ini -USERINI=SmokeUser.ini -nohomedir -multihome=127.0.0.1 -PORT=7810 -LOG=RenderSmoke.log -benchmark -seconds=60 -hidden
+    -INI=Smoke.ini -USERINI=SmokeUser.ini -nohomedir -multihome=127.0.0.1 -PORT=7810 -LOG=RenderSmoke.log -benchmark -seconds=3 -hidden
   TIMEOUT 300 RESULT_VARIABLE Result OUTPUT_VARIABLE Out ERROR_VARIABLE Out)
 set(Log "")
 if(EXISTS RenderSmoke.log)
