@@ -341,6 +341,11 @@ static const FTrunkStyle* FindStyle(FTrunkLibrary* Library,UMaterial* Material,U
 	return Style;
 }
 
+static QWORD PositionKey(const FVector& P)
+{
+	return ((QWORD)(appRound(P.X * 20.f) & 0x1FFFFF) << 42) | ((QWORD)(appRound(P.Y * 20.f) & 0x1FFFFF) << 21) | (QWORD)(appRound(P.Z * 20.f) & 0x1FFFFF);
+}
+
 static QWORD EdgeKey(INT A,INT B)
 {
 	return ((QWORD)Min(A,B) << 32) | (QWORD)Max(A,B);
@@ -645,15 +650,14 @@ static FTrunkSection* RefineSection(UStaticMesh* StaticMesh,INT SectionIndex,con
 	Weld.Add(NumCorners);
 	for( INT i=0; i<NumCorners; i++ )
 	{
-		const FVector&	P = Vertices(Indices(Section.FirstIndex + i)).Position;
-		QWORD			Key = ((QWORD)(appRound(P.X * 20.f) & 0x1FFFFF) << 42) | ((QWORD)(appRound(P.Y * 20.f) & 0x1FFFFF) << 21) | (QWORD)(appRound(P.Z * 20.f) & 0x1FFFFF);
-		INT*			Id = WeldIds.Find(Key);
+		QWORD	Key = PositionKey(Vertices(Indices(Section.FirstIndex + i)).Position);
+		INT*	Id = WeldIds.Find(Key);
 		Weld(i) = Id ? *Id : WeldIds.Set(Key,WeldNormals.AddZeroed());
 	}
 	for( INT i=0; i<NumCorners; i+=3 )
 	{
 		const FVector&	A = Vertices(Indices(Section.FirstIndex + i)).Position;
-		FVector			Face = (Vertices(Indices(Section.FirstIndex + i + 1)).Position - A) ^ (Vertices(Indices(Section.FirstIndex + i + 2)).Position - A);
+		FVector			Face = (Vertices(Indices(Section.FirstIndex + i + 2)).Position - A) ^ (Vertices(Indices(Section.FirstIndex + i + 1)).Position - A);
 		for( INT c=0; c<3; c++ )
 			WeldNormals(Weld(i + c)) += Face;
 	}
@@ -674,7 +678,9 @@ static FTrunkSection* RefineSection(UStaticMesh* StaticMesh,INT SectionIndex,con
 	// Branches cut out of the bark texture are flat cards in the trunk's section. A triangle that shows any cut
 	// out texel is one, and the edges it touches stay straight so the card does not bend.
 	TMap<QWORD,UBOOL>	CardEdges;
+	TArray<UBOOL>		CardCorners;
 	FTrunkCutout		Alpha;
+	CardCorners.AddZeroed(WeldNormals.Num());
 	if( Cutout && Alpha.Load(Cutout) )
 	{
 		for( INT i=0; i<NumCorners; i+=3 )
@@ -692,7 +698,10 @@ static FTrunkSection* RefineSection(UStaticMesh* StaticMesh,INT SectionIndex,con
 				Card = !Alpha.Opaque(U,V);
 			}
 			for( INT c=0; Card && c<3; c++ )
+			{
 				CardEdges.Set(EdgeKey(Weld(i + c),Weld(i + (c + 1) % 3)),1);
+				CardCorners(Weld(i + c)) = 1;
+			}
 		}
 	}
 	else if( Cutout )
@@ -734,7 +743,10 @@ static FTrunkSection* RefineSection(UStaticMesh* StaticMesh,INT SectionIndex,con
 			else
 			{
 				V[c] = Corners.Set(Key,Fine->Positions.AddItem(Vertices(Retail).Position));
-				Fine->Normals.AddItem(Vertices(Retail).Normal);
+				// The rounded surface takes the normal shared at each position, so its light turns smoothly where a
+				// flat shaded trunk had a corner. A card stays flat, and its two sides would share no normal.
+				const FVector& Shared = WeldNormals(Weld(i + c));
+				Fine->Normals.AddItem(CardCorners(Weld(i + c)) || Shared.IsZero() ? Vertices(Retail).Normal : Shared);
 				Fine->UVs.AddItem(CornerUVs((i + c) * 2));
 				Fine->UVs.AddItem(CornerUVs((i + c) * 2 + 1));
 				Fine->Source.AddItem(Retail);
@@ -855,16 +867,34 @@ static FTrunkMesh& FindTrunkMesh(FTrunkLibrary* Library,UStaticMesh* StaticMesh)
 }
 
 // The light the level batch gives a retail vertex, here for a point between two of them.
-static FColor BakedLight(FDynamicActor* Owner,UStaticMeshInstance* Instance,INT A,INT B)
+static FColor BakedLight(FDynamicActor* Owner,const FColor* Colors,INT A,INT B)
 {
 	if( Owner->Actor->bUnlit )
 		return FColor(127,127,127);
-	if( !Instance )
+	if( !Colors )
 		return Owner->AmbientColor;
-	FColor CA = Instance->ColorStream.Colors(A), CB = Instance->ColorStream.Colors(B);
+	FColor CA = Colors[A], CB = Colors[B];
 	FColor Light((CA.R + CB.R) / 2,(CA.G + CB.G) / 2,(CA.B + CB.B) / 2,(CA.A + CB.A) / 2);
 	Light += Owner->AmbientColor;
 	return Light;
+}
+
+// A flat shaded retail trunk keeps a copy of each corner per face, each lit for its own face. A rounded vertex
+// weighs the copies by how far its normal faces theirs, so the light turns smoothly where the old corner was.
+static FPlane FacingLight(UStaticMesh* Mesh,const FColor* Colors,const TArray<INT>& Copies,INT Retail,const FVector& Normal)
+{
+	FPlane	Sum(0,0,0,0);
+	FLOAT	Total = 0.f;
+	INT		c = Retail;
+	do
+	{
+		FLOAT Weight = Square(Max(Normal | Mesh->VertexStream.Vertices(c).Normal,0.f)) + 0.001f;
+		Sum += FPlane(Colors[c].R,Colors[c].G,Colors[c].B,Colors[c].A) * Weight;
+		Total += Weight;
+		c = Copies(c);
+	}
+	while( c != Retail );
+	return Sum / Total;
 }
 
 // The light of a tree on its refined sections, each new vertex between the two retail ones it came from.
@@ -883,6 +913,21 @@ static FTrunkActor* BuildTrunkActor(const FTrunkMesh& Mesh,FDynamicActor* Owner,
 			Instance = NULL;
 	if( Instance )
 		CalculateStaticMeshLighting(StaticMesh,Instance,Owner);
+	TArray<INT> Copies;
+	if( Instance )
+	{
+		TMap<QWORD,INT> Last;
+		Copies.Add(StaticMesh->VertexStream.Vertices.Num());
+		for( INT v=0; v<Copies.Num(); v++ )
+		{
+			QWORD	Key = PositionKey(StaticMesh->VertexStream.Vertices(v).Position);
+			INT*	Prev = Last.Find(Key);
+			Copies(v) = Prev ? Copies(*Prev) : v;
+			if( Prev )
+				Copies(*Prev) = v;
+			Last.Set(Key,v);
+		}
+	}
 
 	FTrunkActor*	Built = new FTrunkActor;
 	FMatrix			NormalToWorld = Owner->LocalToWorld.TransposeAdjoint();
@@ -934,7 +979,7 @@ static FTrunkActor* BuildTrunkActor(const FTrunkMesh& Mesh,FDynamicActor* Owner,
 			Vertex.Normal	= (FVector)NormalToWorld.TransformNormal(StaticMesh->VertexStream.Vertices(v).Normal).SafeNormal() * NormalSign;
 			Vertex.U		= StaticMesh->UVStreams(0).UVs(v).U;
 			Vertex.V		= StaticMesh->UVStreams(0).UVs(v).V;
-			Vertex.Light	= BakedLight(Owner,Instance,v,v);
+			Vertex.Light	= BakedLight(Owner,Instance ? &Instance->ColorStream.Colors(0) : NULL,v,v);
 		}
 	}
 
@@ -957,7 +1002,16 @@ static FTrunkActor* BuildTrunkActor(const FTrunkMesh& Mesh,FDynamicActor* Owner,
 			Vertex.Normal	= (FVector)NormalToWorld.TransformNormal(Section->Normals(v)).SafeNormal() * NormalSign;
 			Vertex.U		= Section->UVs(v * 2);
 			Vertex.V		= Section->UVs(v * 2 + 1);
-			Vertex.Light	= BakedLight(Owner,Instance,Section->Source(v * 2),Section->Source(v * 2 + 1));
+			if( Copies.Num() && !Actor->bUnlit )
+			{
+				const FColor*	Colors = &Instance->ColorStream.Colors(0);
+				FPlane			Light = (FacingLight(StaticMesh,Colors,Copies,Section->Source(v * 2),Section->Normals(v))
+										+ FacingLight(StaticMesh,Colors,Copies,Section->Source(v * 2 + 1),Section->Normals(v))) * 0.5f;
+				Vertex.Light = FColor(appRound(Light.X),appRound(Light.Y),appRound(Light.Z),appRound(Light.W));
+				Vertex.Light += Owner->AmbientColor;
+			}
+			else
+				Vertex.Light = BakedLight(Owner,NULL,0,0);
 
 			FLOAT	Height = Vertex.Position.Z,
 					Low = Style.BaseHeight > 0.f ? 1.f - Smooth(Height / Style.BaseHeight) : 0.f,
@@ -979,8 +1033,8 @@ static FTrunkActor* BuildTrunkActor(const FTrunkMesh& Mesh,FDynamicActor* Owner,
 	Drawing.
 -----------------------------------------------------------------------------*/
 
-// Keeps the triangles FTriangleClipper would keep of the retail ones: those in the projector's frustum, before its
-// trace distance ends, and facing it unless it projects on backfaces.
+// Keeps the triangles FTriangleClipper would keep: those in the projector's frustum, before its trace distance
+// ends, and facing it unless it projects on backfaces. A rounded trunk faces by its smooth normals.
 static FTrunkDecal* FindTrunkDecal(FTrunkActor* Built,INT SectionIndex,FDynamicActor* Owner,FProjectorRenderInfo* RenderInfo,
 	const FVector* Positions,const FVector* Normals,INT Stride,INT NumVertices,const _WORD* Indices,INT NumIndices)
 {
