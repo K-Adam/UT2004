@@ -23,7 +23,7 @@ struct FHttpRequest
 	bool FollowRedirects = false;	// Native only, the browser always follows.
 	bool Ipv4 = false;				// Native only.
 	size_t MaxSize = 0;				// Bytes of reply, 0 for no limit.
-	// Takes a successful reply as it arrives, on the web page all at once at the end. False stops the transfer.
+	// Takes a successful reply as it arrives. False stops the transfer.
 	// Without it every reply collects in Body, a refusal's too.
 	std::function<bool( const char*, size_t )> Receive;
 };

@@ -101,7 +101,7 @@ if(EMSCRIPTEN)
     -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=512MB -sMAXIMUM_MEMORY=4GB
     # Without FULL_ES3 only what WebGL 2 offers natively links.
     -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS
-    -lopenal -lidbfs.js -sFETCH -sFORCE_FILESYSTEM -sEXIT_RUNTIME=0 -sENVIRONMENT=web
+    -lopenal -lidbfs.js -sFETCH -sFETCH_STREAMING=1 -sFORCE_FILESYSTEM -sEXIT_RUNTIME=0 -sENVIRONMENT=web
     -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,addRunDependency,removeRunDependency
     # Lets the engine wait for content from IndexedDB and for the next animation frame.
     -sJSPI

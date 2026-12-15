@@ -428,7 +428,7 @@ void UHTTPDownload::Tick(void)
 			UBOOL Done = Transfer->Poll();
 			if( Transfer->Received!=Before )
 				ConnectStartTime = GCurrentTime;
-			// The web page holds the body in memory until it is complete, and a size of zero sets the transfer no limit.
+			// The web page's transfer ends an oversized reply without an error of its own.
 			if( (QWORD)Transfer->Received > MaxTransfer() )
 				DownloadError( LocalizeError( TEXT("NetSize"), TEXT("Engine") ) );
 			else if( Done )

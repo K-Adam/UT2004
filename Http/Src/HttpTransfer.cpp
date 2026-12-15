@@ -5,6 +5,7 @@
 #include <string.h>
 #if __EMSCRIPTEN__
 #include <emscripten/fetch.h>
+#include <stdlib.h>
 #else
 #include <curl/curl.h>
 #endif
@@ -78,6 +79,7 @@ struct FHttpTransfer::FImpl
 	bool Finished;
 	long long Loaded;
 	long long Total;
+	std::string Pending;
 };
 
 static void FetchFinished( emscripten_fetch_t* Fetch )
@@ -94,6 +96,11 @@ static void FetchProgress( emscripten_fetch_t* Fetch )
 		return;
 	Impl->Loaded = Fetch->dataOffset + Fetch->numBytes;
 	Impl->Total = Fetch->totalBytes;
+	// The engine takes a streamed piece at its next poll, not from inside the browser's event.
+	Impl->Pending.append( Fetch->data, Fetch->numBytes );
+	// Emscripten drops the last piece's buffer at the end without freeing it.
+	free( (void*)Fetch->data );
+	Fetch->data = nullptr;
 }
 
 FHttpTransfer::FHttpTransfer( const FHttpRequest& InRequest )
@@ -105,6 +112,8 @@ FHttpTransfer::FHttpTransfer( const FHttpRequest& InRequest )
 	strcpy( Attr.requestMethod, Request.Body.empty() ? "GET" : "POST" );
 	// Replace, or the request waits for a lookup in a cache that never holds it.
 	Attr.attributes = EMSCRIPTEN_FETCH_LOAD_TO_MEMORY | EMSCRIPTEN_FETCH_REPLACE;
+	if( Request.Receive )
+		Attr.attributes |= EMSCRIPTEN_FETCH_STREAM_DATA;
 	Attr.timeoutMSecs = Request.Timeout * 1000;
 	// The browser reads the body after this returns, so the request keeps it.
 	Attr.requestData = Request.Body.data();
@@ -131,24 +140,28 @@ bool FHttpTransfer::Poll()
 	if( Done )
 		return true;
 	emscripten_fetch_t* Fetch = Impl->Fetch;
-	Received = Impl->Finished ? Fetch->numBytes : Impl->Loaded;
 	Total = Impl->Total;
-	// The reply is held in memory until it is complete, so one that outgrows its limit is dropped here.
+	bool Stopped = false;
+	if( !Request.Receive )
+		Received = Impl->Finished ? Fetch->numBytes : Impl->Loaded;
+	else
+		Received += Impl->Pending.size();
+	// A reply that outgrows its limit is dropped here.
 	bool Large = Request.MaxSize && (size_t)Received > Request.MaxSize;
-	if( !Large && !Impl->Finished )
+	if( !Large && !Impl->Pending.empty() && Fetch->status >= 200 && Fetch->status < 300 )
+		Stopped = !Request.Receive( Impl->Pending.data(), Impl->Pending.size() );
+	Impl->Pending.clear();
+	if( !Large && !Stopped && !Impl->Finished )
 		return false;
 	Done = true;
 	Status = Large ? 0 : Fetch->status;
-	Complete = Status != 0;
-	if( !Complete )
+	Complete = Status != 0 && !Stopped;
+	if( Stopped )
+		Error = "Stopped";
+	else if( !Complete )
 		Error = Large ? "The reply is too large" : Fetch->statusText;
 	else if( !Request.Receive )
 		Body.assign( Fetch->data, Fetch->numBytes );
-	else if( Ok() && !Request.Receive( Fetch->data, Fetch->numBytes ) )
-	{
-		Complete = false;
-		Error = "Stopped";
-	}
 	return true;
 }
 

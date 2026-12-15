@@ -159,16 +159,11 @@ void UAssetDownload::Tick()
 	guard(UAssetDownload::Tick);
 	if( Transfer && !SkippedFile && !*Error )
 	{
-		// The web page holds the body in memory until it is complete, so one that outgrows the package is dropped here.
 		UBOOL Done = Transfer->Poll();
 		if( Transfer->Received>ExpectedSize )
 			DownloadError( LocalizeError(TEXT("NetSize"),TEXT("Engine")) );
 		else if( !Done )
-		{
-			// The web page gets the body only at the end, so progress comes from the transfer.
-			ShowProgress( (INT)Transfer->Received );
 			return;
-		}
 		long Status = Transfer->Complete ? Transfer->Status : 0;
 		if( !Transfer->Ok() && !*Error )
 		{
