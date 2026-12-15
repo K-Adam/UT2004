@@ -1285,6 +1285,8 @@ static void HandleSignal( int Signal )
 				// A second fault in here ends the process, the lines above must be in the log by then.
 				GLog->Flush();
 				appGuardHistory( 0 );
+				// Exiting can block in a stuck driver.
+				GLog->Flush();
 			}
 
 			// As HandleError does. It stops the static classes destroyed at exit from logging through the freed name table.
