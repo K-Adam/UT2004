@@ -99,7 +99,7 @@ static void DrawQuad( FCanvasUtil* CU, UMaterial* Material, FLOAT X, FLOAT Y, FL
 
 static void EditArea( USDLViewport* V, FLOAT* Area )
 {
-	V->VJSafeArea( Area[0], Area[1], Area[2], Area[3] );
+	V->VJLayoutArea( Area[0], Area[1], Area[2], Area[3] );
 	Area[4] = V->SizeY / VJUnits;
 }
 

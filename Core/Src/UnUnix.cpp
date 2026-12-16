@@ -54,7 +54,6 @@
 #if __APPLE__
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
-#include <sys/random.h>
 #endif
 
 // Core includes.
@@ -922,7 +921,11 @@ UBOOL appPlatformExec( const TCHAR* Cmd, FOutputDevice& Ar )
 		debugf( TEXT("Relaunch: %s"), Cmd );
 		GConfig->Flush( 0 );
 
-#if UT_SANDBOXED
+#if UT_IOS
+		// An app can't start a copy of itself, and iOS suspends a server in the background.
+		Ar.Logf( TEXT("This device can't run a dedicated server. Turn off Dedicated to host the game while you play.") );
+		return 1;
+#elif UT_SANDBOXED
 		// Neither an app nor a page can start a copy of itself. SDLLaunch passes the arguments to its server service, or to the reloaded page.
 		if( !ParseParam( Cmd, TEXT("SERVER") ) )
 		{
@@ -1147,6 +1150,10 @@ void* appCreateProc( const TCHAR* URL, const TCHAR* Parms )
 
 	debugf( TEXT("Create Proc: %s %s"), URL, Parms );
 
+#if UT_SANDBOXED
+	// Apps can't start processes.
+	return NULL;
+#else
 	TCHAR LocalParms[PATH_MAX] = TEXT("");
 	appStrcpy(LocalParms, URL);
 	appStrcat(LocalParms, TEXT(" "));
@@ -1157,6 +1164,7 @@ void* appCreateProc( const TCHAR* URL, const TCHAR* Parms )
 		_exit( system( appToAnsi(LocalParms) ) );
 
 	return (void*) ((PTRINT) pid);
+#endif
 	unguard;
 }
 
@@ -1456,7 +1464,12 @@ CORE_API FGuid appCreateGuid()
 
 	// Random like CoCreateGuid on Windows, callers use it for secrets too.
 	FGuid Result;
+#if __APPLE__
+	// The iOS SDK does not declare getentropy, arc4random_buf is on every Apple platform.
+	arc4random_buf( &Result, sizeof(Result) );
+#else
 	verify( getentropy( &Result, sizeof(Result) )==0 );
+#endif
 	return Result;
 
 	unguard;
@@ -1563,6 +1576,9 @@ void appPlatformPreInit()
 #elif __EMSCRIPTEN__
     GRunningOS = OS_LINUX_X86_64;
     appSprintf(GMachineOS, TEXT("Web"));
+#elif UT_IOS
+    GRunningOS = OS_LINUX_X86_64;
+    appSprintf(GMachineOS, TEXT("arm64 iOS"));
 #elif __APPLE__
     GRunningOS = OS_LINUX_X86_64;
     appSprintf(GMachineOS, TEXT("arm64 macOS"));

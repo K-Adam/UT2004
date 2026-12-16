@@ -2,6 +2,9 @@
 
 #pragma pack(push,8)
 #include <zlib.h>
+#if UT_IOS
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 #pragma pack(pop)
 
 static SDL_Window* SetupWindow = NULL;
@@ -9,7 +12,7 @@ static SDL_Renderer* SetupRenderer = NULL;
 bool SetupQuit = false;
 
 // Their windows are the whole screen.
-#if defined(__ANDROID__) || defined(__SWITCH__)
+#if UT_MOBILE || defined(__SWITCH__)
 static const int SetupWidth = 0, SetupHeight = 0, SetupTextRows = 270;
 #ifdef __SWITCH__
 // SDL's Switch video sets up EGL only for a window made for OpenGL, which the renderer needs.
@@ -17,7 +20,7 @@ static const SDL_WindowFlags SetupFlags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_OPE
 // The pads cancel. AskSetup and PollServerScreen hold their own references.
 static const SDL_InitFlags SetupSubsystems = SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
 #else
-static const SDL_WindowFlags SetupFlags = SDL_WINDOW_FULLSCREEN;
+static const SDL_WindowFlags SetupFlags = SDL_WINDOW_FULLSCREEN | MobileWindowFlags;
 static const SDL_InitFlags SetupSubsystems = SDL_INIT_VIDEO;
 #endif
 #elif UT_UWP
@@ -319,6 +322,34 @@ bool LoadExpected(const char* IniPath, FExpectedFiles& Files)
     SDL_free(Text);
     return !Files.empty();
 }
+
+#if UT_IOS
+void ExcludeFromBackup(const char* Path)
+{
+    CFURLRef Url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8*)Path, SDL_strlen(Path), true);
+    if (Url)
+    {
+        CFURLSetResourcePropertyForKey(Url, kCFURLIsExcludedFromBackupKey, kCFBooleanTrue, NULL);
+        CFRelease(Url);
+    }
+}
+
+// The flag on a folder covers what is put into it later. It is set again on each start, as a folder replaced in the
+// Files app loses it. Folders are not made here, or copying an install's folders in would ask to keep both.
+void ExcludeContentFromBackup()
+{
+    const char* Home = SDL_getenv("HOME");
+    if (!Home)
+        return;
+    for (const char* Dir : ContentDirs)
+    {
+        char Path[1024];
+        SDL_snprintf(Path, sizeof(Path), "%s/Documents/%s", Home, Dir);
+        if (SDL_GetPathInfo(Path, NULL))
+            ExcludeFromBackup(Path);
+    }
+}
+#endif
 
 // Archives and folders come from anywhere, so only files inside the content folders are written.
 // The folders may sit one level down, as in an archive of a whole game folder.

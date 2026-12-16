@@ -38,7 +38,7 @@ Revision history:
 #undef ALC_PROC
 #endif
 
-#if __EMSCRIPTEN__ || __ANDROID__
+#if __EMSCRIPTEN__ || UT_MOBILE
 static ALCdevice* VisibilityDevice = NULL;
 static UBOOL DevicePaused = 0;
 
@@ -62,7 +62,7 @@ static bool OnVisibilityChange( int, const EmscriptenVisibilityChangeEvent* Even
 	SetDevicePaused( Event->hidden );
 	return false;
 }
-#elif __ANDROID__
+#elif UT_MOBILE
 #include <SDL3/SDL_events.h>
 
 // A host keeps running in the background, where the game should not be heard.
@@ -237,7 +237,7 @@ void UALAudioSubsystem::Shutdown()
 		// The paused state is global in Emscripten and would carry over to the next device.
 		SetDevicePaused( 0 );
 #endif
-#if __EMSCRIPTEN__ || __ANDROID__
+#if __EMSCRIPTEN__ || UT_MOBILE
 		VisibilityDevice = NULL;
 #endif
 #if !__EMSCRIPTEN__
@@ -517,7 +517,7 @@ UBOOL UALAudioSubsystem::Init()
 	EmscriptenVisibilityChangeEvent Visibility;
 	if( emscripten_get_visibility_status( &Visibility ) == EMSCRIPTEN_RESULT_SUCCESS )
 		SetDevicePaused( Visibility.hidden );
-#elif __ANDROID__
+#elif UT_MOBILE
 	VisibilityDevice = SoundDevice;
 	static const bool AppEventHook = SDL_AddEventWatch( OnAppEvent, NULL );
 #endif
@@ -587,7 +587,7 @@ void UALAudioSubsystem::PlaySound( FSoundSource* InSource )
 	// Early outs.
 	if( !Viewport || !InSource->Sound || !InSource->Sound->IsValid() )
         return;
-#if __EMSCRIPTEN__ || __ANDROID__
+#if __EMSCRIPTEN__ || UT_MOBILE
 	// A paused device holds what was started until it resumes, then plays it all at once
 	if( DevicePaused )
 		return;

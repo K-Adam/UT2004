@@ -1,4 +1,4 @@
-if(WIN32 OR EMSCRIPTEN)
+if(WIN32 OR EMSCRIPTEN OR IOS)
   set(SDLLAUNCH_OUTPUT UT2004)
 else()
   set(SDLLAUNCH_OUTPUT ut2004-bin)
@@ -31,6 +31,9 @@ elseif(WIN32)
   target_sources(SDLLaunch PRIVATE Src/SDLLaunch.rc)
   # A GUI subsystem exe that still enters through main.
   target_link_options(SDLLaunch PRIVATE /ENTRY:mainCRTStartup)
+endif()
+if(UT_MOBILE)
+  target_sources(SDLLaunch PRIVATE Src/SDLLaunchMobile.cpp)
 endif()
 if(ANDROID OR UT_ASSETS_DOWNLOAD)
   # Android ships its system and script files xz compressed inside the APK, and the hosted content is a .tar.xz.

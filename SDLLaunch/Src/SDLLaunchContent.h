@@ -1,4 +1,4 @@
-// First run setup shared by the desktop, Android and Switch launchers: the progress screen and the zip reader.
+// First run setup shared by the desktop, Android, iOS and Switch launchers: the progress screen and the zip reader.
 // SDLLaunchContent.cpp uses SDL and zlib only, so it also builds on its own for the test.
 
 #pragma once
@@ -10,6 +10,13 @@
 #include <string>
 #include <vector>
 #pragma pack(pop)
+
+#if UT_IOS
+// UIKit gives a window without it a framebuffer at point resolution, a half or a third of the screen's pixels.
+static const SDL_WindowFlags MobileWindowFlags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#else
+static const SDL_WindowFlags MobileWindowFlags = 0;
+#endif
 
 // The app was closed or the player canceled during setup, every step stops at its next read.
 extern bool SetupQuit;
@@ -74,6 +81,12 @@ bool UnpackFile(FInstall& I);
 
 // HttpFile.cpp. Downloads and unpacks the full game, checking each file against StockList, with the ISO as a fallback.
 bool InstallFull(FInstall& I, const char* StockList);
+
+#if UT_IOS
+// The content sits in Documents, where gigabytes would go into the player's iCloud backup.
+void ExcludeFromBackup(const char* Path);
+void ExcludeContentFromBackup();
+#endif
 
 // A hosted archive of the content, kept beside the content folders between attempts. The digest and sizes are empty
 // and zero for a test URL, which then goes unchecked.
