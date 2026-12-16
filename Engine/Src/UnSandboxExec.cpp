@@ -154,8 +154,8 @@ UBOOL GSandboxExec( const TCHAR* Cmd, FOutputDevice& Ar, FExec* Target, UClient*
 
 static void OpenWeb( UViewport* Viewport, const TCHAR* URL )
 {
-	// The browser opens beside the game. On Android it takes the screen, and the toggle would be saved to the ini.
-#if !__ANDROID__
+	// The browser opens beside the game. On a phone it takes the screen, and the toggle would be saved to the ini.
+#if !UT_MOBILE
 	if( Viewport->IsFullscreen() )
 		Viewport->Exec( TEXT("togglefullscreen") );
 #endif
@@ -368,7 +368,7 @@ void GSandboxPromptDraw( UViewport* Viewport )
 			Frame( X, L.OptionY, L.OptionW, L.OptionH );
 		Canvas->DrawTextJustified( 1, X, L.OptionY, X + L.OptionW, L.OptionY + L.OptionH, TEXT("%s"), Labels[i] );
 	}
-#if __ANDROID__
+#if UT_MOBILE
 	const TCHAR* Hint = TEXT("Tap an answer");
 #else
 	const TCHAR* Hint = TEXT("Tab switches   Enter chooses   Esc is No");

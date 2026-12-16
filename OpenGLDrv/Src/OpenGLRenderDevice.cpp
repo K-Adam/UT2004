@@ -522,7 +522,7 @@ UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fu
 
 	// On Windows this makes SDL use ANGLE's EGL instead of a native ES context from the driver.
 	SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER,"1");
-#if __APPLE__
+#if __APPLE__ && !UT_IOS
 	// macOS has no ES driver. SDL loads ANGLE's by name, which macOS would only look for in the working folder.
 	SDL_SetHint(SDL_HINT_OPENGL_LIBRARY,"@rpath/" UT_ANGLE_GLES);
 	SDL_SetHint(SDL_HINT_EGL_LIBRARY,"@rpath/" UT_ANGLE_EGL);
@@ -832,13 +832,18 @@ void UOpenGLRenderDevice::Present(UViewport* Viewport)
 
 	int Width = Scene.Width, Height = Scene.Height;
 	SDL_GetWindowSizeInPixels(Window,&Width,&Height);
+	// On iOS the window is a framebuffer object of SDL's, which presents whichever renderbuffer is bound. Elsewhere both are 0.
+	SDL_PropertiesID WindowProps = SDL_GetWindowProperties(Window);
+	GLuint WindowFramebuffer = (GLuint)SDL_GetNumberProperty(WindowProps,SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER,0);
 	// Depth is not needed past the frame and the copy covers the whole window.
-	GLenum DepthStencil = GL_DEPTH_STENCIL_ATTACHMENT, Color = GL_COLOR;
+	GLenum DepthStencil = GL_DEPTH_STENCIL_ATTACHMENT, Color = WindowFramebuffer ? GL_COLOR_ATTACHMENT0 : GL_COLOR;
 	glBindFramebuffer(GL_FRAMEBUFFER,Scene.Framebuffer);
 	glInvalidateFramebuffer(GL_FRAMEBUFFER,1,&DepthStencil);
-	glBindFramebuffer(GL_FRAMEBUFFER,0);
+	glBindFramebuffer(GL_FRAMEBUFFER,WindowFramebuffer);
 	glInvalidateFramebuffer(GL_FRAMEBUFFER,1,&Color);
-	DrawFullscreen(CopyProgram,0,Width,Height,Scene.Texture);
+	DrawFullscreen(CopyProgram,WindowFramebuffer,Width,Height,Scene.Texture);
+	if( WindowFramebuffer )
+		glBindRenderbuffer(GL_RENDERBUFFER,(GLuint)SDL_GetNumberProperty(WindowProps,SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER,0));
 
 	SDL_GL_SwapWindow(Window);
 

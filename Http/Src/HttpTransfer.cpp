@@ -43,7 +43,7 @@ const std::string* SystemCaBundle()
 	}();
 	return &Certs;
 }
-#elif __APPLE__
+#elif __APPLE__ && !UT_IOS
 // OpenSSL knows no root certificates on macOS, the system keeps them in its keychain.
 const std::string* SystemCaBundle()
 {
@@ -65,6 +65,7 @@ const std::string* SystemCaBundle()
 	return Certs.empty() ? nullptr : &Certs;
 }
 #else
+// OpenSSL finds the roots of Linux itself, and curl on iOS checks with the system's trust store.
 const std::string* SystemCaBundle()
 {
 	return nullptr;

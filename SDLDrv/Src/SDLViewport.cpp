@@ -553,7 +553,8 @@ FLOAT USDLViewport::GUIFontScale( FLOAT DesignHeight )
 	SDL_Window* Window = GetOuterUSDLClient()->Window;
 	if( !Window || !IsTouchDevice() )
 		return LayoutTextScale( Window, SizeY, DesignHeight );
-	FLOAT Points = SizeX / Max( SDL_GetDisplayContentScale( SDL_GetDisplayForWindow( Window ) ), 1.f );
+	// The window's scale, as iOS puts its Retina factor in the pixel density and Android in the content scale.
+	FLOAT Points = SizeX / Max( SDL_GetWindowDisplayScale( Window ), 1.f );
 	return Clamp( 2000.f / Points, 1.f, 1.5f );
 }
 
@@ -973,7 +974,12 @@ const FVJKind GVJKinds[VJK_Count] =
 };
 
 // The move stick bottom left, the buttons in reach of the right thumb and a second Fire for the left one.
-static const TCHAR* VJDefaultLayout = TEXT("Move 68 68 44,Fire -140 142 46,Alt -48 156 34,Jump -140 50 35,Crouch -48 80 31,Use -230 218 31,Weapon -230 128 34,Fire 130 180 32,Dodge -230 40 31");
+// iOS has no back button to bring up the menu, so it gets one top left.
+static const TCHAR* VJDefaultLayout = TEXT("Move 68 68 44,Fire -140 142 46,Alt -48 156 34,Jump -140 50 35,Crouch -48 80 31,Use -230 218 31,Weapon -230 128 34,Fire 130 180 32,Dodge -230 40 31")
+#if UT_IOS
+	TEXT(",Menu 26 298 28")
+#endif
+	;
 
 //
 // Reads a layout, which a server's SET can write too. Names outside GVJKinds are skipped,
@@ -1067,12 +1073,25 @@ void USDLViewport::VJSafeArea( FLOAT& L, FLOAT& T, FLOAT& R, FLOAT& B )
 	}
 }
 
-// Keeps a button of radius R whole inside the safe area.
+//
+// The edges a layout measures from. iOS keeps the notch's inset on both sides in landscape, so there the sides
+// of the screen, and VJClamp keeps the buttons off the notch.
+//
+void USDLViewport::VJLayoutArea( FLOAT& L, FLOAT& T, FLOAT& R, FLOAT& B )
+{
+	VJSafeArea( L, T, R, B );
+#if UT_IOS
+	L = 0.f;
+	R = SizeX;
+#endif
+}
+
+// Keeps a button of radius R whole on the screen and its center in the safe area, with nothing under a notch but its edge.
 void USDLViewport::VJClamp( FLOAT& X, FLOAT& Y, FLOAT R )
 {
 	FLOAT SL, ST, SR, SB;
 	VJSafeArea( SL, ST, SR, SB );
-	X = Clamp( X, SL + R, Max( SL + R, SR - R ) );
+	X = Clamp( X, Max( SL, R ), Max( Max( SL, R ), Min( SR, SizeX - R ) ) );
 	Y = Clamp( Y, ST + R, Max( ST + R, SB - R ) );
 }
 
@@ -1082,7 +1101,7 @@ void USDLViewport::VJClamp( FLOAT& X, FLOAT& Y, FLOAT R )
 void USDLViewport::VJPlace( const FVJButton& B, FLOAT& X, FLOAT& Y, FLOAT& R )
 {
 	FLOAT SL, ST, SR, SB, U = SizeY / VJUnits;
-	VJSafeArea( SL, ST, SR, SB );
+	VJLayoutArea( SL, ST, SR, SB );
 	R = B.R * U;
 	X = B.X >= 0.f ? SL + B.X * U : SR + B.X * U;
 	Y = SB - B.Y * U;
@@ -2175,9 +2194,9 @@ void USDLViewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 	UBOOL Resized = false;
 	FLOAT DX = 0, DY = 0;
 
-#ifdef __ANDROID__
-	// In the background every SDL pump waits 100 ms. A network game keeps ticking for its players and pumps twice a second,
-	// anything else sleeps until the app comes back.
+#if UT_MOBILE
+	// In the background a network game keeps ticking for its players and pumps twice a second, anything else sleeps until
+	// the app comes back. On Android every SDL pump there waits 100 ms.
 	if( GetOuterUSDLClient()->Window && (SDL_GetWindowFlags( GetOuterUSDLClient()->Window ) & SDL_WINDOW_MINIMIZED) )
 	{
 		static DOUBLE NextPump = 0.0;
@@ -2540,8 +2559,8 @@ UBOOL USDLViewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY, 
 	// Set new info.
 	BlitFlags = NewBlitFlags & ~BLIT_ParameterFlags;
 
-#ifdef __ANDROID__
-	// The launcher's splash window becomes the game window, Android has only one.
+#if UT_MOBILE
+	// The launcher's splash window becomes the game window, phones have only one.
 	if( !Client->Window )
 	{
 		SDL_Window** Windows = SDL_GetWindows( NULL );

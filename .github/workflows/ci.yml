@@ -89,6 +89,7 @@ jobs:
           - { name: mac-arm64, os: macos-15, preset: mac-arm64, build: mac-arm64-release, test: true }
           - { name: web, os: ubuntu-24.04, preset: web, build: web-release, ninja: true }
           - { name: android, os: ubuntu-24.04, preset: android-arm64, build: android-arm64-release, ninja: true }
+          - { name: ios, os: macos-15, preset: ios-arm64, build: ios-arm64-release }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -206,6 +207,7 @@ jobs:
                   cpack --preset mac-arm64 -B "${{ github.workspace }}/out/pack" -D CPACK_PACKAGE_FILE_NAME=$ARCHIVE ;;
             web) (cd build/web/site && zip -r ../../../out/$ARCHIVE.zip .) ;;
             android) cp build/android-arm64/UT2004.apk out/$ARCHIVE.apk ;;
+            ios) cp build/ios-arm64/UT2004.ipa out/$ARCHIVE.ipa ;;
           esac
           if [ -d out/pack ]; then mv out/pack/$ARCHIVE.* out/ && rm -r out/pack; fi
       - name: Check the archive for build leftovers
@@ -213,14 +215,14 @@ jobs:
         if: matrix.name != 'android'
         run: |
           # The installer packs the same folder as the zip.
-          f=$(ls out/*.zip out/*.tar.gz out/*.dmg 2>/dev/null || true)
+          f=$(ls out/*.zip out/*.tar.gz out/*.dmg out/*.ipa 2>/dev/null || true)
           case $f in
             *.dmg)
               hdiutil attach -readonly -nobrowse -mountpoint dmg "$f" > /dev/null
               (cd dmg && find . -mindepth 1 | sed 's|^\./||') > list.txt
               hdiutil detach dmg > /dev/null ;;
             # The Windows image has no unzip, 7-Zip is on every runner.
-            *.zip) 7z l -ba -slt "$f" | tr -d '\r' | tr '\\' / | sed -n 's/^Path = //p' > list.txt ;;
+            *.zip|*.ipa) 7z l -ba -slt "$f" | tr -d '\r' | tr '\\' / | sed -n 's/^Path = //p' > list.txt ;;
             *) tar -tzf "$f" > list.txt ;;
           esac
           wc -l list.txt

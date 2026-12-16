@@ -86,6 +86,28 @@
       }
     },
     {
+      "name": "ios-arm64",
+      "inherits": ["base", "vcpkg", "static"],
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_SYSTEM_NAME": "iOS",
+        "CMAKE_OSX_SYSROOT": "iphoneos",
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "15.0",
+        "VCPKG_TARGET_TRIPLET": "arm64-ios"
+      },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
+    },
+    {
+      "name": "ios-sim-arm64",
+      "inherits": "ios-arm64",
+      "cacheVariables": {
+        "CMAKE_OSX_SYSROOT": "iphonesimulator",
+        "VCPKG_TARGET_TRIPLET": "arm64-ios-simulator"
+      }
+    },
+    {
       "name": "web",
       "inherits": ["base", "vcpkg", "static"],
       "generator": "Ninja",
@@ -125,6 +147,8 @@
     { "name": "android-arm64-release", "configurePreset": "android-arm64", "targets": ["ut_apk"] },
     { "name": "web-release", "configurePreset": "web", "targets": ["ut_web"] },
     { "name": "switch-release", "configurePreset": "switch", "targets": ["ut_switch"] },
+    { "name": "ios-arm64-release", "configurePreset": "ios-arm64", "targets": ["ut_ipa"] },
+    { "name": "ios-sim-arm64-release", "configurePreset": "ios-sim-arm64", "targets": ["ut_ipa"] },
     { "name": "win32-static-debug", "inherits": "debug", "configurePreset": "win32-static" },
     { "name": "win32-static-release", "inherits": "release", "configurePreset": "win32-static" },
     { "name": "win64-static-debug", "inherits": "debug", "configurePreset": "win64-static" },
