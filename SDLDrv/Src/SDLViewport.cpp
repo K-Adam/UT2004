@@ -2566,11 +2566,14 @@ UBOOL USDLViewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY, 
 			appErrorf( TEXT("Couldn't create window: %s"), appFromAnsi(SDL_GetError()) );
 
 		// The menus need 640x480 pixels, a smaller window makes the GUI switch to a fixed resolution.
+		// A page keeps that floor in CSS, as SDL would size the canvas to the ini's resolution here.
+#ifndef __EMSCRIPTEN__
 		if( !GIsEditor )
 		{
 			FLOAT Density = Max( SDL_GetWindowPixelDensity( Client->Window ), 1.f );
 			SDL_SetWindowMinimumSize( Client->Window, appRound(640 / Density), appRound(480 / Density) );
 		}
+#endif
 
 #ifndef _WIN32
 		// Windows windows get the executable's icon.

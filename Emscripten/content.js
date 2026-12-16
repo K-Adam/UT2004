@@ -12,7 +12,15 @@ addToLibrary({
     async load(node, index) {
       node.contentBlob ??= await Module.readContent(node.contentPath, node.contentHash);
       const start = index * UTContent.chunk;
-      return new Uint8Array(await node.contentBlob.slice(start, start + UTContent.chunk).arrayBuffer());
+      if (!node.contentWhole)
+        try {
+          return new Uint8Array(await node.contentBlob.slice(start, start + UTContent.chunk).arrayBuffer());
+        } catch (e) {
+          // Chrome's private mode often fails to read a slice of a stored file, which still reads whole.
+          if (e.name !== 'NotReadableError') throw e;
+          node.contentWhole ??= node.contentBlob.arrayBuffer();
+        }
+      return new Uint8Array(await node.contentWhole, start, Math.min(UTContent.chunk, node.usedBytes - start));
     },
   },
 
