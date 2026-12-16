@@ -492,7 +492,7 @@ void USDLClient::Tick()
 	{
 		USDLViewport* Viewport = CastChecked<USDLViewport>(Viewports(i));
 #if UT_MOBILE || __EMSCRIPTEN__
-		// An app in the background has no GL context on Android and is killed for drawing on iOS, and a hidden page has nobody to draw for.
+		// An app in the background has no GL context on Android and may not use the GPU on iOS, and a hidden page has nobody to draw for.
 		if( Window && (SDL_GetWindowFlags( Window ) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) )
 			continue;
 #endif

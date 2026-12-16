@@ -10,8 +10,7 @@
     { "name": "speexdsp", "platform": "windows | osx | ios | android | emscripten" },
     { "name": "opus", "platform": "windows | osx | ios | android | emscripten" },
     { "name": "liblzma", "platform": "android | ios" },
-    { "name": "angle", "features": [{ "name": "metal", "platform": "osx" }], "platform": "windows | osx" },
-    { "name": "opengl-registry", "platform": "ios" },
+    { "name": "angle", "features": [{ "name": "metal", "platform": "osx" }], "platform": "windows | osx | ios" },
     { "name": "libdatachannel", "default-features": false, "features": ["ws"], "platform": "windows | osx | ios | android" },
     { "name": "nlohmann-json", "platform": "windows | osx | ios | android | emscripten" },
     { "name": "curl", "platform": "windows | osx | ios | android" },
@@ -19,6 +18,7 @@
     { "name": "mimalloc", "platform": "windows" }
   ],
   "overrides": [
+    { "name": "angle", "version": "chromium_7258", "port-version": 4 },
     { "name": "libdatachannel", "version": "0.24.7" },
     { "name": "libjuice", "version": "1.7.4" },
     { "name": "opus", "version": "1.6.1" },

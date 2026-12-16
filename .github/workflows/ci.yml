@@ -16,7 +16,7 @@ concurrency:
 
 env:
   # A fixed vcpkg keeps the package hashes stable, so the binary cache keeps hitting.
-  VCPKG_COMMIT: d0701455df68ca4c2ca6267a43eec1513a4dc96f
+  VCPKG_COMMIT: 151a09dc665b7710b5e94d095e38b629d82bd493
   VCPKG_ROOT: ${{ github.workspace }}/vcpkg
   VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
   EMSDK_VERSION: 7.0.0

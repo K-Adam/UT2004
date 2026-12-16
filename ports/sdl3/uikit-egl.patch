@@ -1,0 +1,234 @@
+diff -ruN a/CMakeLists.txt b/CMakeLists.txt
+--- sdl-a/CMakeLists.txt	2026-12-12 10:28:03
++++ sdl-b/CMakeLists.txt	2026-12-12 10:48:12
+@@ -322,6 +322,7 @@
+ dep_option(SDL_IBUS                "Enable IBus support" ON "${UNIX_SYS}" OFF)
+ dep_option(SDL_OPENGL              "Include OpenGL support" ON "SDL_VIDEO;NOT IOS;NOT VISIONOS;NOT TVOS;NOT WATCHOS" OFF)
+ dep_option(SDL_OPENGLES            "Include OpenGL ES support" ON "SDL_VIDEO;NOT VISIONOS;NOT TVOS;NOT WATCHOS" OFF)
++dep_option(SDL_UIKIT_EGL            "Use a statically linked ANGLE EGL instead of EAGL on iOS" OFF "SDL_OPENGLES;IOS" OFF)
+ set_option(SDL_PTHREADS            "Use POSIX threads for multi-threading" ${SDL_PTHREADS_DEFAULT})
+ dep_option(SDL_PTHREADS_SEM        "Use pthread semaphores" ON "SDL_PTHREADS" OFF)
+ dep_option(SDL_OSS                 "Support the OSS audio API" ${SDL_OSS_DEFAULT} "UNIX_SYS OR RISCOS;SDL_AUDIO" OFF)
+@@ -2710,7 +2711,10 @@
+     endif()
+ 
+     if(SDL_OPENGLES)
+-      if(IOS OR TVOS OR VISIONOS OR WATCHOS)
++      if(SDL_UIKIT_EGL)
++        set(SDL_VIDEO_OPENGL_EGL 1)
++        set(SDL_VIDEO_STATIC_ANGLE 1)
++      elseif(IOS OR TVOS OR VISIONOS OR WATCHOS)
+         set(SDL_FRAMEWORK_OPENGLES 1)
+         set(SDL_VIDEO_OPENGL_ES 1)
+       else()
+diff -ruN a/src/render/opengles2/SDL_render_gles2.c b/src/render/opengles2/SDL_render_gles2.c
+--- sdl-a/src/render/opengles2/SDL_render_gles2.c	2026-12-12 10:28:03
++++ sdl-b/src/render/opengles2/SDL_render_gles2.c	2026-12-12 10:28:19
+@@ -268,7 +268,7 @@
+ 
+ static bool GLES2_LoadFunctions(GLES2_RenderData *data)
+ {
+-#ifdef SDL_VIDEO_DRIVER_UIKIT
++#if defined(SDL_VIDEO_DRIVER_UIKIT) && !defined(SDL_VIDEO_STATIC_ANGLE)
+ #define __SDL_NOGETPROCADDR__
+ #elif defined(SDL_VIDEO_DRIVER_ANDROID)
+ #define __SDL_NOGETPROCADDR__
+diff -ruN a/src/video/uikit/SDL_uikitopengles.h b/src/video/uikit/SDL_uikitopengles.h
+--- sdl-a/src/video/uikit/SDL_uikitopengles.h	2026-12-12 10:28:27
++++ sdl-b/src/video/uikit/SDL_uikitopengles.h	2026-12-12 10:28:45
+@@ -35,6 +35,12 @@
+ 
+ extern void UIKit_GL_RestoreCurrentContext(void);
+ 
++#ifdef SDL_VIDEO_OPENGL_EGL
++#include "../SDL_egl_c.h"
++
++extern SDL_EGLSurface UIKit_GL_GetEGLSurface(SDL_VideoDevice *_this, SDL_Window *window);
++#endif
++
+ #endif // SDL_VIDEO_OPENGL_ES || SDL_VIDEO_OPENGL_ES2
+ 
+ #endif // SDL_uikitopengles_
+diff -ruN a/src/video/uikit/SDL_uikitopengles.m b/src/video/uikit/SDL_uikitopengles.m
+--- sdl-a/src/video/uikit/SDL_uikitopengles.m	2026-12-12 10:28:03
++++ sdl-b/src/video/uikit/SDL_uikitopengles.m	2026-12-12 10:48:12
+@@ -34,6 +34,80 @@
+ #include "../../SDL_hints_c.h"
+ #include <dlfcn.h>
+ 
++#ifdef SDL_VIDEO_OPENGL_EGL
++#include "SDL_uikitmetalview.h"
++
++/* ANGLE renders OpenGL ES through Metal into the window's CAMetalLayer view.
++ * The view and its EGL surface belong to the window and outlive contexts. */
++
++SDL_FunctionPointer UIKit_GL_GetProcAddress(SDL_VideoDevice *_this, const char *proc)
++{
++    return SDL_EGL_GetProcAddressInternal(_this, proc);
++}
++
++bool UIKit_GL_LoadLibrary(SDL_VideoDevice *_this, const char *path)
++{
++    return SDL_EGL_LoadLibrary(_this, path, EGL_DEFAULT_DISPLAY, _this->gl_config.egl_platform);
++}
++
++SDL_EGLSurface UIKit_GL_GetEGLSurface(SDL_VideoDevice *_this, SDL_Window *window)
++{
++    return ((__bridge SDL_UIKitWindowData *)window->internal).egl_surface;
++}
++
++SDL_GLContext UIKit_GL_CreateContext(SDL_VideoDevice *_this, SDL_Window *window)
++{
++    @autoreleasepool {
++        SDL_UIKitWindowData *data = (__bridge SDL_UIKitWindowData *)window->internal;
++
++        if (!data.egl_surface) {
++            // The window keeps the view among its views.
++            SDL_MetalView view = UIKit_Metal_CreateView(_this, window);
++            if (!view) {
++                return NULL;
++            }
++            data.egl_surface = SDL_EGL_CreateSurface(_this, window, (NativeWindowType)UIKit_Metal_GetLayer(_this, view));
++            if (!data.egl_surface) {
++                UIKit_Metal_DestroyView(_this, view);
++                return NULL;
++            }
++            CFRelease(view);
++        }
++        return SDL_EGL_CreateContext(_this, (EGLSurface)data.egl_surface);
++    }
++}
++
++bool UIKit_GL_MakeCurrent(SDL_VideoDevice *_this, SDL_Window *window, SDL_GLContext context)
++{
++    EGLSurface surface = EGL_NO_SURFACE;
++    if (window && window->internal) {
++        surface = (EGLSurface)((__bridge SDL_UIKitWindowData *)window->internal).egl_surface;
++    }
++    return SDL_EGL_MakeCurrent(_this, surface, context);
++}
++
++bool UIKit_GL_SwapWindow(SDL_VideoDevice *_this, SDL_Window *window)
++{
++    @autoreleasepool {
++#ifdef SDL_POWER_UIKIT
++        SDL_UIKit_UpdateBatteryMonitoring();
++#endif
++        return SDL_EGL_SwapBuffers(_this, (EGLSurface)((__bridge SDL_UIKitWindowData *)window->internal).egl_surface);
++    }
++}
++
++bool UIKit_GL_DestroyContext(SDL_VideoDevice *_this, SDL_GLContext context)
++{
++    return SDL_EGL_DestroyContext(_this, context);
++}
++
++// The EAGL workaround for Dictation does not apply, the system never touches the EGL context.
++void UIKit_GL_RestoreCurrentContext(void)
++{
++}
++
++#else
++
+ @interface SDLEAGLContext : EAGLContext
+ 
+ // The OpenGL ES context owns a view / drawable.
+@@ -224,5 +298,7 @@
+         }
+     }
+ }
++
++#endif // SDL_VIDEO_OPENGL_EGL
+ 
+ #endif // SDL_VIDEO_DRIVER_UIKIT
+diff -ruN a/src/video/uikit/SDL_uikitopenglview.h b/src/video/uikit/SDL_uikitopenglview.h
+--- sdl-a/src/video/uikit/SDL_uikitopenglview.h	2026-12-12 10:28:03
++++ sdl-b/src/video/uikit/SDL_uikitopenglview.h	2026-12-12 10:28:27
+@@ -19,7 +19,7 @@
+   3. This notice may not be removed or altered from any source distribution.
+ */
+ 
+-#if defined(SDL_VIDEO_OPENGL_ES) || defined(SDL_VIDEO_OPENGL_ES2)
++#if (defined(SDL_VIDEO_OPENGL_ES) || defined(SDL_VIDEO_OPENGL_ES2)) && !defined(SDL_VIDEO_OPENGL_EGL)
+ 
+ #import <UIKit/UIKit.h>
+ #import <OpenGLES/EAGL.h>
+diff -ruN a/src/video/uikit/SDL_uikitopenglview.m b/src/video/uikit/SDL_uikitopenglview.m
+--- sdl-a/src/video/uikit/SDL_uikitopenglview.m	2026-12-12 10:28:03
++++ sdl-b/src/video/uikit/SDL_uikitopenglview.m	2026-12-12 10:28:19
+@@ -20,7 +20,7 @@
+ */
+ #include "SDL_internal.h"
+ 
+-#if defined(SDL_VIDEO_DRIVER_UIKIT) && (defined(SDL_VIDEO_OPENGL_ES) || defined(SDL_VIDEO_OPENGL_ES2))
++#if defined(SDL_VIDEO_DRIVER_UIKIT) && (defined(SDL_VIDEO_OPENGL_ES) || defined(SDL_VIDEO_OPENGL_ES2)) && !defined(SDL_VIDEO_OPENGL_EGL)
+ 
+ #include <OpenGLES/EAGLDrawable.h>
+ #include <OpenGLES/ES2/glext.h>
+diff -ruN a/src/video/uikit/SDL_uikitvideo.m b/src/video/uikit/SDL_uikitvideo.m
+--- sdl-a/src/video/uikit/SDL_uikitvideo.m	2026-12-12 10:28:03
++++ sdl-b/src/video/uikit/SDL_uikitvideo.m	2026-12-12 10:38:34
+@@ -118,7 +118,13 @@
+         device->GL_DestroyContext = UIKit_GL_DestroyContext;
+         device->GL_GetProcAddress = UIKit_GL_GetProcAddress;
+         device->GL_LoadLibrary = UIKit_GL_LoadLibrary;
++#ifdef SDL_VIDEO_OPENGL_EGL
++        device->GL_UnloadLibrary = SDL_EGL_UnloadLibrary;
++        device->GL_SetSwapInterval = SDL_EGL_SetSwapInterval;
++        device->GL_GetSwapInterval = SDL_EGL_GetSwapInterval;
++        device->GL_GetEGLSurface = UIKit_GL_GetEGLSurface;
+ #endif
++#endif
+         device->free = UIKit_DeleteDevice;
+ 
+ #ifdef SDL_VIDEO_VULKAN
+@@ -152,7 +158,9 @@
+ 
+ static bool UIKit_VideoInit(SDL_VideoDevice *_this)
+ {
++#ifndef SDL_VIDEO_OPENGL_EGL
+     _this->gl_config.driver_loaded = 1;
++#endif
+ 
+     if (!UIKit_InitModes(_this)) {
+         return false;
+diff -ruN a/src/video/uikit/SDL_uikitwindow.h b/src/video/uikit/SDL_uikitwindow.h
+--- sdl-a/src/video/uikit/SDL_uikitwindow.h	2026-12-12 10:28:03
++++ sdl-b/src/video/uikit/SDL_uikitwindow.h	2026-12-12 10:48:12
+@@ -54,6 +54,11 @@
+ // Array of SDL_uikitviews owned by this window.
+ @property(nonatomic, copy) NSMutableArray *views;
+ 
++#ifdef SDL_VIDEO_OPENGL_EGL
++// The EGL surface on the Metal view ANGLE draws into.
++@property(nonatomic, assign) void *egl_surface;
++#endif
++
+ @end
+ 
+ #endif // SDL_uikitwindow_h_
+diff -ruN a/src/video/uikit/SDL_uikitwindow.m b/src/video/uikit/SDL_uikitwindow.m
+--- sdl-a/src/video/uikit/SDL_uikitwindow.m	2026-12-12 10:28:03
++++ sdl-b/src/video/uikit/SDL_uikitwindow.m	2026-12-12 10:28:27
+@@ -33,6 +33,7 @@
+ #include "SDL_uikitappdelegate.h"
+ #include "SDL_uikitview.h"
+ #include "SDL_uikitopenglview.h"
++#include "SDL_uikitopengles.h"
+ 
+ #include <Foundation/Foundation.h>
+ 
+@@ -417,6 +418,13 @@
+             NSArray *views = nil;
+ 
+             [data.viewcontroller stopAnimation];
++
++#ifdef SDL_VIDEO_OPENGL_EGL
++            if (data.egl_surface) {
++                SDL_EGL_DestroySurface(_this, (EGLSurface)data.egl_surface);
++                data.egl_surface = NULL;
++            }
++#endif
+ 
+             /* Detach all views from this window. We use a copy of the array
+              * because setSDLWindow will remove the object from the original
