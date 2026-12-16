@@ -7,6 +7,7 @@ vcpkg_from_github(
     PATCHES
         fix-freebsd.patch
         android-sensor-quit.patch
+        uikit-egl.patch
 )
 
 string(COMPARE EQUAL "${VCPKG_LIBRARY_LINKAGE}" "static" SDL_STATIC)
@@ -59,6 +60,10 @@ endif()
 
 # option for not need to show windows
 list(APPEND FEATURE_OPTIONS -DSDL_UNIX_CONSOLE_BUILD=ON)
+# The game draws through ANGLE on Metal, which the iOS triplet links statically.
+if (VCPKG_TARGET_IS_IOS)
+    list(APPEND FEATURE_OPTIONS -DSDL_UIKIT_EGL=ON)
+endif()
 if (VCPKG_TARGET_IS_LINUX AND NOT "x11" IN_LIST FEATURES AND NOT "wayland" IN_LIST FEATURES)
     message(WARNING "The selected features don't allow sdl3 to create windows, which is usually unintentional. You can get windowing support by installing the x11 and/or wayland features.")
 endif()

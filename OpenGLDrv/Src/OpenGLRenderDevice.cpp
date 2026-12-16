@@ -1,4 +1,4 @@
-// SDLDrv creates the window and the ES context, through ANGLE on Windows and macOS. The device draws into
+// SDLDrv creates the window and the ES context, through ANGLE on Windows, macOS and iOS. The device draws into
 // its own framebuffers. The world's post processing applies gamma, so it works without OS gamma
 // ramps and leaves the HUD and menus alone.
 
@@ -855,18 +855,13 @@ void UOpenGLRenderDevice::Present(UViewport* Viewport)
 
 	int Width = Scene.Width, Height = Scene.Height;
 	SDL_GetWindowSizeInPixels(Window,&Width,&Height);
-	// On iOS the window is a framebuffer object of SDL's, which presents whichever renderbuffer is bound. Elsewhere both are 0.
-	SDL_PropertiesID WindowProps = SDL_GetWindowProperties(Window);
-	GLuint WindowFramebuffer = (GLuint)SDL_GetNumberProperty(WindowProps,SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER,0);
 	// Depth is not needed past the frame and the copy covers the whole window.
-	GLenum DepthStencil = GL_DEPTH_STENCIL_ATTACHMENT, Color = WindowFramebuffer ? GL_COLOR_ATTACHMENT0 : GL_COLOR;
+	GLenum DepthStencil = GL_DEPTH_STENCIL_ATTACHMENT, Color = GL_COLOR;
 	glBindFramebuffer(GL_FRAMEBUFFER,Scene.Framebuffer);
 	glInvalidateFramebuffer(GL_FRAMEBUFFER,1,&DepthStencil);
-	glBindFramebuffer(GL_FRAMEBUFFER,WindowFramebuffer);
+	glBindFramebuffer(GL_FRAMEBUFFER,0);
 	glInvalidateFramebuffer(GL_FRAMEBUFFER,1,&Color);
-	DrawFullscreen(CopyProgram,WindowFramebuffer,Width,Height,Scene.Texture);
-	if( WindowFramebuffer )
-		glBindRenderbuffer(GL_RENDERBUFFER,(GLuint)SDL_GetNumberProperty(WindowProps,SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER,0));
+	DrawFullscreen(CopyProgram,0,Width,Height,Scene.Texture);
 
 	SDL_GL_SwapWindow(Window);
 

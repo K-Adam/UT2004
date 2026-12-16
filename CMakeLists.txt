@@ -340,7 +340,9 @@ if(VCPKG_TOOLCHAIN)
     find_library(GLES_TARGET GLESv3 REQUIRED)
   elseif(IOS)
     find_package(OpenAL CONFIG REQUIRED)
-    set(GLES_TARGET "-framework OpenGLES")
+    # ANGLE runs OpenGL ES on Metal, linked in with its EGL, which SDL calls directly.
+    find_package(unofficial-angle CONFIG REQUIRED)
+    set(GLES_TARGET unofficial::angle::libGLESv2 unofficial::angle::libEGL)
   elseif(WIN32)
     # vcpkg has no mimalloc for packaged apps, which keep the C runtime's heap.
     if(NOT UT_UWP)

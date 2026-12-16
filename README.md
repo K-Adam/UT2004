@@ -5,7 +5,7 @@ An unofficial, non-commercial port of Unreal Tournament 2004 (build 3369) to mod
 ## What it is
 
 - Windows (x86, x64), Linux (x86, x64, arm64), macOS (Apple Silicon), Android (arm64), iOS and iPadOS (arm64), the web (WebAssembly), Xbox in Developer Mode and Nintendo Switch homebrew.
-- SDL3 for windows and input, OpenGL ES 3 for rendering (ANGLE on Windows and macOS, where it runs on Metal, WebGL 2 on the web), OpenAL for sound, Bullet behind the Karma physics API.
+- SDL3 for windows and input, OpenGL ES 3 for rendering (ANGLE on Windows, macOS and iOS, where it runs on Metal, WebGL 2 on the web), OpenAL for sound, Bullet behind the Karma physics API.
 - Network compatible with retail build 3369. WebRTC transport next to UDP, so browsers can join and host.
 - No editor. The command line tools of `ucc` are kept.
 
@@ -62,7 +62,7 @@ The x86 presets are not built in CI.
 
 The output lands in `build/<preset>/System/`. `cpack --preset mac-arm64` makes the macOS disk image. The Android build writes `build/android-arm64/UT2004.apk`, the iOS builds write `build/<preset>/UT2004.ipa` and the app it holds to `build/<preset>/ipa/Payload/UT2004.app`, and the web build writes `build/web/`.
 
-For the simulator, `xcrun simctl install booted build/ios-sim-arm64/ipa/Payload/UT2004.app`. Its OpenGL ES runs on the CPU, so the game is very slow there, a device draws with its GPU.
+For the simulator, `xcrun simctl install booted build/ios-sim-arm64/ipa/Payload/UT2004.app`.
 
 ### Checks and releases
 
