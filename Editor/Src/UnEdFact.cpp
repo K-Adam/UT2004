@@ -1593,7 +1593,8 @@ UObject* UPolysFactory::FactoryCreateText
 			FString TextureName;
 			Parse( Str, TEXT("TEXTURE="), TextureName );
 
-			Poly.Material = Cast<UMaterial>(StaticLoadObject( UMaterial::StaticClass(), NULL, *TextureName, NULL, LOAD_NoWarn, NULL ));
+			if( TextureName.Len() )
+				Poly.Material = Cast<UMaterial>(StaticLoadObject( UMaterial::StaticClass(), NULL, *TextureName, NULL, LOAD_NoWarn, NULL ));
 
 			// Fix to make it work with #exec import of T3D textured brushes  - Erik
 			if( ! Poly.Material)
