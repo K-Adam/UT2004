@@ -126,10 +126,9 @@ void UAssetDownload::ReceiveFile( UNetConnection* InConnection, INT InPackageInd
 	guard(UAssetDownload::ReceiveFile);
 	UDownload::ReceiveFile( InConnection, InPackageIndex, Params, InCompression, InAttempt );
 
-	// Maps are not hosted.
 	INT StockSize;
 	FString StockMD5, StockPath;
-	if( appSeconds()<GHostRetryTime || !StockPackage( Info->Guid, StockSize, StockMD5, StockPath ) || StockPath.Left(5)==TEXT("Maps/") )
+	if( appSeconds()<GHostRetryTime || !StockPackage( Info->Guid, StockSize, StockMD5, StockPath ) )
 	{
 		// The caller still sets this download up after the call, so Tick reports the failure.
 		DownloadError( LocalizeError(TEXT("ConnectionFailed"),TEXT("Engine")) );
