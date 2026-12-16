@@ -473,6 +473,8 @@ INT AWarpZoneInfo::AddMyMarker(AActor *S)
 	}
 	UClass* pathClass = FindObjectChecked<UClass>( ANY_PACKAGE, TEXT("WarpZoneMarker") );
 	AWarpZoneMarker *newMarker = Cast<AWarpZoneMarker>(GetLevel()->SpawnActor(pathClass, NAME_None, Scout->Location));
+	if ( !newMarker )
+		return 0;
 	newMarker->markedWarpZone = this;
 	return 1;
 	unguard;
@@ -490,6 +492,8 @@ INT APickup::AddMyMarker(AActor *S)
 		GetLevel()->FarMoveActor(Scout, Location + FVector(0,0,HUMANRADIUS - CollisionHeight), 1, 1);
 	UClass *pathClass = FindObjectChecked<UClass>( ANY_PACKAGE, TEXT("InventorySpot") );
 	myMarker = Cast<AInventorySpot>(GetLevel()->SpawnActor(pathClass, NAME_None, Scout->Location));
+	if ( !myMarker )
+		return 0;
 	myMarker->markedItem = this;
 	return 1;
 	unguard;
@@ -518,6 +522,8 @@ INT AMover::AddMyMarker(AActor *S)
 	UClass *pathClass = FindObjectChecked<UClass>( ANY_PACKAGE, TEXT("AutoDoor") );
 	ADoor *DoorMarker = Cast<ADoor>(GetLevel()->SpawnActor(pathClass, NAME_None, Scout->Location));
 	myMarker = DoorMarker;
+	if ( !DoorMarker )
+		return 0;
 	DoorMarker->MyDoor = this;
 	DoorMarker->DoorTag = Tag;
 	return 1;
@@ -547,6 +553,8 @@ INT AAIScript::AddMyMarker(AActor *S)
 		GetLevel()->FarMoveActor(Scout, Location + FVector(0,0,HUMANRADIUS - CollisionHeight), 1, 1);
 	UClass *pathClass = FindObjectChecked<UClass>( ANY_PACKAGE, TEXT("AIMarker") );
 	myMarker = Cast<AAIMarker>(GetLevel()->SpawnActor(pathClass, NAME_None, Scout->Location));
+	if ( !myMarker )
+		return 0;
 	myMarker->markedScript = this;
 	return 1;
 	unguard;
