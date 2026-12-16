@@ -254,6 +254,12 @@ CORE_API const UBOOL appMsgf( INT Type, const TCHAR* Fmt, ... )
 	guard(appMsgf);
 	TCHAR TempStr[4096]=TEXT("");
 	GET_VARARGS( TempStr, ARRAY_COUNT(TempStr), Fmt, Fmt );
+	// A dialog would block an unattended command-line run, so answer as on Unix.
+	if( GIsUCC )
+	{
+		debugf( NAME_Warning, TEXT("appMsgf(): %s"), TempStr );
+		return 1;
+	}
 	switch( Type )
 	{
 		case 1:
