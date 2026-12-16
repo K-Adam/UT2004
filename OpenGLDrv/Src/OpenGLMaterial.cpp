@@ -226,10 +226,12 @@ const ANSICHAR* OpenGLVertexShader =
 
 const ANSICHAR* OpenGLFragmentPrologue =
 	"#version 300 es\n"
-	// For the foliage fade's sample mask, WebGL 2 lacks it.
+#if !UT_UWP
+	// For the foliage fade's sample mask, WebGL 2 lacks it. The UWP build leaves it out, see OGL_IF_SAMPLE_MASK.
 	"#ifdef GL_OES_sample_variables\n"
 	"#extension GL_OES_sample_variables : enable\n"
 	"#endif\n"
+#endif
 	"precision highp float;\n"
 	OGL_SCENE_BLOCK
 	"in vec3 vWorldPos;\n"

@@ -163,6 +163,10 @@ public:
 					WriteRaw( Data );
 					WriteRaw( LINE_TERMINATOR );
 #endif
+#if UT_UWP
+					// The system ends a packaged app without notice, and on the console the log is all there is to go by.
+					LogAr->Flush();
+#endif
 #ifdef UT_DEBUG
 #if _WIN32
 					TCHAR Temp[1024];

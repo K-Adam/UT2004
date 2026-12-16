@@ -15,6 +15,10 @@
 #include <sstream>
 #elif __APPLE__
 #include <Security/Security.h>
+#elif UT_UWP
+#include <windows.h>
+#include <fstream>
+#include <sstream>
 #endif
 #pragma pack(pop)
 
@@ -61,6 +65,23 @@ const std::string* SystemCaBundle()
 		}
 		CFRelease( Anchors );
 		return All;
+	}();
+	return Certs.empty() ? nullptr : &Certs;
+}
+#elif UT_UWP
+// curl and libdatachannel use OpenSSL here, and the certificate store an app can list lacks the roots Windows only
+// fetches on demand. The package carries Mozilla's bundle next to the executable instead.
+const std::string* SystemCaBundle()
+{
+	static const std::string Certs = []()
+	{
+		wchar_t Path[MAX_PATH];
+		DWORD Length = GetModuleFileNameW( NULL, Path, MAX_PATH );
+		std::wstring File( Path, Length );
+		File.replace( File.find_last_of( L'\\' ) + 1, std::wstring::npos, L"cacert.pem" );
+		std::ostringstream All;
+		All << std::ifstream( File, std::ios::binary ).rdbuf();
+		return All.str();
 	}();
 	return Certs.empty() ? nullptr : &Certs;
 }

@@ -143,7 +143,7 @@ void FOpenGLTexture::Cache(FBaseTexture* Source)
 		glBindFramebuffer(GL_FRAMEBUFFER,Framebuffer);
 		glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,Texture,0);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,DepthStencil);
-		if( glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE )
+		if( glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE && !OpenGLContextLost() )
 			debugf(NAME_Warning,TEXT("OpenGLDrv: Incomplete render target %ix%i"),Width,Height);
 		RenDev->GL.Framebuffer = Framebuffer;
 		return;

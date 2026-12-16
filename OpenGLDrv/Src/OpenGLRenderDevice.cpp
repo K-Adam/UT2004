@@ -134,8 +134,24 @@ UBOOL UOpenGLRenderDevice::Init()
 	unguard;
 }
 
+// After a GPU reset every call fails and every query comes back empty. The reset is logged once, the failures that follow from it are not.
+UBOOL OpenGLContextLost()
+{
+	static UBOOL Lost = 0;
+	GLenum Error;
+	while( !Lost && (Error = glGetError()) != GL_NO_ERROR )
+		if( Error == GL_CONTEXT_LOST_KHR )
+		{
+			Lost = 1;
+			debugf(NAME_Warning,TEXT("OpenGLDrv: The GPU was reset and the context is lost, nothing can draw from here on"));
+		}
+	return Lost;
+}
+
 static void LogShaderError(GLuint Shader)
 {
+	if( OpenGLContextLost() )
+		return;
 	ANSICHAR Log[4096] = "";
 	glGetShaderInfoLog(Shader,sizeof(Log),NULL,Log);
 	debugf(NAME_Warning,TEXT("OpenGLDrv: Shader compile failed: %s"),appFromAnsi(Log));
@@ -486,7 +502,7 @@ void UOpenGLRenderDevice::CreateFramebuffer(FOpenGLFramebuffer& F,INT Width,INT 
 		}
 	}
 
-	if( glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE )
+	if( glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE && !OpenGLContextLost() )
 		debugf(NAME_Warning,TEXT("OpenGLDrv: Incomplete framebuffer %ix%i, %i samples"),Width,Height,Samples);
 	GL.Framebuffer = F.DrawFramebuffer();
 }
@@ -526,6 +542,12 @@ UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fu
 	// macOS has no ES driver. SDL loads ANGLE's by name, which macOS would only look for in the working folder.
 	SDL_SetHint(SDL_HINT_OPENGL_LIBRARY,"@rpath/" UT_ANGLE_GLES);
 	SDL_SetHint(SDL_HINT_EGL_LIBRARY,"@rpath/" UT_ANGLE_EGL);
+#elif UT_UWP
+	// SDL's UWP backend looks for the Linux library names by default, and it loads them by their path from the package root.
+	const char* PackageRoot = SDL_GetBasePath();
+	FString SystemDir = FString(appBaseDir()).Mid( PackageRoot ? SDL_utf8strlen(PackageRoot) : 0 );
+	SDL_SetHint(SDL_HINT_EGL_LIBRARY,appToAnsi(*(SystemDir + TEXT("libEGL.dll"))));
+	SDL_SetHint(SDL_HINT_OPENGL_LIBRARY,appToAnsi(*(SystemDir + TEXT("libGLESv2.dll"))));
 #endif
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);

@@ -17,21 +17,32 @@ if(UT_STATIC_LINK)
   # UnNullRenderDevice.h includes EnginePrivate.h.
   target_include_directories(SDLLaunch PRIVATE ${CMAKE_SOURCE_DIR}/Engine/Src ${CMAKE_SOURCE_DIR}/OpenGLDrv/Src)
 endif()
-if(WIN32)
+if(UT_UWP)
+  # An object file, so the entry point pulls the C++/CX runtime in before the C runtime's startup code asks for the same symbols.
+  add_library(SDLLaunchUwp OBJECT Src/SDLLaunchUwp.cpp)
+  target_compile_options(SDLLaunchUwp PRIVATE /ZW)
+  target_link_libraries(SDLLaunchUwp PRIVATE SDL3::SDL3)
+  target_sources(SDLLaunch PRIVATE $<TARGET_OBJECTS:SDLLaunchUwp>)
+  # The engine's objects name the C runtime first, the C++/CX runtime has to be searched before it.
+  target_link_options(SDLLaunch PRIVATE /NODEFAULTLIB:vccorlib /NODEFAULTLIB:msvcrt vccorlib.lib msvcrt.lib)
+  # The layout in Uwp/ is the package, not what the Visual Studio project would make of the executable.
+  set_target_properties(SDLLaunch PROPERTIES VS_GLOBAL_AppxPackage false)
+elseif(WIN32)
   target_sources(SDLLaunch PRIVATE Src/SDLLaunch.rc)
   # A GUI subsystem exe that still enters through main.
   target_link_options(SDLLaunch PRIVATE /ENTRY:mainCRTStartup)
 endif()
-if(ANDROID)
-  target_sources(SDLLaunch PRIVATE Src/SDLLaunchAndroid.cpp Src/TarXz.cpp)
-  # System and script files ship xz compressed inside the APK, the content comes as a .tar.xz on first run.
+if(ANDROID OR UT_ASSETS_DOWNLOAD)
+  # Android ships its system and script files xz compressed inside the APK, and the hosted content is a .tar.xz.
+  find_package(LibLZMA REQUIRED)
+  target_sources(SDLLaunch PRIVATE Src/TarXz.cpp)
   target_link_libraries(SDLLaunch PRIVATE LibLZMA::LibLZMA)
 endif()
+if(ANDROID)
+  target_sources(SDLLaunch PRIVATE Src/SDLLaunchAndroid.cpp)
+endif()
 if(NINTENDO_SWITCH)
-  target_sources(SDLLaunch PRIVATE Src/SDLLaunchSwitch.cpp Src/TarXz.cpp)
-  # The hosted ten maps are a .tar.xz.
-  find_package(LibLZMA REQUIRED)
-  target_link_libraries(SDLLaunch PRIVATE LibLZMA::LibLZMA)
+  target_sources(SDLLaunch PRIVATE Src/SDLLaunchSwitch.cpp)
   # libgcc's unwinder has guarded control stack code (mrs x1, gcspr_el0 and gcspopm) that only runs where CHKFEAT
   # reports the feature, never on the Switch's CPU. Ryujinx translates whole functions and cannot decode those, so
   # every exception the engine throws and catches would stop it. They become mov x1, xzr and nop. Any other count of

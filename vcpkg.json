@@ -2,20 +2,20 @@
   "dependencies": [
     "zlib",
     "libvorbis",
-    "sdl3",
+    { "name": "sdl3", "platform": "!uwp" },
     { "name": "openal-soft", "platform": "!emscripten" },
     "bullet3",
     "libsquish",
     { "name": "speex", "platform": "windows | osx | android | emscripten" },
     { "name": "speexdsp", "platform": "windows | osx | android | emscripten" },
     { "name": "opus", "platform": "windows | osx | android | emscripten" },
-    { "name": "liblzma", "platform": "android" },
+    { "name": "liblzma", "platform": "android | uwp" },
     { "name": "angle", "features": [{ "name": "metal", "platform": "osx" }], "platform": "windows | osx" },
     { "name": "libdatachannel", "default-features": false, "features": ["ws"], "platform": "windows | osx | android" },
     { "name": "nlohmann-json", "platform": "windows | osx | android | emscripten" },
     { "name": "curl", "platform": "windows | osx | android" },
     { "name": "gtest", "platform": "windows | osx" },
-    { "name": "mimalloc", "platform": "windows" }
+    { "name": "mimalloc", "platform": "windows & !uwp" }
   ],
   "overrides": [
     { "name": "libdatachannel", "version": "0.24.7" },
