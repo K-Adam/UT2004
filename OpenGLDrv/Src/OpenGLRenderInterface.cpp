@@ -1020,6 +1020,7 @@ void FOpenGLRenderInterface::Draw(EPrimitiveType PrimitiveType,INT FirstIndex,IN
 	// The mask that keeps blended draws off the heat haze in the world's alpha covers every attachment,
 	// so a puddle's reflectivity is drawn once more into the reflection's alpha alone.
 	UBOOL ReflectivityPass = M.Reflectivity && !RenDev->GL.AlphaMask && RenDev->ScreenSpaceReflections;
+	UBOOL Blend = RenDev->GL.Blend;
 	for( INT Pass=0; Pass<3; Pass++ )
 	{
 		if( Pass == 1 )
@@ -1039,8 +1040,18 @@ void FOpenGLRenderInterface::Draw(EPrimitiveType PrimitiveType,INT FirstIndex,IN
 			// Only the mostly opaque part, the soft edges would hide what draws behind them later.
 			Program->SentAlphaRef = Max(M.AlphaRef,0.5f);
 			glUniform1f(Program->AlphaRef,Program->SentAlphaRef);
-			glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);
 			glDepthMask(RenDev->GL.DepthMask = GL_TRUE);
+			// The blended pass kept the reflectivity of what lies behind, a lake behind a crown would be
+			// reflected in its leaves. The solid part writes its own, unblended.
+			if( RenDev->ScreenSpaceReflections )
+			{
+				RenDev->SetWorldDrawBuffers(1);
+				Program->Layouts |= 1 << LAYOUT_ReflectionOnly;
+				glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_TRUE);
+				SetCap(GL_BLEND,0,RenDev->GL.Blend);
+			}
+			else
+				glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);
 		}
 		if( Indexed )
 		{
@@ -1056,6 +1067,11 @@ void FOpenGLRenderInterface::Draw(EPrimitiveType PrimitiveType,INT FirstIndex,IN
 		}
 		else
 			glDrawArrays(Mode,FirstIndex,Count);
+	}
+	if( DepthPass && RenDev->ScreenSpaceReflections )
+	{
+		RenDev->SetWorldDrawBuffers(0);
+		SetCap(GL_BLEND,Blend,RenDev->GL.Blend);
 	}
 	if( DepthPass || ReflectivityPass )
 		glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,RenDev->GL.AlphaMask);
