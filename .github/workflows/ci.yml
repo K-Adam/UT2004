@@ -42,14 +42,14 @@ jobs:
           echo "assets=$ASSETS" >> "$GITHUB_OUTPUT"
       # The content is 2 GB of Git LFS, so it is pulled once per content revision and the build legs take it from the cache.
       - id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: assets-src
           key: assets-${{ steps.refs.outputs.assets }}
           lookup-only: true
           enableCrossOsArchive: true
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: K-Adam/UT2004-assets
           ref: ${{ steps.refs.outputs.assets }}
@@ -67,7 +67,7 @@ jobs:
       - name: Check the tag is a semantic version
         if: github.ref_type == 'tag'
         run: echo "$GITHUB_REF_NAME" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Check the retail script packages are unchanged
@@ -94,7 +94,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
           # The version strings count commits.
@@ -114,7 +114,7 @@ jobs:
 
       - name: vcpkg cache
         if: "!matrix.linux"
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vcpkg-cache
           key: vcpkg-${{ matrix.name }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'triplets/**', 'ports/**') }}
@@ -137,7 +137,7 @@ jobs:
 
       - name: JDK
         if: matrix.name == 'android'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -172,7 +172,7 @@ jobs:
 
       - name: Content
         if: matrix.test
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: assets-src
           key: assets-${{ needs.setup.outputs.assets }}
@@ -226,14 +226,14 @@ jobs:
           wc -l list.txt
           ! grep -E '(^|/)(UT2004|User|Dev|DevUser|Make|Smoke|SmokeUser)\.ini$|\.(log|pdb|obj|o|ilk|exp|lib|a)$|CMakeFiles|vcpkg|(^|/)assets(/|$)' list.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: out/*
           if-no-files-found: error
           compression-level: 0
       - if: matrix.name == 'web' && github.ref_type == 'tag'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: build/web/site
 
@@ -245,7 +245,7 @@ jobs:
     # Pinned, as SDLLaunch patches exact instructions of the toolchain's unwinder.
     container: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
           fetch-depth: 0
@@ -257,7 +257,7 @@ jobs:
         run: |
           mkdir out
           mv build/switch/UT2004-*-switch.zip out/UT2004-${{ github.ref_type == 'tag' && github.ref_name || github.sha }}-switch.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: switch
           path: out/*
@@ -272,7 +272,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true
@@ -298,4 +298,4 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
