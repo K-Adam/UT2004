@@ -92,6 +92,13 @@ static bool ExtractAsset(const char* Rel, const char* Dest, lzma_stream& Strm)
     return Ok;
 }
 
+// A stamp says the files before it are complete. Without the sync, a power loss can keep the stamp and lose their data.
+static void SaveStamp(const char* Path, const char* Text)
+{
+    sync();
+    SDL_SaveFile(Path, Text, SDL_strlen(Text));
+}
+
 // The engine reads its files with fopen, which can't see into the APK, so the ones a new APK changed are unpacked.
 bool ExtractAssets(const char* Root)
 {
@@ -142,7 +149,7 @@ bool ExtractAssets(const char* Root)
     // Written last, so an interrupted unpack does the changed files again on the next launch.
     Ok = Ok && !SetupQuit;
     if (Ok)
-        SDL_SaveFile(StampPath, Manifest, SDL_strlen(Manifest));
+        SaveStamp(StampPath, Manifest);
     SDL_free(Manifest);
     return Ok;
 }
@@ -351,7 +358,7 @@ bool InstallContent(const char* Root)
         if (TryInstall(Env, Activity, I) && (ContentPresent(ContentRoot) || I.Fail("%s doesn't hold the base game content, Maps/Entry.ut2 is missing.")))
         {
             // Written last, so an interrupted install asks again on the next launch.
-            SDL_SaveFile(StampPath, Src, SDL_strlen(Src));
+            SaveStamp(StampPath, Src);
             Ok = true;
             break;
         }
