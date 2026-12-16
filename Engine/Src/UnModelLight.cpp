@@ -1260,8 +1260,12 @@ void UModel::Illuminate(AActor* Owner,UBOOL ChangedOnly)
 
 		delete [] SurfaceLights;
 
-		// Close the lighting viewport.
+		// Close the lighting viewport. UPlayer::Destroy frees its camera only while GIsRunning, otherwise
+		// the camera keeps pointing at the deleted viewport and breaks the next save.
 
+		LightingViewport->Actor->Player = NULL;
+		Level->DestroyActor( LightingViewport->Actor );
+		LightingViewport->Actor = NULL;
 		delete LightingViewport;
 
 		if(!ChangedOnly)
