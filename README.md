@@ -4,8 +4,8 @@ An unofficial, non-commercial port of Unreal Tournament 2004 (build 3369) to mod
 
 ## What it is
 
-- Windows (x86, x64), Linux (x86, x64, arm64), macOS (Apple Silicon), Android (arm64), the web (WebAssembly) and Nintendo Switch homebrew.
-- SDL3 for windows and input, OpenGL ES 3 for rendering (ANGLE on Windows and macOS, where it runs on Metal, WebGL 2 on the web), OpenAL for sound, Bullet behind the Karma physics API.
+- Windows (x86, x64), Linux (x86, x64, arm64), macOS (Apple Silicon), Android (arm64), iOS and iPadOS (arm64), the web (WebAssembly) and Nintendo Switch homebrew.
+- SDL3 for windows and input, OpenGL ES 3 for rendering (ANGLE on Windows, macOS and iOS, where it runs on Metal, WebGL 2 on the web), OpenAL for sound, Bullet behind the Karma physics API.
 - Network compatible with retail build 3369. WebRTC transport next to UDP, so browsers can join and host.
 - No editor. The command line tools of `ucc` are kept.
 
@@ -23,9 +23,20 @@ The [releases](https://github.com/K-Adam/UT2004/releases) carry a build for each
 | `UT2004-<version>-mac-arm64.dmg` | macOS 11 or newer on Apple Silicon. Open it and drag `UT2004.app` to Applications. The app is not notarized, so on the first start macOS refuses it: open System Settings, Privacy & Security, and choose Open Anyway. Or run `xattr -dr com.apple.quarantine /Applications/UT2004.app` in Terminal. |
 | `UT2004-<version>-android.apk` | Android 9 or newer on arm64. |
 | `UT2004-<version>-switch.zip` | Nintendo Switch homebrew, see [Run](#run). |
+| `UT2004-<version>-ios.ipa` | iOS and iPadOS 15 or newer, for sideloading, see [iOS](#ios). |
 | `UT2004-<version>-web.zip` | The files of the web page. Only the page at `ut2004.dev` gets the hosted content: on another domain the browser blocks the downloads from `assets.ut2004.dev`, and on localhost the page looks for a local content link instead. In both cases it offers to import a zip of a retail install. Only pages on the origins the web master allows get the server list and can host or join games through it. |
 
-On the first start the game asks for its content. It can download the full game from the Internet Archive, either [a zip of the game](https://archive.org/details/ut2004-3369) (3.8 GB, about 10 GB of free space while it unpacks) or the [Editor's Choice Edition DVD image](https://archive.org/details/ut-2004-ece-dvd) (5.8 GB, about 12 GB), whichever a short test finds faster, with the other as the fallback, use the folder of a UT2004 install in place, or unpack a zip of such a folder or an ISO of the game disc. A download installs only the retail files listed in `System/StockPackages.ini` and leaves out any that differ from their MD5 there. The Android app also offers a set of ten maps (1 GB) and takes an archive or folder on the device.
+On the first start the game asks for its content. It can download the full game from the Internet Archive, either [a zip of the game](https://archive.org/details/ut2004-3369) (3.8 GB, about 10 GB of free space while it unpacks) or the [Editor's Choice Edition DVD image](https://archive.org/details/ut-2004-ece-dvd) (5.8 GB, about 12 GB), whichever a short test finds faster, with the other as the fallback, use the folder of a UT2004 install in place, or unpack a zip of such a folder or an ISO of the game disc. A download installs only the retail files listed in `System/StockPackages.ini` and leaves out any that differ from their MD5 there. The Android, iOS and Switch apps also offer a set of ten maps (1 GB). The Android app takes an archive or folder on the device, on iOS the content folders of an install can be copied into the UT2004 folder in the Files app.
+
+### iOS
+
+The app is not in the App Store. Install the `.ipa` with [AltStore](https://altstore.io), [SideStore](https://sidestore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple ID. A free Apple ID works:
+
+- iOS 16 and newer ask for Developer Mode first, under Settings, Privacy & Security.
+- The signature lasts 7 days, after that the app has to be refreshed in the tool you installed it with. Your settings and content stay.
+- A free Apple ID can have three sideloaded apps at a time, AltStore and SideStore count as one of them.
+
+Without the multicast entitlement, which a free Apple ID can't get, the server browser may not find games on the local network. Internet servers and joining by address work. The app can host a game while it is in the foreground, it can't run a dedicated server, and iOS suspends it in the background. The ring/silent switch mutes it, and voice chat is not supported yet.
 
 ## Build
 
@@ -38,6 +49,8 @@ Third party libraries come from [vcpkg](https://github.com/microsoft/vcpkg) on W
 | Linux | GCC, Ninja, CMake 3.26, SDL 3.4 | `cmake --preset linux64` | `cmake --build --preset linux64-release` |
 | macOS arm64 | Xcode, Ninja, CMake 3.26 | `cmake --preset mac-arm64` | `cmake --build --preset mac-arm64-release` |
 | Android arm64 | JDK 17, SDK platform 36, NDK r28c | `cmake --preset android-arm64` | `cmake --build --preset android-arm64-release` |
+| iOS arm64 | Xcode, Ninja, CMake 3.26 | `cmake --preset ios-arm64` | `cmake --build --preset ios-arm64-release` |
+| iOS Simulator | Xcode, Ninja, CMake 3.26 | `cmake --preset ios-sim-arm64` | `cmake --build --preset ios-sim-arm64-release` |
 | Web | emsdk 7.0.0 | `cmake --preset web` | `cmake --build --preset web-release` |
 | Nintendo Switch | devkitPro devkitA64 with libnx and the switch portlibs, or the `devkitpro/devkita64` Docker image | `cmake --preset switch` | `cmake --build --preset switch-release`, or `cmake --build --preset switch-release --target ut_switch_zip` for `build/switch/UT2004-<version>-switch.zip` |
 
@@ -45,7 +58,9 @@ Linux packages on Debian and Ubuntu: `build-essential ninja-build pkg-config zli
 
 The x86 presets are not built in CI.
 
-The output lands in `build/<preset>/System/`. `cpack --preset mac-arm64` makes the macOS disk image. The Android build writes `build/android-arm64/UT2004.apk` and the web build writes `build/web/`.
+The output lands in `build/<preset>/System/`. `cpack --preset mac-arm64` makes the macOS disk image. The Android build writes `build/android-arm64/UT2004.apk`, the iOS builds write `build/<preset>/UT2004.ipa` and the app it holds to `build/<preset>/ipa/Payload/UT2004.app`, and the web build writes `build/web/`.
+
+For the simulator, `xcrun simctl install booted build/ios-sim-arm64/ipa/Payload/UT2004.app`.
 
 ### Checks and releases
 
@@ -99,6 +114,7 @@ A server with a domain name can set `ServerDomain=play.example.com` in `[IpDrv.M
 | Linux | `~/.ut2004/System/` (next to the binary with `-nohomedir`) |
 | macOS | `~/Library/Application Support/UT2004/System/` (next to the binary with `-nohomedir`) |
 | Android | `Android/data/org.ut2004.game/files/UT2004/System/` |
+| iOS | `UT2004/System/` in the Files app, On My iPhone or On My iPad |
 | Web | the browser's IndexedDB for the page |
 | Switch | `switch/ut2004/System/` on the SD card |
 
@@ -114,7 +130,7 @@ The game only connects when you use an online feature. These are the defaults in
 |---|---|---|
 | Community master servers | The masters in `MasterServerList` (port 28902) | The server browser is open, or you host an advertised server |
 | Web master | `master.ut2004.dev`, and the STUN and relay servers it names. When the web master names none, the STUN server is `StunServer` in the ini | The same, for servers and clients that use WebRTC. Game data goes through the relay only when a host can't be reached directly. An advertised server tests its WebRTC port through the relay at start, and keeps a connection to the web master open for players to join through when that port is closed |
-| Content host | `assets.ut2004.dev` | First launch on Android, the web and the Switch, and joining a server that uses stock content you do not have |
+| Content host | `assets.ut2004.dev` | First launch on Android, iOS, the web and the Switch, and joining a server that uses stock content you do not have |
 | Internet Archive | `archive.org` | First start, if you pick the download of the full game |
 | Game servers | The server you pick | Joining a game |
 

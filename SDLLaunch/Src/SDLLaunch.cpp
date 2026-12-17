@@ -101,7 +101,7 @@ public:
 };
 FFeedbackContextSDL Warn;
 
-#ifdef __ANDROID__
+#if UT_MOBILE
 static void ExitSplash(void) {}
 #elif __EMSCRIPTEN__
 // The page shows the logo over the canvas, a 2D context would keep SDLDrv from getting WebGL on it.
@@ -272,7 +272,7 @@ static void ExitServerTray(void)
 }
 #endif
 
-#if !UT_SANDBOXED || __SWITCH__
+#if !UT_SANDBOXED || __SWITCH__ || UT_IOS
 // Beside the settings, so it is the game folder unless that one is read-only. The default paths look there.
 static TArray<ANSICHAR> DownloadRoot(void)
 {
@@ -306,7 +306,7 @@ static void InstallGame(const FString& Archive)
 
 static bool ContentFound(void)
 {
-#if __SWITCH__
+#if __SWITCH__ || UT_IOS
     // The download is deleted once unpacked, so one that is still there was cut short.
     TArray<ANSICHAR> Root = DownloadRoot();
     if (InstallUnfinished(Root.GetTypedData(), AssetsDownload))
@@ -319,7 +319,7 @@ static bool ContentFound(void)
 }
 #endif
 
-#if __SWITCH__
+#if __SWITCH__ || UT_IOS
 static void InstallAssets(void)
 {
     TArray<ANSICHAR> Root = DownloadRoot();
@@ -330,7 +330,9 @@ static void InstallAssets(void)
     if (!Ok && !SetupQuit)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "UT2004", I.Err, NULL);
 }
+#endif
 
+#if __SWITCH__
 // The Switch has no folder dialog, so a UT2004 install gets copied onto the SD card instead.
 static bool FindContent(void)
 {
@@ -357,6 +359,41 @@ static bool FindContent(void)
         Found = ContentFound();
     }
     CloseSetupScreen();
+    return Found;
+}
+#elif UT_IOS
+// An app can't read folders outside its own, so an install's content comes in through the Files app instead.
+static bool FindContent(void)
+{
+    if (ContentFound())
+        return true;
+    if (!SDL_Init(SDL_INIT_VIDEO))
+        return true;
+    enum { Quit, Maps, Download };
+    static const SDL_MessageBoxButtonData Buttons[] = {
+        { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, Quit, "Quit" },
+        { 0, Maps, "Ten maps" },
+        { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, Download, "Full game" },
+    };
+    static const SDL_MessageBoxData Box = { SDL_MESSAGEBOX_INFORMATION, NULL, "UT2004",
+        "The game content was not found. Download ten maps (1 GB) or the full game from the Internet Archive "
+        "(up to 5.8 GB, needs 12 GB free), or copy the content folders of an install, such as Maps and Textures, "
+        "into UT2004 in the Files app.",
+        SDL_arraysize(Buttons), Buttons, NULL };
+    bool Found = false;
+    while (!Found && !SetupQuit)
+    {
+        int Choice = Quit;
+        if (!SDL_ShowMessageBox(&Box, &Choice) || Choice == Quit)
+            break;
+        if (Choice == Download)
+            InstallGame(FString());
+        else
+            InstallAssets();
+        ExcludeContentFromBackup();
+        Found = ContentFound();
+    }
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
     return Found;
 }
 #elif UT_SANDBOXED
@@ -536,7 +573,7 @@ static bool PostReport(const char* Url, const char* Text)
 
 #include "CrashReport.h"
 
-#ifdef __ANDROID__
+#if UT_MOBILE
 #pragma pack(push,8)
 #include <SDL3/SDL_main.h>
 #pragma pack(pop)
@@ -948,12 +985,14 @@ static UEngine* InitEngine()
 //
 int main(int argc, char **argv)
 {
+#if UT_MOBILE
+	// Mouse clicks would arrive as fingers too and bring the on-screen controls back.
+	SDL_SetHint( SDL_HINT_MOUSE_TOUCH_EVENTS, "0" );
+#endif
 #ifdef __ANDROID__
 	SDL_SetHint( SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight" );
 	// Back opens and closes menus like Escape instead of closing the app.
 	SDL_SetHint( SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1" );
-	// Mouse clicks would arrive as fingers too and bring the on-screen controls back.
-	SDL_SetHint( SDL_HINT_MOUSE_TOUCH_EVENTS, "0" );
 	// A game on the network has to keep ticking in the background, SDLViewport sleeps for any other.
 	SDL_SetHint( SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0" );
 	// App specific storage needs no permission, and players can still reach the inis over USB.
@@ -983,14 +1022,33 @@ int main(int argc, char **argv)
 	// The homebrew menu starts the NRO in its own folder, an emulator may start it in the root of the SD card.
 	if( !StartedAsApplication() || (chdir( "System" ) != 0 && chdir( "sdmc:/switch/ut2004/System" ) != 0) )
 		return 1;
+#elif UT_IOS
+	// SDL would draw the splash and setup screens with Metal, which takes the OpenGL flag off the window the game adopts.
+	SDL_SetHint( SDL_HINT_RENDER_DRIVER, "opengles2" );
+	ExcludeContentFromBackup();
+	// Out of the folder the Files app shows, and out of backups.
+	char Dir[1024];
+	SDL_snprintf( Dir, sizeof(Dir), "%s/Library/Caches", SDL_getenv( "HOME" ) );
+	setenv( "XDG_CACHE_HOME", Dir, 1 );
+	// The bundle is flat, the game folder sits beside the executable.
+	SDL_snprintf( Dir, sizeof(Dir), "%sSystem", SDL_GetBasePath() );
+	if( chdir(Dir) != 0 )
+		return 1;
 #endif
 	TCHAR CmdLine[4096];
 	appArgsToCmdLine( argc, argv, 1, CmdLine, ARRAY_COUNT(CmdLine) );
+#if UT_IOS
+	// Touch is the main input, as on Android, whose activity passes the same.
+	appStrncat( CmdLine, TEXT(" -VIRTUALJOYSTICK"), ARRAY_COUNT(CmdLine) );
+#endif
 #if __SWITCH__
 	RememberProgram( argc > 0 ? argv[0] : NULL );
 	if( !CmdLine[0] )
 		LoadCommandLineFile( CmdLine, ARRAY_COUNT(CmdLine) );
 	return RunEngineWithLargeStack( CmdLine );
+#elif UT_IOS
+	// SDL's app delegate keeps the app on a black screen after main returns.
+	exit( RunEngine( CmdLine ) );
 #else
 	return RunEngine( CmdLine );
 #endif
@@ -1157,8 +1215,8 @@ snprintf(&blah, 1, "%d%d%d", GLoadedSDLDrv, GLoadedOpenGLDrv, GLoadedALAudio);
 					TArray<FString> Names;
 					new(Names) FString( appUserName() );
 					new(Names) FString( appComputerName() );
-#ifndef __ANDROID__
-					// Unix has no login name without a terminal, the home folder carries it there. On Android that folder is the app's.
+#if !UT_MOBILE
+					// Unix has no login name without a terminal, the home folder carries it there. On Android and iOS that folder is the app's.
 					if( const char* Home = SDL_GetUserFolder( SDL_FOLDER_HOME ) )
 					{
 						FString Folder = appFromUtf8( Home );

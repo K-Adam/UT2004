@@ -55,6 +55,10 @@ FALAudioCaptureDevice::~FALAudioCaptureDevice()
 
 }
 
+#if UT_IOS
+void IOSAllowRecording();
+#endif
+
 #if __ANDROID__
 // Android grants the microphone at run time. A denial asks again at the next press, the player may have allowed it in the settings since.
 enum { MIC_Unknown, MIC_Asking, MIC_Allowed, MIC_Denied };
@@ -106,6 +110,9 @@ UBOOL FALAudioCaptureDevice::Init()
 				md.utNoEcho = true;
 			}
 		);
+#endif
+#if UT_IOS
+		IOSAllowRecording();
 #endif
 		ALCaptureDevice = UALAudioSubsystem::alcCaptureOpenDevice(NULL, freq, fmt, samples);
 		if (ALCaptureDevice != NULL)

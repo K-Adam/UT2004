@@ -118,6 +118,16 @@ static std::string PartPath(const char* Root, const char* Url)
     return std::string(Root) + SDL_strrchr(Url, '/') + ".part";
 }
 
+static SDL_IOStream* AppendPart(const std::string& Path)
+{
+    SDL_IOStream* File = SDL_IOFromFile(Path.c_str(), "ab");
+#if UT_IOS
+    if (File)
+        ExcludeFromBackup(Path.c_str());
+#endif
+    return File;
+}
+
 // Bad is set when this archive can't be used, because it isn't the retail game or doesn't fit, which a retry of
 // the same one won't change.
 static bool InstallFrom(FInstall& I, const char* Url, Sint64 Size, bool& Bad)
@@ -148,7 +158,7 @@ static bool InstallFrom(FInstall& I, const char* Url, Sint64 Size, bool& Bad)
     I.Draw();
     for (int Stalled = 0; ; )
     {
-        FPartFile Part = { SDL_IOFromFile(Path.c_str(), "ab"), &I };
+        FPartFile Part = { AppendPart(Path), &I };
         if (!Part.File)
             return I.Fail("Couldn't write the download of %s. Is the device out of storage?");
         char Why[256] = "";
@@ -224,7 +234,7 @@ static Sint64 SecondsLeft(FInstall& I, const char* Url, Sint64 Size)
     if (!Size || Have == Size)
         return 0;
     I.Src = Url;
-    FPartFile Part = { SDL_IOFromFile(Path.c_str(), "ab"), &I };
+    FPartFile Part = { AppendPart(Path), &I };
     if (!Part.File)
         return SDL_MAX_SINT64;
     char Why[256];
@@ -302,7 +312,7 @@ bool InstallDownload(FInstall& I, const FDownload& D)
     I.Draw();
     for (int Stalled = 0; !D.Size || Have < D.Size; )
     {
-        FPartFile Part = { SDL_IOFromFile(Path.c_str(), "ab"), &I };
+        FPartFile Part = { AppendPart(Path), &I };
         if (!Part.File)
             return I.Fail("Couldn't write the download of %s. Is the device out of storage?");
         char Why[256] = "";

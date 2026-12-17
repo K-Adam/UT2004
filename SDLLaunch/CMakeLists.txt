@@ -1,4 +1,4 @@
-if(WIN32 OR EMSCRIPTEN)
+if(WIN32 OR EMSCRIPTEN OR IOS)
   set(SDLLAUNCH_OUTPUT UT2004)
 else()
   set(SDLLAUNCH_OUTPUT ut2004-bin)
@@ -22,16 +22,20 @@ if(WIN32)
   # A GUI subsystem exe that still enters through main.
   target_link_options(SDLLaunch PRIVATE /ENTRY:mainCRTStartup)
 endif()
-if(ANDROID)
-  target_sources(SDLLaunch PRIVATE Src/SDLLaunchAndroid.cpp Src/TarXz.cpp)
-  # System and script files ship xz compressed inside the APK, the content comes as a .tar.xz on first run.
+if(UT_MOBILE)
+  target_sources(SDLLaunch PRIVATE Src/SDLLaunchMobile.cpp)
+endif()
+if(ANDROID OR IOS OR NINTENDO_SWITCH)
+  # The hosted ten maps are a .tar.xz, on Android the APK's System and script files are xz compressed too.
+  find_package(LibLZMA REQUIRED)
+  target_sources(SDLLaunch PRIVATE Src/TarXz.cpp)
   target_link_libraries(SDLLaunch PRIVATE LibLZMA::LibLZMA)
 endif()
+if(ANDROID)
+  target_sources(SDLLaunch PRIVATE Src/SDLLaunchAndroid.cpp)
+endif()
 if(NINTENDO_SWITCH)
-  target_sources(SDLLaunch PRIVATE Src/SDLLaunchSwitch.cpp Src/TarXz.cpp)
-  # The hosted ten maps are a .tar.xz.
-  find_package(LibLZMA REQUIRED)
-  target_link_libraries(SDLLaunch PRIVATE LibLZMA::LibLZMA)
+  target_sources(SDLLaunch PRIVATE Src/SDLLaunchSwitch.cpp)
   # libgcc's unwinder has guarded control stack code (mrs x1, gcspr_el0 and gcspopm) that only runs where CHKFEAT
   # reports the feature, never on the Switch's CPU. Ryujinx translates whole functions and cannot decode those, so
   # every exception the engine throws and catches would stop it. They become mov x1, xzr and nop. Any other count of

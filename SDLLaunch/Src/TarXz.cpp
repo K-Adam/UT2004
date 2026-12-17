@@ -188,7 +188,7 @@ bool UnpackTar(FStreamReader& R, FInstall& I)
     return Untar(R, I);
 }
 
-#if __SWITCH__
+#if __SWITCH__ || UT_IOS
 static Sint64 ReadFile(void* Ctx, void* Buf, size_t Size)
 {
     return (Sint64)SDL_ReadIO((SDL_IOStream*)Ctx, Buf, Size);

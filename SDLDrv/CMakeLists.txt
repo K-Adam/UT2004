@@ -1,1 +1,6 @@
 ut_module(SDLDrv SHARED SOURCES SDLClient.cpp SDLDrv.cpp SDLViewport.cpp SDLTouchEdit.cpp DEPS Engine SDL3::SDL3)
+if(IOS)
+  target_sources(SDLDrv PRIVATE Src/SDLHapticsIOS.mm)
+  set_source_files_properties(Src/SDLHapticsIOS.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc SKIP_PRECOMPILE_HEADERS ON)
+  target_link_libraries(SDLDrv PRIVATE "-framework CoreHaptics")
+endif()

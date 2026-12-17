@@ -22,9 +22,12 @@ Revision history:
 
 int RunEngine( const TCHAR* CmdLine );
 
+#if UT_MOBILE
+// SDLLaunchMobile.cpp
+void InitSplash(const TCHAR *filename);
+#endif
 #ifdef __ANDROID__
 // SDLLaunchAndroid.cpp
-void InitSplash(const TCHAR *filename);
 bool AndroidFail(const char* Fmt, const char* Arg);
 bool ExtractAssets(const char* Root);
 bool InstallContent(const char* Root);
