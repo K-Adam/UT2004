@@ -934,5 +934,6 @@ FRenderCaps* UOpenGLRenderDevice::GetRenderCaps()
 	RenderCaps.MaxSimultaneousTerrainLayers	= 4;
 	RenderCaps.TerrainSubdivision			= SmoothTerrain ? 2 : 1;
 	RenderCaps.ImprovedFoliage				= ImprovedFoliage;
+	RenderCaps.WorldResolution				= Clamp(ResolutionScale,50,100) / 100.f;
 	return &RenderCaps;
 }

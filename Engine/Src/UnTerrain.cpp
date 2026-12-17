@@ -3696,7 +3696,7 @@ void ATerrainInfo::RenderDecorations(FLevelSceneNode* SceneNode,FRenderInterface
 			RI->EnableLighting( (DecoLayers(LayerIndex).LitDirectional && !SceneNode->Viewport->IsWire()) ? 1 : 0, 0, 1, NULL, SceneNode->Viewport->Actor->RendMap == REN_LightingOnly );
 
 			// The replacement plants fade in the shader, so they need no distance of their own.
-			if( FFoliage::RenderDecorations(this,LayerIndex,SectorIndices[s],SceneNode,RI) )
+			if( FFoliage::RenderDecorations(this,LayerIndex,SectorIndices[s],SceneNode,RI,VI) )
 			{
 				RenderedDecorations += Amount;
 				continue;

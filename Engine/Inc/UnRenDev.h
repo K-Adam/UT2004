@@ -253,13 +253,15 @@ struct FRenderCaps
 	INT		PixelShaderVersion;	//!!powervr_aaron: Terrain optimisation code needs to know whether pixel shaders are being used
 	INT		TerrainSubdivision;	// Rendered terrain vertices per heightmap sample along an axis.
 	UBOOL	ImprovedFoliage;	// Draws the replacement plants of the Foliage folder, needs SetInstanceStream.
+	FLOAT	WorldResolution;	// The world's render size over the viewport's.
 
 	// set default render caps in constructor
 	FRenderCaps()
 	:	MaxSimultaneousTerrainLayers(1),
 		PixelShaderVersion(0),
 		TerrainSubdivision(1),
-		ImprovedFoliage(0)
+		ImprovedFoliage(0),
+		WorldResolution(1.f)
 	{}
 };
 

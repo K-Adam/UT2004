@@ -6,7 +6,9 @@
 #include "UnFoliage.h"
 #include "UnFoliagePrivate.h"
 
-#define FOLIAGE_LODS	3
+#define FOLIAGE_LODS	4
+// Small enough that the nearest detail level takes few plants beyond its range.
+#define FOLIAGE_CELL	512.f
 // A replacement blown up further shows its blades and leaves as ribbons, the retail mesh holds up better there.
 #define FOLIAGE_MAX_SCALE	3.01f
 
@@ -161,23 +163,29 @@ struct FFoliageSet
 								Tallest;
 };
 
-// What one decoration layer scatters over one terrain sector.
+// What one decoration layer scatters over one cell of a terrain sector. A sector is too coarse to cull by,
+// the shader would run every plant of it through each detail level the sector reaches.
 struct FFoliageGroup
 {
-	FVector									Origin;
-	FLOAT									Radius;
-	TArray<FFoliageInstanceStream*>			Streams;	// One per variant of the set, NULL without instances.
+	FBox								Bases,		// Around the plants' bases, which the detail levels are measured from.
+										Bounds;		// Around the whole plants, bent by the wind.
+	TArray<TArray<FFoliageInstance> >	Instances;	// One per variant of the set.
+};
 
-	~FFoliageGroup()
+struct FFoliageSector
+{
+	TArray<FFoliageGroup*>	Cells;
+
+	~FFoliageSector()
 	{
-		for( INT i=0; i<Streams.Num(); i++ )
-			delete Streams(i);
+		for( INT i=0; i<Cells.Num(); i++ )
+			delete Cells(i);
 	}
 };
 
 struct FFoliageTerrain
 {
-	TArray<FFoliageGroup*>	Groups;		// Layer * NumSectors + Sector.
+	TArray<FFoliageSector*>	Sectors;	// Layer * NumSectors + Sector.
 	INT						NumSectors;
 	FFoliageLightTexture*	Light;
 	FMatrix					WorldToLight;
@@ -274,6 +282,8 @@ static FFoliageLibrary* LoadLibrary()
 				Variant->LODs[Variant->NumLODs++] = Mesh;
 			}
 			Variant->Placed.Dynamic = 1;
+			for( INT LOD=0; LOD<FOLIAGE_LODS; LOD++ )
+				Variant->Merged[LOD][0].Dynamic = Variant->Merged[LOD][1].Dynamic = 1;
 			if( !Variant->NumLODs )
 			{
 				delete Variant;
@@ -291,6 +301,7 @@ static FFoliageLibrary* LoadLibrary()
 		FFoliageSet* Set = new FFoliageSet;
 		Set->LODDistance[0]	= 1500.f;
 		Set->LODDistance[1]	= 3500.f;
+		Set->LODDistance[2]	= 6000.f;
 		Set->ScaleJitter	= Set->TintJitter = Set->Sink = 0.f;
 		Set->Scale			= 1.f;
 		Set->FitWidth		= Set->FitHeight = 0.f;
@@ -303,8 +314,8 @@ static FFoliageLibrary* LoadLibrary()
 		GConfig->GetFloat(Section,TEXT("TintB"),Set->Tint.Z,FOLIAGE_INI);
 		Set->TerrainAlign	= 1.f;
 		Set->MaxRelief		= 1e9f;
-		GConfig->GetFloat(Section,TEXT("LODDistance0"),Set->LODDistance[0],FOLIAGE_INI);
-		GConfig->GetFloat(Section,TEXT("LODDistance1"),Set->LODDistance[1],FOLIAGE_INI);
+		for( INT LOD=0; LOD<FOLIAGE_LODS - 1; LOD++ )
+			GConfig->GetFloat(Section,*FString::Printf(TEXT("LODDistance%i"),LOD),Set->LODDistance[LOD],FOLIAGE_INI);
 		GConfig->GetFloat(Section,TEXT("ScaleJitter"),Set->ScaleJitter,FOLIAGE_INI);
 		GConfig->GetFloat(Section,TEXT("TintJitter"),Set->TintJitter,FOLIAGE_INI);
 		GConfig->GetFloat(Section,TEXT("TerrainAlign"),Set->TerrainAlign,FOLIAGE_INI);
@@ -718,12 +729,15 @@ FVector FoliageTreeWind(FLevelSceneNode* SceneNode)
 // X start, Y end, Z and W the bands the level dissolves out and in over.
 static FPlane LODRange(FFoliageSet* Set,FFoliageVariant* Variant,INT LOD,FLevelSceneNode* SceneNode)
 {
-	// A narrow view magnifies, so detail has to last longer.
-	FLOAT	FOVBias = Max(SceneNode->Viewport->Actor->FOVBias,0.1f);
-	UBOOL	Last = LOD == Variant->NumLODs - 1;
+	// A narrow view magnifies, so detail has to last longer. The distances are for 1080 rows, fewer show
+	// a plant with fewer pixels sooner.
+	UViewport*	Viewport = SceneNode->Viewport;
+	FLOAT		Rows = Clamp(Viewport->SizeY * Viewport->RenDev->GetRenderCaps()->WorldResolution / 1080.f,0.25f,1.f),
+				Scale = Rows / Max(Viewport->Actor->FOVBias,0.1f);
+	UBOOL		Last = LOD == Variant->NumLODs - 1;
 	// A handover dissolves over a band that both of its levels take from the distance they share.
-	FLOAT	Start = LOD ? Set->LODDistance[LOD - 1] / FOVBias : 0.f,
-			End = Last ? 1e30f : Set->LODDistance[LOD] / FOVBias;
+	FLOAT		Start = LOD ? Set->LODDistance[LOD - 1] * Scale : 0.f,
+				End = Last ? 1e30f : Set->LODDistance[LOD] * Scale;
 	return FPlane(Start,End,End * 0.2f + 1.f,Start * 0.2f + 1.f);
 }
 
@@ -746,6 +760,8 @@ static UBOOL DrawLOD(FRenderInterface* RI,FLevelSceneNode* SceneNode,FFoliageSet
 		return 0;
 	RI->SetMaterial(Set->Material->Get());
 	RI->DrawInstanced(PT_TriangleList,0,Mesh->Indices.Indices.Num() / 3,Instances->Instances.Num());
+	// What the vertex shader runs over, the instances it folds away included.
+	GStats.DWORDStats(GEngineStats.STATS_DecoLayer_Triangles) += Mesh->Indices.Indices.Num() / 3 * Instances->Instances.Num();
 	return 1;
 }
 
@@ -762,17 +778,36 @@ static void DrawInstances(FRenderInterface* RI,FLevelSceneNode* SceneNode,FFolia
 	RI->SetInstanceStream(NULL);
 }
 
-static FFoliageGroup* BuildGroup(FFoliageSet* Set,const FFoliageMeshEntry& Entry,ATerrainInfo* Terrain,INT LayerIndex,INT SectorIndex)
+// Draws and empties the plants gathered in the variants' Placed streams.
+static void DrawPlaced(FRenderInterface* RI,FLevelSceneNode* SceneNode,FFoliageLibrary* Library,FFoliageSet* Set,FLOAT Near,FLOAT Far)
 {
-	guard(FFoliage::BuildGroup);
+	for( INT v=0; v<Set->Variants.Num(); v++ )
+	{
+		FFoliageInstanceStream& Placed = Set->Variants(v)->Placed;
+		if( !Placed.Instances.Num() )
+			continue;
+		Placed.Revision++;
+		DrawInstances(RI,SceneNode,Set,Set->Variants(v),&Placed,Near,Far,LevelWind(Library,SceneNode->Level));
+		Placed.Instances.Empty(Placed.Instances.Num());
+	}
+}
+
+// How much of its height the wind leans a plant out. Twice the bend covers the strongest gust and the taller
+// far detail levels.
+static FLOAT Sway(FFoliageSet* Set)
+{
+	return Min(2.f * Abs(Set->Bend),1.f);
+}
+
+static FFoliageSector* BuildSector(FFoliageSet* Set,const FFoliageMeshEntry& Entry,ATerrainInfo* Terrain,INT LayerIndex,INT SectorIndex)
+{
+	guard(FFoliage::BuildSector);
 
 	const FDecorationLayer&	Layer = Terrain->DecoLayers(LayerIndex);
 	FDecoSectorInfo&		Sector = Terrain->DecoLayerData(LayerIndex).Sectors(SectorIndex);
 	UBOOL					Smooth = Terrain->Sectors(SectorIndex)->Subdivision > 1;
-	FFoliageGroup*			Group = new FFoliageGroup;
-	Group->Origin	= Sector.Location;
-	Group->Radius	= Sector.Radius;
-	Group->Streams.AddZeroed(Set->Variants.Num());
+	FFoliageSector*			Built = new FFoliageSector;
+	TMap<INT,INT>			CellOf;
 
 	for( INT i=0; i<Sector.DecoInfo.Num(); i++ )
 	{
@@ -798,10 +833,33 @@ static FFoliageGroup* BuildGroup(FFoliageSet* Set,const FFoliageMeshEntry& Entry
 			FitToTerrain(Terrain,Smooth,Centre,Set->Variants(VariantIndex)->LODs[0]->Radius * Spread,Set->TerrainAlign,Base,Up,Relief);
 		}
 
-		if( !Group->Streams(VariantIndex) )
-			Group->Streams(VariantIndex) = new FFoliageInstanceStream;
-		FFoliageInstance& Instance = Group->Streams(VariantIndex)->Instances(Group->Streams(VariantIndex)->Instances.Add());
-		Instance.Position	= Base - Up * Set->Sink;
+		FVector	Position = Base - Up * Set->Sink;
+		INT		Key = (appFloor(Position.X / FOLIAGE_CELL) & 0xFFFF) | (appFloor(Position.Y / FOLIAGE_CELL) << 16);
+		INT*	Found = CellOf.Find(Key);
+		if( !Found )
+		{
+			FFoliageGroup* New = new FFoliageGroup;
+			New->Instances.AddZeroed(Set->Variants.Num());
+			New->Bases = New->Bounds = FBox(0);
+			Found = &CellOf.Set(Key,Built->Cells.AddItem(New));
+		}
+		FFoliageGroup* Cell = Built->Cells(*Found);
+
+		// The far levels are drawn larger than the first, and the wind leans the top out.
+		FFoliageVariant*	Variant = Set->Variants(VariantIndex);
+		FLOAT				Width = 0.f,
+							Height = 0.f;
+		for( INT LOD=0; LOD<Variant->NumLODs; LOD++ )
+		{
+			Width	= Max(Width,Variant->LODs[LOD]->Radius * Spread);
+			Height	= Max(Height,Variant->LODs[LOD]->Height * Abs(Scale.Z));
+		}
+		FLOAT Extent = Max(Width,Height) + Height * Sway(Set);
+		Cell->Bounds += FBox(Position - FVector(Extent,Extent,Extent),Position + FVector(Extent,Extent,Extent));
+		Cell->Bases += Position;
+
+		FFoliageInstance& Instance = Cell->Instances(VariantIndex)(Cell->Instances(VariantIndex).Add());
+		Instance.Position	= Position;
 		Instance.FadeEnd	= Layer.FadeoutRadius.Max * Set->FadeScale;
 		// Retail thins the alpha over the whole range, often from the viewer's feet. Dissolving does that with holes
 		// in a noise, which shows up close and in the contact shadows, so it waits for the last tenth.
@@ -811,7 +869,7 @@ static FFoliageGroup* BuildGroup(FFoliageSet* Set,const FFoliageMeshEntry& Entry
 		Instance.Color		= Tint(UsesTerrainLight(Layer) ? FColor(127,127,127,255) : Info.Color,Set->Tint * Brightness);
 		Instance.Rotation	= UprightRotation(Up,Yaw);
 	}
-	return Group;
+	return Built;
 
 	unguard;
 }
@@ -836,7 +894,7 @@ FLOAT FFoliage::FadeScale(ATerrainInfo* Terrain,INT LayerIndex,FLevelSceneNode* 
 	return Set ? Set->FadeScale : Library ? Library->FadeScale : 1.f;
 }
 
-UBOOL FFoliage::RenderDecorations(ATerrainInfo* Terrain,INT LayerIndex,INT SectorIndex,FLevelSceneNode* SceneNode,FRenderInterface* RI)
+UBOOL FFoliage::RenderDecorations(ATerrainInfo* Terrain,INT LayerIndex,INT SectorIndex,FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisibilityInterface* VI)
 {
 	guard(FFoliage::RenderDecorations);
 
@@ -852,7 +910,7 @@ UBOOL FFoliage::RenderDecorations(ATerrainInfo* Terrain,INT LayerIndex,INT Secto
 	{
 		Built = Library->Terrains.Set((QWORD)(PTRINT)Terrain,new FFoliageTerrain);
 		Built->NumSectors = Terrain->Sectors.Num();
-		Built->Groups.AddZeroed(Terrain->DecoLayers.Num() * Built->NumSectors);
+		Built->Sectors.AddZeroed(Terrain->DecoLayers.Num() * Built->NumSectors);
 		Built->Light = NULL;
 	}
 	if( !Built->Light && Terrain->VertexColors.Num() >= Terrain->HeightmapX * Terrain->HeightmapY )
@@ -871,31 +929,49 @@ UBOOL FFoliage::RenderDecorations(ATerrainInfo* Terrain,INT LayerIndex,INT Secto
 		Built->WorldToLight.M[3][1] = (O.Y + 0.5f) * Scale.Y;
 		Built->WorldToLight.M[3][3] = 1.f;
 	}
-	FFoliageGroup*& Group = Built->Groups(LayerIndex * Built->NumSectors + SectorIndex);
-	if( !Group )
-		Group = BuildGroup(Set,Entry,Terrain,LayerIndex,SectorIndex);
+	FFoliageSector*& Sector = Built->Sectors(LayerIndex * Built->NumSectors + SectorIndex);
+	if( !Sector )
+		Sector = BuildSector(Set,Entry,Terrain,LayerIndex,SectorIndex);
 
-	FLOAT Distance = FDist(SceneNode->ViewOrigin,Group->Origin), Near = Distance - Group->Radius, Far = Distance + Group->Radius;
 	const FDecorationLayer& Layer = Terrain->DecoLayers(LayerIndex);
-	UBOOL Lightmapped = Built->Light && UsesTerrainLight(Layer);
+	UBOOL	Lightmapped = Built->Light && UsesTerrainLight(Layer);
+	FLOAT	FadeEnd = Layer.FadeoutRadius.Max * Set->FadeScale,
+			SectorNear = 1e30f,
+			SectorFar = 0.f;
+	for( INT c=0; c<Sector->Cells.Num(); c++ )
+	{
+		FFoliageGroup*	Cell = Sector->Cells(c);
+		FLOAT			Distance = FDist(SceneNode->ViewOrigin,Cell->Bases.GetCenter()),
+						Radius = Cell->Bases.GetExtent().Size(),
+						Near = Distance - Radius,
+						Far = Distance + Radius;
+		if( Near > FadeEnd || (VI && !VI->Visible(Cell->Bounds)) )
+			continue;
+		for( INT i=0; i<Cell->Instances.Num(); i++ )
+		{
+			if( !Cell->Instances(i).Num() )
+				continue;
+			FFoliageVariant* Variant = Set->Variants(i);
+			if( Layer.LitDirectional )
+			{
+				const TArray<FFoliageInstance>& Source = Cell->Instances(i);
+				appMemcpy(&Variant->Placed.Instances(Variant->Placed.Instances.Add(Source.Num())),Source.GetTypedData(),Source.Num() * sizeof(FFoliageInstance));
+				continue;
+			}
+			// A draw per cell costs far more than copying its plants, so the cells of a frame go out together.
+			for( INT LOD=0; LOD<Variant->NumLODs; LOD++ )
+				if( LODReaches(LODRange(Set,Variant,LOD,SceneNode),Near,Far) )
+					Variant->Sources[LOD][Lightmapped].AddItem(Cell);
+		}
+		SectorNear	= Min(SectorNear,Near);
+		SectorFar	= Max(SectorFar,Far);
+	}
 	if( Layer.LitDirectional )
 	{
 		// The caller has set this sector's own sunlights, so it cannot wait for the others.
 		RI->EnableLighting(1,0,1,NULL,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly);
 		RI->SetTransform(TT_LocalToWorld,FMatrix::Identity);
-		for( INT i=0; i<Group->Streams.Num(); i++ )
-			if( Group->Streams(i) )
-				DrawInstances(RI,SceneNode,Set,Set->Variants(i),Group->Streams(i),Near,Far,LevelWind(Library,SceneNode->Level));
-		return 1;
-	}
-	// A draw per sector costs far more than copying its plants, so the sectors of a frame go out together.
-	for( INT i=0; i<Group->Streams.Num(); i++ )
-	{
-		if( !Group->Streams(i) )
-			continue;
-		for( INT LOD=0; LOD<Set->Variants(i)->NumLODs; LOD++ )
-			if( LODReaches(LODRange(Set,Set->Variants(i),LOD,SceneNode),Near,Far) )
-				Set->Variants(i)->Sources[LOD][Lightmapped].AddItem(Group);
+		DrawPlaced(RI,SceneNode,Library,Set,SectorNear,SectorFar);
 	}
 	return 1;
 
@@ -932,14 +1008,14 @@ void FFoliage::FlushDecorations(ATerrainInfo* Terrain,FLevelSceneNode* SceneNode
 					FFoliageInstanceStream&	Merged = Variant->Merged[LOD][Lightmapped];
 					TArray<FFoliageGroup*>&	Sources = Variant->Sources[LOD][Lightmapped];
 					TArray<FFoliageGroup*>&	MergedFrom = Variant->MergedFrom[LOD][Lightmapped];
-					// The sectors come sorted by distance, which changes order as the viewer moves.
+					// The cells come sorted by distance, which changes order as the viewer moves.
 					appQsort(Sources.GetTypedData(),Sources.Num(),sizeof(FFoliageGroup*),(QSORT_COMPARE)CompareGroups);
 					if( Sources.Num() != MergedFrom.Num() || appMemcmp(Sources.GetTypedData(),MergedFrom.GetTypedData(),Sources.Num() * sizeof(FFoliageGroup*)) )
 					{
 						Merged.Instances.Empty();
 						for( INT g=0; g<Sources.Num(); g++ )
 						{
-							const TArray<FFoliageInstance>& Source = Sources(g)->Streams(v)->Instances;
+							const TArray<FFoliageInstance>& Source = Sources(g)->Instances(v);
 							INT First = Merged.Instances.Add(Source.Num());
 							appMemcpy(Merged.Instances.GetTypedData()+First,Source.GetTypedData(),Source.Num() * sizeof(FFoliageInstance));
 						}
@@ -967,8 +1043,7 @@ FLOAT FFoliage::WindReach(FLevelSceneNode* SceneNode,UStaticMesh* StaticMesh)
 	if( Entry.Set == INDEX_NONE )
 		return 0.f;
 	FFoliageSet* Set = Library->Sets(Entry.Set);
-	// Twice the bend covers the strongest gust and the taller far detail levels.
-	return Set->Tallest * Set->Scale * Entry.Scale * (1.f + Set->ScaleJitter) * Min(2.f * Abs(Set->Bend),1.f);
+	return Set->Tallest * Set->Scale * Entry.Scale * (1.f + Set->ScaleJitter) * Sway(Set);
 }
 
 void FFoliage::ForgetTerrain(ATerrainInfo* Terrain,INT SectorIndex)
@@ -992,15 +1067,12 @@ void FFoliage::ForgetTerrain(ATerrainInfo* Terrain,INT SectorIndex)
 					Variant->MergedFrom[LOD][Lightmapped].Empty();
 					Variant->Merged[LOD][Lightmapped].Instances.Empty();
 				}
-	for( INT i=0; i<Built->Groups.Num(); i++ )
+	for( INT i=0; i<Built->Sectors.Num(); i++ )
 	{
-		if( !Built->Groups(i) || (SectorIndex != INDEX_NONE && i % Built->NumSectors != SectorIndex) )
+		if( !Built->Sectors(i) || (SectorIndex != INDEX_NONE && i % Built->NumSectors != SectorIndex) )
 			continue;
-		for( INT s=0; RenDev && s<Built->Groups(i)->Streams.Num(); s++ )
-			if( Built->Groups(i)->Streams(s) )
-				RenDev->FlushResource(Built->Groups(i)->Streams(s)->CacheId);
-		delete Built->Groups(i);
-		Built->Groups(i) = NULL;
+		delete Built->Sectors(i);
+		Built->Sectors(i) = NULL;
 	}
 	// Whatever changed the sector may have relit it.
 	if( Built->Light )
@@ -1091,18 +1163,7 @@ void FFoliage::RenderActors(TArray<FDynamicActor*>& Actors,FLevelSceneNode* Scen
 	RI->SetTransform(TT_LocalToWorld,FMatrix::Identity);
 	RI->EnableLighting(0,1,1,NULL,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly);
 	for( INT s=0; s<Library->Sets.Num(); s++ )
-	{
-		FFoliageSet* Set = Library->Sets(s);
-		for( INT v=0; v<Set->Variants.Num(); v++ )
-		{
-			FFoliageInstanceStream& Placed = Set->Variants(v)->Placed;
-			if( !Placed.Instances.Num() )
-				continue;
-			Placed.Revision++;
-			DrawInstances(RI,SceneNode,Set,Set->Variants(v),&Placed,0.f,1e30f,LevelWind(Library,SceneNode->Level));
-			Placed.Instances.Empty(Placed.Instances.Num());
-		}
-	}
+		DrawPlaced(RI,SceneNode,Library,Library->Sets(s),0.f,1e30f);
 	RI->PopState();
 
 	unguard;

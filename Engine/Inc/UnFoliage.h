@@ -7,8 +7,9 @@
 class ENGINE_API FFoliage
 {
 public:
-	// Takes a decoration layer's sector for its replacement. Returns 0 when the retail mesh has to draw.
-	static UBOOL RenderDecorations(ATerrainInfo* Terrain,INT LayerIndex,INT SectorIndex,FLevelSceneNode* SceneNode,FRenderInterface* RI);
+	// Takes a decoration layer's sector for its replacement, leaving out the parts VI does not see. Returns 0 when
+	// the retail mesh has to draw.
+	static UBOOL RenderDecorations(ATerrainInfo* Terrain,INT LayerIndex,INT SectorIndex,FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisibilityInterface* VI);
 	// Draws what RenderDecorations took of a terrain, once all of its sectors are through.
 	static void FlushDecorations(ATerrainInfo* Terrain,FLevelSceneNode* SceneNode,FRenderInterface* RI);
 	// How far the wind carries the top of the plant that replaces a mesh, per unit of the layer's scale.
