@@ -84,8 +84,9 @@ UBOOL FOpenGLRenderInterface::SetRenderTarget(FRenderTarget* RenderTarget)
 	CurrentState->ViewportY			= 0;
 	CurrentState->ViewportWidth		= Target->Width;
 	CurrentState->ViewportHeight	= Target->Height;
-	// A material may render its texture while a skinned mesh draws, that scene starts unskinned.
+	// A material may render its texture while a skinned or instanced mesh draws, that scene starts with neither.
 	CurrentState->NumBones			= 0;
+	CurrentState->Instanced			= 0;
 	return 1;
 }
 
