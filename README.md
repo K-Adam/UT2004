@@ -4,7 +4,7 @@ An unofficial, non-commercial port of Unreal Tournament 2004 (build 3369) to mod
 
 ## What it is
 
-- Windows (x86, x64), Linux (x86, x64, arm64), macOS (Apple Silicon), Android (arm64), the web (WebAssembly) and Nintendo Switch homebrew.
+- Windows (x86, x64), Linux (x86, x64, arm64), macOS (Apple Silicon), Android (arm64), the web (WebAssembly), Xbox in Developer Mode and Nintendo Switch homebrew.
 - SDL3 for windows and input, OpenGL ES 3 for rendering (ANGLE on Windows and macOS, where it runs on Metal, WebGL 2 on the web), OpenAL for sound, Bullet behind the Karma physics API.
 - Network compatible with retail build 3369. WebRTC transport next to UDP, so browsers can join and host.
 - No editor. The command line tools of `ucc` are kept.
@@ -22,6 +22,7 @@ The [releases](https://github.com/K-Adam/UT2004/releases) carry a build for each
 | `UT2004-<version>-linux64.tar.gz`, `-linux-arm64.tar.gz` | Linux x64 and arm64, built on Ubuntu 22.04. Unpack it and run `./install.sh` (or `sudo ./install.sh --system` for everyone), then start `ut2004`. The installed folder has an `uninstall.sh`. SDL 3, speexdsp and Bullet are included, the other libraries come from your distribution: OpenAL, Vorbis, OpenGL ES, libgomp, OpenSSL 3 (`openssl3-libs` on Fedora 45 and newer, `openssl-3` on Arch) and curl. |
 | `UT2004-<version>-mac-arm64.dmg` | macOS 11 or newer on Apple Silicon. Open it and drag `UT2004.app` to Applications. The app is not notarized, so on the first start macOS refuses it: open System Settings, Privacy & Security, and choose Open Anyway. Or run `xattr -dr com.apple.quarantine /Applications/UT2004.app` in Terminal. |
 | `UT2004-<version>-android.apk` | Android 9 or newer on arm64. |
+| `UT2004-<version>-xbox.appx` | Xbox One and Series X\|S in Developer Mode, with `Microsoft.VCLibs.x64.14.00.appx`, the C++ runtime it needs. See [Run](#run). |
 | `UT2004-<version>-switch.zip` | Nintendo Switch homebrew, see [Run](#run). |
 | `UT2004-<version>-web.zip` | The files of the web page. Only the page at `ut2004.dev` gets the hosted content: on another domain the browser blocks the downloads from `assets.ut2004.dev`, and on localhost the page looks for a local content link instead. In both cases it offers to import a zip of a retail install. Only pages on the origins the web master allows get the server list and can host or join games through it. |
 
@@ -39,6 +40,7 @@ Third party libraries come from [vcpkg](https://github.com/microsoft/vcpkg) on W
 | macOS arm64 | Xcode, Ninja, CMake 3.26 | `cmake --preset mac-arm64` | `cmake --build --preset mac-arm64-release` |
 | Android arm64 | JDK 17, SDK platform 36, NDK r28c | `cmake --preset android-arm64` | `cmake --build --preset android-arm64-release` |
 | Web | emsdk 7.0.0 | `cmake --preset web` | `cmake --build --preset web-release` |
+| Xbox (UWP) | Visual Studio 2022 with the Universal Windows Platform C++ tools | `cmake --preset uwp` | `cmake --build --preset uwp-release` gives `build/uwp/layout/`, which `Add-AppxPackage -Register build\uwp\layout\AppxManifest.xml` installs on a PC in Developer Mode. With `-DUT_UWP_PFX=` set to a certificate for `CN=UT2004`, target `ut_uwp_package` makes the signed `build/uwp/UT2004.appx` |
 | Nintendo Switch | devkitPro devkitA64 with libnx and the switch portlibs, or the `devkitpro/devkita64` Docker image | `cmake --preset switch` | `cmake --build --preset switch-release`, or `cmake --build --preset switch-release --target ut_switch_zip` for `build/switch/UT2004-<version>-switch.zip` |
 
 Linux packages on Debian and Ubuntu: `build-essential ninja-build pkg-config zlib1g-dev libvorbis-dev libopenal-dev libgles-dev libsquish-dev libssl-dev libcurl4-openssl-dev nlohmann-json3-dev libspeexdsp-dev`, plus SDL 3.4 or newer.
@@ -71,6 +73,13 @@ Web players can only download over HTTPS, from the package server or a `Redirect
 
 The web page is served from any static host, for example `python -m http.server 8000 -d build/web`.
 
+On an Xbox:
+1. Switch the console to Developer Mode with the Dev Mode Activation app from the Microsoft Store. It needs a Microsoft developer account.
+2. In Dev Home, open the Remote Access settings and turn on the Device Portal, then open the address it shows in a browser on your PC.
+3. Under Add, choose `UT2004-<version>-xbox.appx`, then add `Microsoft.VCLibs.x64.14.00.appx` as a dependency and install.
+4. In Dev Home, select UT2004, press View, choose View details and set the App type to Game. As an App it only gets 1 GB of memory.
+5. The first start offers to download the game content: ten maps (1 GB) or the full game. A newer release installs over the old one and keeps the content.
+
 On a Switch with homebrew:
 1. Unpack the release's Switch zip to the root of the SD card.
 2. Hold R while starting any game to open the homebrew menu, and start UT2004 there. The album leaves too little memory.
@@ -100,6 +109,7 @@ A server with a domain name can set `ServerDomain=play.example.com` in `[IpDrv.M
 | macOS | `~/Library/Application Support/UT2004/System/` (next to the binary with `-nohomedir`) |
 | Android | `Android/data/org.ut2004.game/files/UT2004/System/` |
 | Web | the browser's IndexedDB for the page |
+| Xbox | `LocalState\UT2004\System` of the app, in the File explorer of the Device Portal |
 | Switch | `switch/ut2004/System/` on the SD card |
 
 When an online game freezes or drops, send `UT2004.log` from the host and from the player who saw it. `Long frame` there means the game stalled on that device, `Connection silent` how long nothing arrived from the other side. On the web the browser console shows the same log.
@@ -114,7 +124,7 @@ The game only connects when you use an online feature. These are the defaults in
 |---|---|---|
 | Community master servers | The masters in `MasterServerList` (port 28902) | The server browser is open, or you host an advertised server |
 | Web master | `master.ut2004.dev`, and the STUN and relay servers it names. When the web master names none, the STUN server is `StunServer` in the ini | The same, for servers and clients that use WebRTC. Game data goes through the relay only when a host can't be reached directly. An advertised server tests its WebRTC port through the relay at start, and keeps a connection to the web master open for players to join through when that port is closed |
-| Content host | `assets.ut2004.dev` | First launch on Android, the web and the Switch, and joining a server that uses stock content you do not have |
+| Content host | `assets.ut2004.dev` | First launch on Android, the web, the Xbox and the Switch, and joining a server that uses stock content you do not have |
 | Internet Archive | `archive.org` | First start, if you pick the download of the full game |
 | Game servers | The server you pick | Joining a game |
 
@@ -128,7 +138,7 @@ Security reports: see `SECURITY.md`.
 
 ## Ownership
 
-Unreal, Unreal Tournament, Unreal Tournament 2004 and the Unreal Engine are trademarks or registered trademarks of Epic Games, Inc. The original source code and all game content belong to Epic Games, Inc. or their respective owners. This project is not affiliated with, endorsed by, or sponsored by Epic Games, Inc. Nintendo Switch is a trademark of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.
+Unreal, Unreal Tournament, Unreal Tournament 2004 and the Unreal Engine are trademarks or registered trademarks of Epic Games, Inc. The original source code and all game content belong to Epic Games, Inc. or their respective owners. This project is not affiliated with, endorsed by, or sponsored by Epic Games, Inc. Xbox is a trademark of Microsoft Corporation. This project is not affiliated with, endorsed by, or sponsored by Microsoft. Nintendo Switch is a trademark of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.
 
 This repository grants no license to the original code or content. Third-party components remain under their own licenses.
 

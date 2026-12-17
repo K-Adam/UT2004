@@ -3,7 +3,7 @@
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
          IgnorableNamespaces="uap">
   <!-- Publisher has to match the subject of the certificate that signs the package. -->
-  <Identity Name="UT2004" Publisher="CN=UT2004" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Identity Name="UT2004" Publisher="CN=UT2004" Version="@UT_UWP_VERSION@" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>UT2004</DisplayName>
     <PublisherDisplayName>UT2004</PublisherDisplayName>

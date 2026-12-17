@@ -89,6 +89,7 @@ jobs:
           - { name: mac-arm64, os: macos-15, preset: mac-arm64, build: mac-arm64-release, test: true }
           - { name: web, os: ubuntu-24.04, preset: web, build: web-release, ninja: true }
           - { name: android, os: ubuntu-24.04, preset: android-arm64, build: android-arm64-release, ninja: true }
+          - { name: xbox, os: windows-2022, preset: uwp, build: uwp-release }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -170,6 +171,23 @@ jobs:
           "$USERPROFILE/.dotnet/tools/wix" eula accept wix7
           "$USERPROFILE/.dotnet/tools/wix" extension add -g WixToolset.UI.wixext/$WIX_VERSION WixToolset.Util.wixext/$WIX_VERSION
 
+      - name: Xbox certificate
+        if: matrix.name == 'xbox'
+        shell: pwsh
+        env:
+          PFX: ${{ secrets.UWP_PFX_BASE64 }}
+        run: |
+          $pfx = "$env:RUNNER_TEMP/uwp.pfx"
+          # Releases keep one certificate, so a PC has to trust it only once. Dev Mode on the console takes any signature.
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if (-not $env:PFX) { echo "::error::The UWP_PFX_BASE64 secret is not set"; exit 1 }
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX))
+          } else {
+            $cert = New-SelfSignedCertificate -Subject CN=UT2004 -Type CodeSigningCert -CertStoreLocation Cert:\CurrentUser\My
+            [IO.File]::WriteAllBytes($pfx, $cert.Export('Pfx'))
+          }
+          "UT_UWP_PFX=$pfx" >> $env:GITHUB_ENV
+
       - name: Content
         if: matrix.test
         uses: actions/cache/restore@v6
@@ -206,6 +224,10 @@ jobs:
                   cpack --preset mac-arm64 -B "${{ github.workspace }}/out/pack" -D CPACK_PACKAGE_FILE_NAME=$ARCHIVE ;;
             web) (cd build/web/site && zip -r ../../../out/$ARCHIVE.zip .) ;;
             android) cp build/android-arm64/UT2004.apk out/$ARCHIVE.apk ;;
+            xbox)
+              cmake --build --preset uwp-release --target ut_uwp_package
+              cp build/uwp/UT2004.appx out/$ARCHIVE.appx
+              cp build/uwp/Microsoft.VCLibs.x64.14.00.appx out/ ;;
           esac
           if [ -d out/pack ]; then mv out/pack/$ARCHIVE.* out/ && rm -r out/pack; fi
       - name: Check the archive for build leftovers
@@ -213,14 +235,14 @@ jobs:
         if: matrix.name != 'android'
         run: |
           # The installer packs the same folder as the zip.
-          f=$(ls out/*.zip out/*.tar.gz out/*.dmg 2>/dev/null || true)
+          f=$(ls out/*.zip out/*.tar.gz out/*.dmg out/UT2004-*.appx 2>/dev/null || true)
           case $f in
             *.dmg)
               hdiutil attach -readonly -nobrowse -mountpoint dmg "$f" > /dev/null
               (cd dmg && find . -mindepth 1 | sed 's|^\./||') > list.txt
               hdiutil detach dmg > /dev/null ;;
             # The Windows image has no unzip, 7-Zip is on every runner.
-            *.zip) 7z l -ba -slt "$f" | tr -d '\r' | tr '\\' / | sed -n 's/^Path = //p' > list.txt ;;
+            *.zip|*.appx) 7z l -ba -slt "$f" | tr -d '\r' | tr '\\' / | sed -n 's/^Path = //p' > list.txt ;;
             *) tar -tzf "$f" > list.txt ;;
           esac
           wc -l list.txt

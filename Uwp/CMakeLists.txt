@@ -16,6 +16,21 @@ if(status EQUAL 0)
 elseif(NOT EXISTS ${UT_UWP_CACERT})
   message(FATAL_ERROR "Could not download https://curl.se/ca/cacert.pem")
 endif()
+# Only a higher version installs as an update, which keeps the downloaded content. The commit count grows with every
+# change, as the Android versionCode does.
+execute_process(COMMAND git rev-list --count HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  OUTPUT_VARIABLE UT_UWP_BUILD OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT UT_UWP_BUILD)
+  set(UT_UWP_BUILD 0)
+endif()
+string(REGEX MATCH "^[0-9]+\\.[0-9]+" UT_UWP_VERSION ${UT_MSI_VERSION})
+# A release can sit on the commit of its last release candidate and still has to install over it.
+set(UT_UWP_REVISION 0)
+if(UT_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+  set(UT_UWP_REVISION 1)
+endif()
+set(UT_UWP_VERSION ${UT_UWP_VERSION}.${UT_UWP_BUILD}.${UT_UWP_REVISION})
+configure_file(AppxManifest.xml ${UT_UWP_LAYOUT}/AppxManifest.xml @ONLY)
 set(dirs "")
 foreach(dir ${UT_DATA_DIRS})
   list(APPEND dirs COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_SOURCE_DIR}/${dir} ${UT_UWP_GAME}/${dir})
@@ -27,24 +42,28 @@ add_custom_target(ut_uwp ALL
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDLLaunch> $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE:OpenAL::OpenAL>
           $<TARGET_FILE:unofficial::angle::libGLESv2> $<TARGET_FILE:unofficial::angle::libEGL> ${UT_UWP_CACERT} ${UT_UWP_GAME}/System
   ${dirs}
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/AppxManifest.xml ${UT_UWP_LAYOUT}
   # The 48 pixel Android icon serves every tile, the taskbar and the splash.
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${UT_UWP_LOGO} ${UT_UWP_PRI}/root/Logo.png
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${UT_UWP_LOGO} ${UT_UWP_PRI}/root/Logo.targetsize-48_altform-unplated.png
   COMMAND ${MAKEPRI_EXECUTABLE} createconfig /cf ${UT_UWP_PRI}/priconfig.xml /dq en-US /o
-  COMMAND ${MAKEPRI_EXECUTABLE} new /pr ${UT_UWP_PRI}/root /cf ${UT_UWP_PRI}/priconfig.xml /mn ${CMAKE_CURRENT_SOURCE_DIR}/AppxManifest.xml /of ${UT_UWP_LAYOUT}/resources.pri /o
+  COMMAND ${MAKEPRI_EXECUTABLE} new /pr ${UT_UWP_PRI}/root /cf ${UT_UWP_PRI}/priconfig.xml /mn ${UT_UWP_LAYOUT}/AppxManifest.xml /of ${UT_UWP_LAYOUT}/resources.pri /o
   COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${UT_UWP_PRI}/root ${UT_UWP_LAYOUT}
   DEPENDS SDLLaunch
   USES_TERMINAL VERBATIM)
 
 # The console only installs signed packages. UT_UWP_PFX is a certificate whose subject is the manifest's Publisher.
-set(UT_UWP_PFX "" CACHE FILEPATH "Certificate that signs build/uwp/UT2004.appx")
+set(UT_UWP_PFX "$ENV{UT_UWP_PFX}" CACHE FILEPATH "Certificate that signs build/uwp/UT2004.appx")
 if(UT_UWP_PFX)
   find_program(MAKEAPPX_EXECUTABLE makeappx HINTS ${UT_UWP_KIT} REQUIRED)
   find_program(SIGNTOOL_EXECUTABLE signtool HINTS ${UT_UWP_KIT} REQUIRED)
+  # The C++ runtime package the app depends on. The console installs it from the file, next to the app.
+  set(pf86 "ProgramFiles(x86)")
+  find_file(UT_UWP_VCLIBS Microsoft.VCLibs.x64.14.00.appx
+    PATHS "$ENV{${pf86}}/Microsoft SDKs/Windows Kits/10/ExtensionSDKs/Microsoft.VCLibs/14.0/Appx/Retail/x64" NO_DEFAULT_PATH REQUIRED)
   add_custom_target(ut_uwp_package
     COMMAND ${MAKEAPPX_EXECUTABLE} pack /o /d ${UT_UWP_LAYOUT} /p ${CMAKE_BINARY_DIR}/UT2004.appx
     COMMAND ${SIGNTOOL_EXECUTABLE} sign /fd SHA256 /f ${UT_UWP_PFX} ${CMAKE_BINARY_DIR}/UT2004.appx
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${UT_UWP_VCLIBS} ${CMAKE_BINARY_DIR}
     DEPENDS ut_uwp
     USES_TERMINAL VERBATIM)
 endif()
