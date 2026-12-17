@@ -896,12 +896,15 @@ void UOpenGLRenderDevice::CheckFrameRate(UViewport* Viewport,SDL_Window* Window)
 		ResolutionScale = 75;
 	else if( VolumetricFog )
 		VolumetricFog = 0;
+	// The plants cost vertices, which a lower resolution does not save.
+	else if( ImprovedFoliage )
+		ImprovedFoliage = 0;
 	else if( ResolutionScale > 50 )
 		ResolutionScale = 50;
 	else
 		return;
 	SlowSpans = -1;
-	debugf(TEXT("OpenGLDrv: slow frames, ResolutionScale %i, VolumetricFog %i"),ResolutionScale,VolumetricFog);
+	debugf(TEXT("OpenGLDrv: slow frames, ResolutionScale %i, VolumetricFog %i, ImprovedFoliage %i"),ResolutionScale,VolumetricFog,ImprovedFoliage);
 	SaveConfig();
 }
 
