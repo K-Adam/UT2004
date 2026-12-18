@@ -11,7 +11,7 @@ $SUDO apt-get install -y --no-install-recommends ca-certificates git cmake \
   libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev libegl-dev libdrm-dev libgbm-dev \
   libpulse-dev libasound2-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev "$@"
 # Ubuntu LTS has no SDL 3 package. The version matches the one vcpkg gives the other platforms.
-SDL_VERSION=3.4.20
+SDL_VERSION=3.4.22
 if ! grep -qs "\"$SDL_VERSION\"" /usr/local/lib/cmake/SDL3/SDL3ConfigVersion.cmake; then
   rm -rf /tmp/SDL
   git clone --depth 1 -b release-$SDL_VERSION https://github.com/libsdl-org/SDL /tmp/SDL

@@ -21,7 +21,7 @@
     { "name": "libdatachannel", "version": "0.24.7" },
     { "name": "libjuice", "version": "1.7.4" },
     { "name": "opus", "version": "1.6.1" },
-    { "name": "sdl3", "version": "3.4.20" },
+    { "name": "sdl3", "version": "3.4.22" },
     { "name": "vcpkg-get-python-packages", "version": "2025-04-05", "port-version": 1 }
   ],
   "builtin-baseline": "d0701455df68ca4c2ca6267a43eec1513a4dc96f"
