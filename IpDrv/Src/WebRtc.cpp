@@ -782,11 +782,11 @@ static bool WriteCertFile( const std::string& Text )
 {
 	// A file left by a crash would keep its permissions
 	GFileManager->Delete( CertTemp );
-#if !_WIN32
+#if !_WIN32 && !__SWITCH__
 	mode_t Mask = umask( 077 );
 #endif
 	FArchive* Ar = GFileManager->CreateFileWriter( CertTemp );
-#if !_WIN32
+#if !_WIN32 && !__SWITCH__
 	umask( Mask );
 #endif
 	if( !Ar )
