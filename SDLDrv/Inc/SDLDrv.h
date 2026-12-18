@@ -69,6 +69,7 @@ class USDLClient : public UClient, public FNotifyHook
 	INT                 VirtualJoystick;
 	FLOAT               VirtualJoystickOpacity;
 	FStringNoInit       VirtualJoystickLayout;
+	INT                 VirtualKeyboard;
 
 	// Variables.
 	UBOOL				InMenuLoop;
@@ -255,6 +256,8 @@ class USDLViewport : public UViewport
 	UBOOL				WindowsMouseShown;
 	UBOOL				TextWanted;
 	UBOOL				TextOnConsole;
+	SDL_FingerID		KeyboardDragFinger;
+	FLOAT				KeyboardDragX, KeyboardDragY;
 	// A touch tap in a menu still to be delivered, see UpdateTap.
 	BYTE				TapState;
 	INT					TextToSpeechObject;  // file descriptor for named pipe.

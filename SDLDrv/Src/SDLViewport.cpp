@@ -1676,12 +1676,17 @@ void USDLViewport::UpdateTap()
 			break;
 		case TAP_Press:
 		case TAP_PressRelease:
-#if !__SWITCH__
-			// The player may have closed the keyboard while an edit box kept its focus.
-			if( TextWanted && !SDL_TextInputActive( Client->Window ) )
-				StartTextInput( Client->Window );
-#endif
 			CauseInputEvent( IK_LeftMouse, IST_Press );
+#if !__SWITCH__
+			// The player may have closed the keyboard while an edit box kept its focus. A press beside the box,
+			// as a flick that closed it can be, leaves it closed.
+			if( TextWanted && !SDL_TextInputActive( Client->Window ) )
+			{
+				UObject* Box = FocusedEditBox( GUIController );
+				if( Box && ObjectField( GUIController, TEXT("ActiveControl") ) == Box )
+					StartTextInput( Client->Window );
+			}
+#endif
 			EditInKeyboard( 1 );
 			TapState = TapState==TAP_PressRelease ? TAP_Release : TAP_None;
 			break;
@@ -2224,6 +2229,21 @@ void USDLViewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 			case SDL_EVENT_FINGER_CANCELED:
 				if( Event.type == SDL_EVENT_FINGER_DOWN && GSandboxPromptTap( this, Event.tfinger.x * SizeX, Event.tfinger.y * SizeY ) )
 					break;
+				// A drag down puts the on-screen keyboard away, as scrolling does in phone apps. A tap on the edit box
+				// or the console brings it back, so the in-game chat line, which has neither, keeps it.
+				if( Event.type == SDL_EVENT_FINGER_DOWN )
+				{
+					KeyboardDragFinger = Event.tfinger.fingerID;
+					KeyboardDragX = Event.tfinger.x;
+					KeyboardDragY = Event.tfinger.y;
+				}
+				else if( Event.type == SDL_EVENT_FINGER_MOTION && Event.tfinger.fingerID == KeyboardDragFinger
+					&& Event.tfinger.y - KeyboardDragY > Max( 0.1f, 2.f * Abs( Event.tfinger.x - KeyboardDragX ) )
+					&& (InMenu || ConsoleShown()) && SDL_ScreenKeyboardShown( Client->Window ) )
+				{
+					SDL_StopTextInput( Client->Window );
+					KeyboardDragFinger = 0;
+				}
 				if( VJEditing )
 				{
 					if( VJEditing == 1 )

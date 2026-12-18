@@ -1,13 +1,14 @@
 class FixInputSettings extends UT2K4Tab_IForceSettings;
 
 var automated GUISectionBackground i_BG4;
-var automated moComboBox co_VirtualJoystick;
+var automated moComboBox co_VirtualJoystick, co_VirtualKeyboard;
 var automated moCheckBox ch_Gyro, ch_PadInvertY;
 var automated moSlider sl_PadLook;
 var automated GUIButton b_VJReset, b_VJCustomize;
 var() localized string VirtualJoystickText[3];
+var() localized string VirtualKeyboardText[2];
 
-var int iVJ;
+var int iVJ, iVK;
 var bool bGyro, bPadInvertY;
 var float fPadLook;
 
@@ -22,6 +23,9 @@ event InitComponent(GUIController MyController, GUIComponent MyOwner)
 	for (i = 0; i < ArrayCount(VirtualJoystickText); i++)
 		co_VirtualJoystick.AddItem(VirtualJoystickText[i]);
 	co_VirtualJoystick.ReadOnly(true);
+	for (i = 0; i < ArrayCount(VirtualKeyboardText); i++)
+		co_VirtualKeyboard.AddItem(VirtualKeyboardText[i]);
+	co_VirtualKeyboard.ReadOnly(true);
 
 	i_BG1.UnmanageComponent(ch_InvertMouse);
 	i_BG1.UnmanageComponent(ch_MouseSmoothing);
@@ -35,6 +39,7 @@ event InitComponent(GUIController MyController, GUIComponent MyOwner)
 	i_BG1.ManageComponent(sl_PadLook);
 
 	i_BG4.ManageComponent(co_VirtualJoystick);
+	i_BG4.ManageComponent(co_VirtualKeyboard);
 
 	// Retail greys these out anywhere but 32 bit Windows, where the TouchSense mice worked. Here they drive pad rumble.
 	i_BG2.ManageComponent(ch_WeaponEffects);
@@ -57,6 +62,10 @@ function InternalOnLoadINI(GUIComponent Sender, string s)
 	case co_VirtualJoystick:
 		iVJ = int(PC.ConsoleCommand("get" @ VIEWPORT @ "VirtualJoystick"));
 		co_VirtualJoystick.SilentSetIndex(iVJ);
+		break;
+	case co_VirtualKeyboard:
+		iVK = int(PC.ConsoleCommand("get" @ VIEWPORT @ "VirtualKeyboard"));
+		co_VirtualKeyboard.SilentSetIndex(iVK);
 		break;
 	case ch_Gyro:
 		bGyro = bool(PC.ConsoleCommand("get" @ VIEWPORT @ "PadGyro"));
@@ -83,6 +92,11 @@ function InternalOnChange(GUIComponent Sender)
 	case co_VirtualJoystick:
 		iVJ = co_VirtualJoystick.GetIndex();
 		break;
+	case co_VirtualKeyboard:
+		iVK = co_VirtualKeyboard.GetIndex();
+		// Settings has edit boxes of its own, so the choice applies before the page closes.
+		PlayerOwner().ConsoleCommand("set" @ VIEWPORT @ "VirtualKeyboard" @ iVK);
+		break;
 	case ch_Gyro:
 		bGyro = ch_Gyro.IsChecked();
 		break;
@@ -103,6 +117,7 @@ function SaveSettings()
 
 	PC = PlayerOwner();
 	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualJoystick" @ iVJ);
+	PC.ConsoleCommand("set" @ VIEWPORT @ "VirtualKeyboard" @ iVK);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "PadGyro" @ bGyro);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "PadInvertY" @ bPadInvertY);
 	PC.ConsoleCommand("set" @ VIEWPORT @ "PadLookSensitivity" @ fPadLook);
@@ -128,6 +143,7 @@ function ResetClicked()
 
 	ViewportClass = class(DynamicLoadObject(GetNativeClassName("Engine.Engine.ViewportManager"), class'Class'));
 	ViewportClass.static.ResetConfig("VirtualJoystick");
+	ViewportClass.static.ResetConfig("VirtualKeyboard");
 	ViewportClass.static.ResetConfig("PadGyro");
 	ViewportClass.static.ResetConfig("PadInvertY");
 	ViewportClass.static.ResetConfig("PadLookSensitivity");
@@ -159,14 +175,15 @@ defaultproperties
 	End Object
 	i_BG3=FixMouseBK
 
-	Begin Object class=GUISectionBackground Name=FixVirtualJoystickBK
+	Begin Object class=GUISectionBackground Name=FixTouchControlsBK
 		WinWidth=0.381328
 		WinHeight=0.316000
 		WinLeft=0.021641
 		WinTop=0.655000
-		Caption="Virtual Joystick"
+		Caption="Touch Controls"
+		BottomPadding=0.3
 	End Object
-	i_BG4=FixVirtualJoystickBK
+	i_BG4=FixTouchControlsBK
 
 	Begin Object class=GUISectionBackground Name=FixForceFeedbackBK
 		WinWidth=0.527812
@@ -188,6 +205,18 @@ defaultproperties
 		TabOrder=19
 	End Object
 	co_VirtualJoystick=VirtualJoystickCombo
+
+	Begin Object class=moComboBox Name=VirtualKeyboardCombo
+		Caption="Virtual Keyboard"
+		Hint="The keyboard on the screen of a phone or tablet. Disabled leaves typing to a connected keyboard."
+		IniOption="@Internal"
+		CaptionWidth=0.55
+		bHeightFromComponent=false
+		OnLoadINI=InternalOnLoadINI
+		OnChange=InternalOnChange
+		TabOrder=20
+	End Object
+	co_VirtualKeyboard=VirtualKeyboardCombo
 
 	Begin Object class=moCheckBox Name=GyroCheck
 		Caption="Gyro Aiming"
@@ -238,9 +267,9 @@ defaultproperties
 		WinWidth=0.170000
 		WinHeight=0.050000
 		WinLeft=0.040000
-		WinTop=0.820000
+		WinTop=0.875000
 		OnClick=InternalOnClick
-		TabOrder=20
+		TabOrder=21
 	End Object
 	b_VJReset=VJResetButton
 
@@ -250,15 +279,17 @@ defaultproperties
 		WinWidth=0.170000
 		WinHeight=0.050000
 		WinLeft=0.215000
-		WinTop=0.820000
+		WinTop=0.875000
 		OnClick=InternalOnClick
-		TabOrder=21
+		TabOrder=22
 	End Object
 	b_VJCustomize=VJCustomizeButton
 
 	VirtualJoystickText(0)="Auto"
 	VirtualJoystickText(1)="Enabled"
 	VirtualJoystickText(2)="Disabled"
+	VirtualKeyboardText(0)="Auto"
+	VirtualKeyboardText(1)="Disabled"
 
 	ControlBindMenu="GUI2K4Fix.FixControlBinder"
 	SpeechBindMenu="GUI2K4Fix.FixSpeechBinder"

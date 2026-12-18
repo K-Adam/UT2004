@@ -55,6 +55,7 @@ void USDLClient::StaticConstructor()
 	new(GetClass(),TEXT("VirtualJoystick"),      RF_Public)UIntProperty(CPP_PROPERTY(VirtualJoystick),       TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("VirtualJoystickOpacity"), RF_Public)UFloatProperty(CPP_PROPERTY(VirtualJoystickOpacity), TEXT("Joystick"), CPF_Config );
 	new(GetClass(),TEXT("VirtualJoystickLayout"), RF_Public)UStrProperty(CPP_PROPERTY(VirtualJoystickLayout), TEXT("Joystick"), CPF_Config );
+	new(GetClass(),TEXT("VirtualKeyboard"),      RF_Public)UIntProperty(CPP_PROPERTY(VirtualKeyboard),       TEXT("Joystick"), CPF_Config );
 
 	// This runs on the default object before the config loads, so inis without the keys get these.
 	PadDeadZone = 0.1f;
@@ -513,6 +514,20 @@ void USDLClient::PostEditChange()
 	guard(USDLClient::PostEditChange);
 	Super::PostEditChange();
 	UpdateVirtualJoystick();
+	// Disabled keeps text input for a connected keyboard and shows nothing on the screen. Unset is SDL's auto.
+	// SDL shows and hides the keyboard only as text input starts and stops, so text input already on restarts.
+	// The applied value is kept rather than read back, as an SDL_ENABLE_SCREEN_KEYBOARD variable shadows the hint.
+	static UBOOL KeyboardDisabled = 0;
+	if( KeyboardDisabled != (VirtualKeyboard != 0) )
+	{
+		KeyboardDisabled = VirtualKeyboard != 0;
+		if( Window && SDL_TextInputActive( Window ) && Viewports.Num() )
+		{
+			SDL_StopTextInput( Window );
+			CastChecked<USDLViewport>(Viewports(0))->TextWanted = 0;
+		}
+		SDL_SetHint( SDL_HINT_ENABLE_SCREEN_KEYBOARD, VirtualKeyboard ? "0" : NULL );
+	}
 	// The menu turns UseJoystick on and off with set ini, which ends up here.
 	if( !UseJoystick && !VirtualPad )
 		CloseGamepad();
