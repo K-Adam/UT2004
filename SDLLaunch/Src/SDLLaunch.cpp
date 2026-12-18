@@ -297,10 +297,17 @@ static void InstallGame(const FString& Archive)
     else
     {
         I.Verb = "Unpacking the game content";
+        // Part of the content would pass ContentFound, so a cut short unpack takes its files out again.
+        std::vector<std::string> Created;
+        CreatedFiles = &Created;
         Ok = UnpackFile(I) && I.FoundContent();
+        CreatedFiles = NULL;
+        if (!Ok)
+            for (const std::string& File : Created)
+                SDL_RemovePath(File.c_str());
     }
     CloseSetupScreen();
-    if (!Ok && !SetupQuit)
+    if (!TakeCancel() && !Ok && !SetupQuit)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "UT2004", I.Err, NULL);
 }
 
@@ -327,7 +334,7 @@ static void InstallAssets(void)
     I.Root = Root.GetTypedData();
     bool Ok = InstallDownload(I, AssetsDownload);
     CloseSetupScreen();
-    if (!Ok && !SetupQuit)
+    if (!TakeCancel() && !Ok && !SetupQuit)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "UT2004", I.Err, NULL);
 }
 

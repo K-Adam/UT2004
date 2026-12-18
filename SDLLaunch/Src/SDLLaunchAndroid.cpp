@@ -7,6 +7,7 @@
 #include <jni.h>
 #pragma pack(pop)
 #include <errno.h>
+#include <poll.h>
 #include <unistd.h>
 #include <string>
 #include <string_view>
@@ -137,7 +138,7 @@ bool ExtractAssets(const char* Root)
     bool Ok = true;
     for (size_t i = 0; Ok && !SetupQuit && i < Changed.size(); i++)
     {
-        DrawProgress("Unpacking game files", (float)i / Changed.size());
+        DrawProgress("Unpacking game files", (float)i / Changed.size(), false);
         char Dest[1024];
         SDL_snprintf(Dest, sizeof(Dest), "%s/%s", Root, Changed[i].c_str());
         Ok = ExtractAsset(Changed[i].c_str(), Dest, Strm);
@@ -156,9 +157,20 @@ bool ExtractAssets(const char* Root)
 
 static Sint64 ReadFd(void* Ctx, void* Buf, size_t Size)
 {
+    // A slow or stalled download redraws rarely, so the screen is pumped here too and Cancel answers.
+    pollfd P = { *(int*)Ctx, POLLIN, 0 };
+    for (int Ready = 0; !Ready && !SetupQuit; )
+    {
+        PumpSetup();
+        Ready = poll(&P, 1, 100);
+        if (Ready < 0 && errno == EINTR)
+            Ready = 0;
+    }
+    if (SetupQuit)
+        return -1;
     ssize_t Got;
     do
-        Got = read(*(int*)Ctx, Buf, Size);
+        Got = read(P.fd, Buf, Size);
     while (Got < 0 && errno == EINTR);
     return Got;
 }
@@ -226,7 +238,7 @@ static bool CopyTree(JNIEnv* Env, jobjectArray Tree, FInstall& I)
         const char* Rel = Env->GetStringUTFChars(JRel, NULL);
         char Dest[1024], Label[128];
         SDL_snprintf(Label, sizeof(Label), "Copying assets  %d / %d files", (int)i, (int)Total);
-        DrawProgress(Label, (float)i / Total);
+        DrawProgress(Label, (float)i / Total, true);
         if (ContentPath(I, Rel, Dest, sizeof(Dest)))
         {
             Ok = CopyFile(Uri, Dest, I);
@@ -245,8 +257,7 @@ static bool DigestMatches(JNIEnv* Env, jclass Activity, int Fd)
 {
     static uint8_t Buf[1 << 16];
     // The digest covers every byte of the download, which may go on past the end of the archive.
-    for (errno = 0; !SetupQuit && (read(Fd, Buf, sizeof(Buf)) > 0 || errno == EINTR); )
-        errno = 0;
+    while (ReadFd(&Fd, Buf, sizeof(Buf)) > 0) {}
     jstring JDigest = (jstring)Env->GetStaticObjectField(Activity, Env->GetStaticFieldID(Activity, "assetDigest", "Ljava/lang/String;"));
     const char* Digest = JDigest ? Env->GetStringUTFChars(JDigest, NULL) : NULL;
     bool Ok = !SetupQuit && Digest && SDL_strcasecmp(Digest, UT_ASSETS_SHA256) == 0;
@@ -362,13 +373,17 @@ bool InstallContent(const char* Root)
             Ok = true;
             break;
         }
+        bool Canceled = TakeCancel();
         if (SetupQuit)
             break;
         if (SDL_strncmp(Src, "content:", 8) != 0)
             SDL_strlcpy(Url, Src, sizeof(Url));
         // A picker covering the activity destroys the window surface, which must not be current then.
         CloseSetupScreen();
-        Asked = JavaSource(Env, Activity, "askAssetSource", I.Err, Url, Src, sizeof(Src));
+        if (Canceled)
+            Asked = JavaSource(Env, Activity, "askContentChoice", UT_ASSETS_URL, UT_FULL_URL, Src, sizeof(Src));
+        else
+            Asked = JavaSource(Env, Activity, "askAssetSource", I.Err, Url, Src, sizeof(Src));
     }
     Env->DeleteLocalRef(Activity);
     return Ok;

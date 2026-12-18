@@ -55,6 +55,7 @@
   <div id="details"></div>
   <progress id="progress" aria-labelledby="message"></progress>
   <button id="action" hidden></button>
+  <button id="cancel" hidden>Cancel</button>
   <button id="report" hidden>Send report</button>
   <button id="pick" hidden>Use a retail zip</button>
   <button id="forget" hidden>Delete stored content</button>
@@ -85,6 +86,7 @@ const progress = document.getElementById('progress');
 const action = document.getElementById('action');
 const pick = document.getElementById('pick');
 const forget = document.getElementById('forget');
+const cancel = document.getElementById('cancel');
 const zipInput = document.getElementById('zip');
 const canvas = document.getElementById('canvas');
 const splash = document.getElementById('splash');
@@ -129,6 +131,7 @@ function stop(text, retry, info) {
   action.onclick = () => location.reload();
   action.hidden = !retry;
   forget.hidden = !retry;
+  cancel.hidden = true;
 }
 
 // The game's last frame, or a lost context, would show through the message.
@@ -197,6 +200,9 @@ async function consent(missing) {
   action.hidden = forget.hidden = false;
   await new Promise((resolve) => (action.onclick = resolve));
   action.hidden = forget.hidden = true;
+  // A reload starts over, a hosted download keeps the files it stored.
+  cancel.hidden = false;
+  cancel.onclick = () => location.reload();
   // Without it the browser may evict the content when storage runs low. Firefox asks the user, so the download doesn't wait.
   navigator.storage?.persist?.()?.then((granted) => {
     if (!granted) warning = '\nThe browser may clear the stored content when it runs low on space.';
@@ -499,6 +505,7 @@ var Module = {
     const m = text.match(/\((\d+(?:\.\d+)?)\/(\d+)\)/);
     show(text.replace(/\(.*\)/, '').trim() || 'Starting');
     progress.hidden = false;
+    cancel.hidden = true;
     if (m) {
       progress.max = +m[2];
       progress.value = Math.min(+m[1], +m[2]);

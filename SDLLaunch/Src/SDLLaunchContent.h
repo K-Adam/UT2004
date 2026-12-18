@@ -11,13 +11,15 @@
 #include <vector>
 #pragma pack(pop)
 
-// The app was closed during setup, every step stops at its next read.
+// The app was closed or the player canceled during setup, every step stops at its next read.
 extern bool SetupQuit;
 
-// Keeps the setup window answering and notes when it gets closed.
+// Keeps the setup window answering and notes when it gets closed or canceled.
 void PumpSetup();
-void DrawProgress(const char* Label, float Fraction);
+void DrawProgress(const char* Label, float Fraction, bool Cancelable);
 void CloseSetupScreen();
+// Whether the step that just ended was canceled, which goes back to the content choice instead of quitting.
+bool TakeCancel();
 
 // The size and MD5 of a retail file.
 struct FExpected

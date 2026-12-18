@@ -14,36 +14,84 @@ static const int SetupWidth = 0, SetupHeight = 0, SetupTextRows = 270;
 #ifdef __SWITCH__
 // SDL's Switch video sets up EGL only for a window made for OpenGL, which the renderer needs.
 static const SDL_WindowFlags SetupFlags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_OPENGL;
+// The pads cancel. AskSetup and PollServerScreen hold their own references.
+static const SDL_InitFlags SetupSubsystems = SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
 #else
 static const SDL_WindowFlags SetupFlags = SDL_WINDOW_FULLSCREEN;
+static const SDL_InitFlags SetupSubsystems = SDL_INIT_VIDEO;
 #endif
 #else
 static const int SetupWidth = 800, SetupHeight = 180, SetupTextRows = 90;
 static const SDL_WindowFlags SetupFlags = 0;
+static const SDL_InitFlags SetupSubsystems = SDL_INIT_VIDEO;
 #endif
+
+static bool SetupCanceled = false;
+// Empty while the screen shows a step that can't be canceled.
+static SDL_FRect CancelRect;
+
+static void Cancel()
+{
+    if (!SetupQuit && CancelRect.w > 0)
+        SetupQuit = SetupCanceled = true;
+}
 
 void PumpSetup()
 {
-    SDL_PumpEvents();
-    SetupQuit |= SDL_HasEvent(SDL_EVENT_QUIT);
+    SDL_Event E;
+    while (SDL_PollEvent(&E))
+    {
+        if (SetupRenderer)
+            SDL_ConvertEventToRenderCoordinates(SetupRenderer, &E);
+        // A close after Cancel still quits.
+        if (E.type == SDL_EVENT_QUIT)
+        {
+            SetupQuit = true;
+            SetupCanceled = false;
+        }
+        else if (E.type == SDL_EVENT_KEY_DOWN && (E.key.key == SDLK_ESCAPE || E.key.key == SDLK_AC_BACK))
+            Cancel();
+        else if (E.type == SDL_EVENT_MOUSE_BUTTON_UP)
+        {
+            SDL_FPoint P = { E.button.x, E.button.y };
+            if (SDL_PointInRectFloat(&P, &CancelRect))
+                Cancel();
+        }
+#if __SWITCH__
+        else if (E.type == SDL_EVENT_GAMEPAD_ADDED)
+            SDL_OpenGamepad(E.gdevice.which);
+        // B by position, as in AskSetup.
+        else if (E.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && E.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH)
+            Cancel();
+#endif
+    }
+}
+
+bool TakeCancel()
+{
+    if (!SetupCanceled)
+        return false;
+    SetupQuit = SetupCanceled = false;
+    return true;
 }
 
 static bool OpenSetupScreen()
 {
-    if (!SetupWindow && SDL_Init(SDL_INIT_VIDEO)
+    if (!SetupWindow && SDL_Init(SetupSubsystems)
         && !SDL_CreateWindowAndRenderer("UT2004", SetupWidth, SetupHeight, SetupFlags, &SetupWindow, &SetupRenderer))
     {
         SDL_Log("No setup screen: %s", SDL_GetError());
-        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        SDL_QuitSubSystem(SetupSubsystems);
     }
     return SetupRenderer != NULL;
 }
 
 // Shared by the unpack and install steps, so the screen doesn't flicker between them.
-void DrawProgress(const char* Label, float Fraction)
+void DrawProgress(const char* Label, float Fraction, bool Cancelable)
 {
     bool Open = OpenSetupScreen();
     PumpSetup();
+    CancelRect = {};
     if (!Open)
         return;
     int W, H;
@@ -63,6 +111,19 @@ void DrawProgress(const char* Label, float Fraction)
     SDL_SetRenderScale(SetupRenderer, Scale, Scale);
     SDL_SetRenderDrawColor(SetupRenderer, 220, 220, 220, 255);
     SDL_RenderDebugText(SetupRenderer, (W / Scale - SDL_strlen(Label) * Char) / 2, Back.y / Scale - 2 * Char, Label);
+    if (Cancelable)
+    {
+#if __SWITCH__
+        static const char Text[] = "B  Cancel";
+#else
+        static const char Text[] = "Cancel";
+#endif
+        float TextW = (sizeof(Text) - 1) * Char;
+        SDL_FRect Box = { (W / Scale - TextW) / 2 - Char, (Back.y + Back.h) / Scale + 2 * Char, TextW + 2 * Char, 3 * Char };
+        SDL_RenderRect(SetupRenderer, &Box);
+        SDL_RenderDebugText(SetupRenderer, Box.x + Char, Box.y + Char, Text);
+        CancelRect = { Box.x * Scale, Box.y * Scale, Box.w * Scale, Box.h * Scale };
+    }
     SDL_SetRenderScale(SetupRenderer, 1.0f, 1.0f);
     SDL_RenderPresent(SetupRenderer);
 }
@@ -71,11 +132,12 @@ void CloseSetupScreen()
 {
     if (!SetupWindow)
         return;
+    CancelRect = {};
     SDL_DestroyRenderer(SetupRenderer);
     SDL_DestroyWindow(SetupWindow);
     SetupRenderer = NULL;
     SetupWindow = NULL;
-    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    SDL_QuitSubSystem(SetupSubsystems);
 }
 
 #if __SWITCH__
@@ -182,7 +244,7 @@ void FInstall::Draw()
         SDL_snprintf(Label, sizeof(Label), "%s  %d / %d MB", Verb, (int)(Done >> 20), (int)(Size >> 20));
     else
         SDL_snprintf(Label, sizeof(Label), "%s  %d MB", Verb, (int)(Done >> 20));
-    DrawProgress(Label, Size > 0 ? (float)Done / Size : 0.0f);
+    DrawProgress(Label, Size > 0 ? (float)Done / Size : 0.0f, true);
 }
 
 void FInstall::Progress(Sint64 Bytes)
