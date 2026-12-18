@@ -1,5 +1,6 @@
 {
   "version": "2.0.0",
+  "options": { "shell": { "executable": "cmd.exe", "args": ["/d", "/c"] } },
   "tasks": [
     {
       "label": "UnrealScript: compile",
@@ -8,6 +9,56 @@
       "targets": ["ucc_make"],
       "problemMatcher": "$ucc",
       "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "win64: build",
+      "type": "shell",
+      "command": "(if not exist build\\win64\\CMakeCache.txt cmake --preset win64) && cmake --build --preset win64-release",
+      "problemMatcher": "$msCompile",
+      "group": "build"
+    },
+    {
+      "label": "win64: build debug",
+      "type": "shell",
+      "command": "(if not exist build\\win64\\CMakeCache.txt cmake --preset win64) && cmake --build --preset win64-debug",
+      "problemMatcher": "$msCompile",
+      "group": "build"
+    },
+    {
+      "label": "win64: build and run",
+      "type": "shell",
+      "dependsOn": "win64: build",
+      "command": "UT2004.exe -INI=Dev.ini -USERINI=DevUser.ini",
+      "options": { "cwd": "${workspaceFolder}/build/win64/System" },
+      "problemMatcher": []
+    },
+    {
+      "label": "web: build",
+      "type": "shell",
+      "command": "call %EMSDK%\\emsdk_env.bat >nul && (if not exist build\\web\\CMakeCache.txt cmake --preset web) && cmake --build --preset web-release",
+      "problemMatcher": "$gcc",
+      "group": "build"
+    },
+    {
+      "label": "web: build and serve",
+      "type": "shell",
+      "dependsOn": "web: build",
+      "command": "start http://localhost:8000/ && python -m http.server 8000 --directory build/web",
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: build",
+      "type": "shell",
+      "command": "(if not exist build\\android-arm64\\CMakeCache.txt cmake --preset android-arm64) && cmake --build --preset android-arm64-release",
+      "problemMatcher": "$gcc",
+      "group": "build"
+    },
+    {
+      "label": "Android: build and install",
+      "type": "shell",
+      "dependsOn": "Android: build",
+      "command": "%ANDROID_HOME%\\platform-tools\\adb install -r build\\android-arm64\\UT2004.apk && %ANDROID_HOME%\\platform-tools\\adb shell monkey -p org.ut2004.game -c android.intent.category.LAUNCHER 1",
+      "problemMatcher": []
     }
   ]
 }

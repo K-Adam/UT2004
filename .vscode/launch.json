@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "win64 Release",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/win64/System/UT2004.exe",
+      "args": ["-INI=Dev.ini", "-USERINI=DevUser.ini"],
+      "cwd": "${workspaceFolder}/build/win64/System",
+      "preLaunchTask": "win64: build"
+    },
+    {
+      "name": "win64 Debug build",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/win64/System/UT2004.exe",
+      "args": ["-INI=Dev.ini", "-USERINI=DevUser.ini"],
+      "cwd": "${workspaceFolder}/build/win64/System",
+      "preLaunchTask": "win64: build debug"
+    }
+  ]
+}
