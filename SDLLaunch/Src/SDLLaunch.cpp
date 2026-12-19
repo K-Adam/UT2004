@@ -514,9 +514,10 @@ static bool FindContent(void)
 extern "C" int ut_next_frame( int Network );
 extern "C" void ut_exit(const char* ServerCmd);
 extern "C" void ut_error(const char* Message, const char* ReportUrl, const char* ReportLog);
-extern "C" void ut_place(const char* Map, const char* Host, int Port, const char* WebRtc);
+extern "C" void ut_place(const char* Map, const char* Host, int Port, const char* WebRtc, int Hosting);
 
-// Tells the page when the player gets to a local map, a server or back to the menu, so its address can link there.
+// Tells the page when the player gets to a local map, a server or back to the menu, so its address can link there
+// and closing the tab during a match asks first.
 // The engine has no notification that comes after a level change, so this looks once a frame.
 static void ReportPlace( UEngine* Engine )
 {
@@ -528,10 +529,12 @@ static void ReportPlace( UEngine* Engine )
 	// LastURL would not do, it keeps the last game after a return to the menu.
 	const TCHAR *Map = TEXT(""), *Host = TEXT(""), *WebRtc = TEXT("");
 	INT Port = 0;
+	UBOOL Hosting = 0;
 	ULevel* Level = Game->GLevel;
 	if( Level && Level!=Game->GEntry )
 	{
 		BYTE NetMode = Level->GetLevelInfo()->NetMode;
+		Hosting = NetMode==NM_ListenServer;
 		if( NetMode==NM_Standalone )
 			Map = *Level->URL.Map;
 		else if( NetMode==NM_Client && Level->NetDriver )
@@ -547,13 +550,15 @@ static void ReportPlace( UEngine* Engine )
 	// Hosts the web master lists at one address differ in their WebRTC details alone.
 	static FString LastMap, LastHost, LastWebRtc;
 	static INT LastPort = -1;
-	if( LastMap==Map && LastHost==Host && LastPort==Port && LastWebRtc==WebRtc )
+	static UBOOL LastHosting = 0;
+	if( LastMap==Map && LastHost==Host && LastPort==Port && LastWebRtc==WebRtc && LastHosting==Hosting )
 		return;
 	LastMap = Map;
 	LastHost = Host;
 	LastPort = Port;
 	LastWebRtc = WebRtc;
-	ut_place( appToUtf8(Map).GetTypedData(), appToUtf8(Host).GetTypedData(), Port, appToUtf8(WebRtc).GetTypedData() );
+	LastHosting = Hosting;
+	ut_place( appToUtf8(Map).GetTypedData(), appToUtf8(Host).GetTypedData(), Port, appToUtf8(WebRtc).GetTypedData(), Hosting );
 }
 #else
 // Blocks until the web master took the crash report or ten seconds passed.

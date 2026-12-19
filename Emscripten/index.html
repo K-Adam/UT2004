@@ -125,6 +125,7 @@ function show(text, info = '') {
 }
 
 function stop(text, retry, info) {
+  playing = false;
   splash.remove();
   show(text, info);
   progress.hidden = true;
@@ -497,6 +498,9 @@ async function linked() {
 }
 
 let places = 0, contentError;
+// Ctrl+W is a game combo the browser keeps for closing the tab, so a match or a server asks first.
+let playing = false;
+addEventListener('beforeunload', (e) => playing && e.preventDefault());
 var Module = {
   canvas,
   // The game lists servers from the web master and joins them over WebRTC.
@@ -567,7 +571,8 @@ var Module = {
     };
   },
   // Replacing the state fires no hashchange, which would reload the page.
-  gamePlace: async (map, host, port, webrtc) => {
+  gamePlace: async (map, host, port, webrtc, hosting) => {
+    playing = !!(serverCmd || map || host || hosting);
     const place = ++places;
     let hash = '';
     const named = host.match(NAME);
@@ -584,6 +589,7 @@ var Module = {
   },
   // The engine has shut down, and passes the arguments when it did so to start a server.
   gameExit: (server) => {
+    playing = false;
     if (Module.forget) return forgetContent();
     if (server) sessionStorage.setItem(SERVER_KEY, server);
     else sessionStorage.removeItem(SERVER_KEY);
@@ -608,6 +614,7 @@ if (serverCmd) {
   const stopServer = document.getElementById('stopServer');
   canvas.hidden = true;
   document.getElementById('server').hidden = false;
+  playing = true;
   // The engine takes its map from the first argument.
   Module.arguments.unshift(...serverCmd.split(' ').filter(Boolean));
   Module.print = (line) => {
@@ -618,6 +625,7 @@ if (serverCmd) {
     if (atEnd) log.scrollTop = log.scrollHeight;
   };
   stopServer.onclick = () => {
+    playing = false;
     Module.stopRequested = true;
     stopServer.disabled = true;
     // A crashed or hung engine never reaches gameExit, and the tab must not stay a server.
@@ -626,7 +634,10 @@ if (serverCmd) {
   };
 } else {
   // A link opened in this tab only changes the address.
-  addEventListener('hashchange', () => location.reload());
+  addEventListener('hashchange', () => {
+    playing = false;
+    location.reload();
+  });
 }
 
 function load(src) {
