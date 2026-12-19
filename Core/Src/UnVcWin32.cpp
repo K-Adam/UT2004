@@ -100,7 +100,9 @@ CORE_API void appRequestExit( UBOOL Force )
 	else
 	{
 		// Tell the platform specific code we want to exit cleanly from the main loop.
+#if !UT_UWP
 		PostQuitMessage( 0 );
+#endif
 		GIsRequestingExit = 1;
 	}
 	unguard;
@@ -134,15 +136,19 @@ UBOOL appPlatformExec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	if( ParseCommand(&Cmd,TEXT("MEMSTAT")) )
 	{
-		MEMORYSTATUS B; B.dwLength = sizeof(B);
-		GlobalMemoryStatus(&B);
-		Ar.Logf( TEXT("Memory available: Phys=%iK/%iK Pagef=%iK/%iK Virt=%iK/%iK"), B.dwAvailPhys/1024, B.dwTotalPhys/1024, B.dwAvailPageFile/1024, B.dwTotalPageFile/1024, B.dwAvailVirtual/1024, B.dwTotalVirtual/1024 );
+		MEMORYSTATUSEX B; B.dwLength = sizeof(B);
+		GlobalMemoryStatusEx(&B);
+		Ar.Logf( TEXT("Memory available: Phys=%lluK/%lluK Pagef=%lluK/%lluK Virt=%lluK/%lluK"), B.ullAvailPhys/1024, B.ullTotalPhys/1024, B.ullAvailPageFile/1024, B.ullTotalPageFile/1024, B.ullAvailVirtual/1024, B.ullTotalVirtual/1024 );
 		Ar.Logf( TEXT("Memory load = %i%%"), B.dwMemoryLoad );
 		return 1;
 	}
 	else if( ParseCommand( &Cmd, TEXT("RELAUNCH") ) )
 	{
 		debugf( TEXT("Relaunch: %s"), Cmd );
+#if UT_UWP
+		// A packaged app cannot start a second copy of itself.
+		Ar.Logf( TEXT("Relaunch is not available here") );
+#else
 		GConfig->Flush( 0 );
 		UBOOL Params = 1;
 		if ( *Cmd )
@@ -158,6 +164,7 @@ UBOOL appPlatformExec( const TCHAR* Cmd, FOutputDevice& Ar )
 		PTRINT Result = (PTRINT)ShellExecute( NULL, TEXT("open"), ThisFile, Params ? TEXT("COMMAND=ServerCommand.txt") : TEXT(""), appBaseDir(), SW_SHOWNORMAL );
 		debugf(TEXT("ShellExecute result: %i"),(INT) Result);
 		appRequestExit( 0 );
+#endif
 		return 1;
 	}
 	else return 0;
@@ -260,6 +267,11 @@ CORE_API const UBOOL appMsgf( INT Type, const TCHAR* Fmt, ... )
 		debugf( NAME_Warning, TEXT("appMsgf(): %s"), TempStr );
 		return 1;
 	}
+#if UT_UWP
+	// Packaged apps have no message box. The text is logged and a question counts as declined.
+	debugf( TEXT("%s"), TempStr );
+	return Type!=1 && Type!=2;
+#else
 	switch( Type )
 	{
 		case 1:
@@ -273,6 +285,7 @@ CORE_API const UBOOL appMsgf( INT Type, const TCHAR* Fmt, ... )
 			break;
 	}
 	return 1;
+#endif
 	unguard;
 }
 
@@ -309,9 +322,15 @@ void appLaunchURL( const TCHAR* URL, const TCHAR* Parms, FString* Error )
 {
 	guard(appLaunchURL);
 
+#if UT_UWP
+	// A packaged app cannot hand a URL to the shell.
+	if( Error )
+		*Error = LocalizeError(TEXT("UrlFailed"),TEXT("Core"));
+#else
 	PTRINT Code = (PTRINT)ShellExecuteW(NULL,TEXT("open"),URL,Parms?Parms:TEXT(""),TEXT(""),SW_SHOWNORMAL);
 	if( Error )
 		*Error = Code<=32 ? LocalizeError(TEXT("UrlFailed"),TEXT("Core")) : TEXT("");
+#endif
 	unguard;
 }
 
@@ -419,9 +438,13 @@ CORE_API const TCHAR* appUserName()
 	static TCHAR Result[256]=TEXT("");
 	if( !Result[0] )
 	{
+#if UT_UWP
+		// The account name is not available to packaged apps.
+		appStrcpy( Result, TEXT("Player") );
+#else
 		DWORD Size=ARRAY_COUNT(Result);
 		GetUserName( Result, &Size );
-
+#endif
 		TCHAR *c, *d;
 		for( c=Result, d=Result; *c!=0; c++ )
 			if( appIsAlnum(*c) )
@@ -474,7 +497,9 @@ void appPlatformPreInit()
 	guard(appPlatformPreInit);
 
 	// This also has the undocumented side effect of affecting sleep granularity on current versions of Windows.
+#if !UT_UWP
 	timeBeginPeriod( 1 );
+#endif
 
 	// Every supported Windows is NT to the masters. Without a manifest GetVersionEx reports 6.2 on newer ones.
 	OSVERSIONINFO Version;
@@ -491,7 +516,9 @@ BOOL WINAPI CtrlCHandler( DWORD dwCtrlType )
 {
 	if( !GIsRequestingExit )
 	{
+#if !UT_UWP
 		PostQuitMessage( 0 );
+#endif
 		GIsRequestingExit = 1;
 	}
 	else
@@ -594,9 +621,11 @@ void appPlatformInit()
 
 	// Crashes on threads that have no handler of their own.
 	SetUnhandledExceptionFilter( GuardUnhandled );
-	// Leaves the handlers enough stack to report a stack overflow.
+	// Leaves the handlers enough stack to report a stack overflow. Packaged apps don't get the call.
+#if !UT_UWP
 	ULONG StackGuarantee = 256*1024;
 	SetThreadStackGuarantee( &StackGuarantee );
+#endif
 
 	// Randomize.
     if( GUseFixedTimeStep )
@@ -621,19 +650,21 @@ void appPlatformInit()
 
 	// Get memory.
 	guard(GetMemory);
-	MEMORYSTATUS M;
-	GlobalMemoryStatus(&M);
-	GPhysicalMemory=M.dwTotalPhys;
-	debugf( NAME_Init, TEXT("Memory total: Phys=%iK Pagef=%iK Virt=%iK"), M.dwTotalPhys/1024, M.dwTotalPageFile/1024, M.dwTotalVirtual/1024 );
-    appStrcat( GMachineCPU, *FString::Printf(TEXT(" with %dMB RAM"), M.dwTotalPhys/(1024 * 1024) ) ); // gam
+	MEMORYSTATUSEX M; M.dwLength = sizeof(M);
+	GlobalMemoryStatusEx(&M);
+	GPhysicalMemory=M.ullTotalPhys;
+	debugf( NAME_Init, TEXT("Memory total: Phys=%lluK Pagef=%lluK Virt=%lluK"), M.ullTotalPhys/1024, M.ullTotalPageFile/1024, M.ullTotalVirtual/1024 );
+    appStrcat( GMachineCPU, *FString::Printf(TEXT(" with %dMB RAM"), (INT)(M.ullTotalPhys/(1024 * 1024)) ) ); // gam
 	unguard;
 
 	// Working set.
+#if !UT_UWP
 	guard(GetWorkingSet);
 	SIZE_T WsMin=0, WsMax=0;
 	GetProcessWorkingSetSize( GetCurrentProcess(), &WsMin, &WsMax );
 	debugf( NAME_Init, TEXT("Working set: %X / %X"), WsMin, WsMax );
 	unguard;
+#endif
 
 	unguard;
 }
@@ -649,7 +680,9 @@ void appPlatformPreExit()
 void appPlatformExit()
 {
 	guard(appPlatformExit);
+#if !UT_UWP
 	timeEndPeriod( 1 );
+#endif
 	unguard;
 }
 

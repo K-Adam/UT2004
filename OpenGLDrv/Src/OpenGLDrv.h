@@ -682,6 +682,8 @@ private:
 	void ReleaseObjects();
 };
 
+UBOOL OpenGLContextLost();
+
 extern const ANSICHAR* OpenGLVertexShader;
 extern const ANSICHAR* OpenGLFragmentPrologue;
 extern const ANSICHAR* FullscreenVertexShader;

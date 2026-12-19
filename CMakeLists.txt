@@ -7,13 +7,25 @@ endif()
 # UT_NO_DLOPEN: the modules are linked in and looked up in a generated table, there is no dynamic loader.
 # UT_SANDBOXED: the game is an app or a page, it cannot spawn processes, relaunch itself or find its executable.
 # UT_CONTENT_DOWNLOAD: the launcher offers to download the game content on first run.
+# UT_ASSETS_DOWNLOAD: the launcher also offers the hosted ten maps.
 # UT_FILE_NOCASE: file names are matched without case on a file system that has case.
 set(UT_NO_DLOPEN OFF)
 set(UT_SANDBOXED OFF)
 set(UT_CONTENT_DOWNLOAD ON)
+set(UT_ASSETS_DOWNLOAD OFF)
 set(UT_FILE_NOCASE ON)
 if(WIN32)
   enable_language(RC)
+  if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
+    if(NOT UT_STATIC_LINK)
+      message(FATAL_ERROR "The UWP build is a single executable: cmake --preset uwp")
+    endif()
+    set(UT_UWP ON)
+    set(UT_SANDBOXED ON)
+    set(UT_ASSETS_DOWNLOAD ON)
+    # Store projects turn the SDL checks on, which make errors of the C runtime calls the old code is full of.
+    add_compile_options(/sdl-)
+  endif()
 elseif(ANDROID)
   if(NOT UT_STATIC_LINK)
     message(FATAL_ERROR "Android needs UT_STATIC_LINK, the app is a single libmain.so: cmake --preset android-arm64")
@@ -38,6 +50,7 @@ elseif(NINTENDO_SWITCH)
   endif()
   set(UT_NO_DLOPEN ON)
   set(UT_SANDBOXED ON)
+  set(UT_ASSETS_DOWNLOAD ON)
   # The SD card's FAT has no case.
   set(UT_FILE_NOCASE OFF)
 elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|i.86|aarch64")
@@ -116,7 +129,7 @@ add_library(ut_common INTERFACE)
 target_compile_features(ut_common INTERFACE cxx_std_17)
 target_compile_definitions(ut_common INTERFACE
   UNICODE _UNICODE __STATIC_LINK=$<BOOL:${UT_STATIC_LINK}>
-  UT_NO_DLOPEN=$<BOOL:${UT_NO_DLOPEN}> UT_SANDBOXED=$<BOOL:${UT_SANDBOXED}>
+  UT_NO_DLOPEN=$<BOOL:${UT_NO_DLOPEN}> UT_SANDBOXED=$<BOOL:${UT_SANDBOXED}> UT_UWP=$<BOOL:${UT_UWP}> UT_ASSETS_DOWNLOAD=$<BOOL:${UT_ASSETS_DOWNLOAD}>
   DO_GUARD=1 DO_CHECK=1 DO_STAT=1
   # A clock read is a JS call on the web.
   DO_CLOCK=$<IF:$<BOOL:${EMSCRIPTEN}>,0,1>
@@ -170,7 +183,7 @@ else()
 endif()
 if(WIN32)
   target_compile_definitions(ut_common INTERFACE
-    _WIN32_IE=0x0200 _WIN32_WINNT=0x0601 WIN32_LEAN_AND_MEAN
+    _WIN32_IE=0x0200 _WIN32_WINNT=$<IF:$<BOOL:${UT_UWP}>,0x0A00,0x0601> WIN32_LEAN_AND_MEAN
     _CRT_SECURE_NO_WARNINGS _CRT_NON_CONFORMING_SWPRINTFS _WINSOCK_DEPRECATED_NO_WARNINGS
     WINDOWS_IGNORE_PACKING_MISMATCH)  # original code includes windows.h under /Zp4 too
 else()
@@ -312,8 +325,11 @@ if(VCPKG_TOOLCHAIN)
     find_library(GLES_TARGET GLESv3 REQUIRED)
     find_package(LibLZMA REQUIRED)
   elseif(WIN32)
+    # vcpkg has no mimalloc for packaged apps, which keep the C runtime's heap.
+    if(NOT UT_UWP)
+      find_package(mimalloc CONFIG REQUIRED)
+    endif()
     find_package(OpenAL CONFIG REQUIRED)
-    find_package(mimalloc CONFIG REQUIRED)
     find_package(unofficial-angle CONFIG REQUIRED)
     set(GLES_TARGET unofficial::angle::libGLESv2)
   elseif(APPLE)
@@ -395,7 +411,19 @@ else()
 endif()
 # OpenAL itself is loaded at runtime (ALFuncs.h) unless UT_NO_DLOPEN, only its headers are needed.
 find_path(OPENAL_INCLUDE_DIR AL/al.h REQUIRED)
-find_package(SDL3 3.4 CONFIG REQUIRED)
+if(UT_UWP)
+  # SDL dropped UWP after SDL2, this fork carries the backend on. Its CMake build leaves the DLL loader out, without
+  # which SDL cannot load ANGLE, it reports fullscreen it did not get, and it claims an on-screen keyboard on the
+  # desktop, which would give a PC the phone menus.
+  set(SDL_SHARED ON)
+  set(SDL_STATIC OFF)
+  set(SDL_TEST_LIBRARY OFF)
+  # Branch uwp-3.4.20
+  ut_fetch(SDL3 https://github.com/XboxEmulationHub/SDL3-uwp.git ec2e0e7c77ec9a04437eb3ae884d62ae0e6129b4
+    PATCHES . ${CMAKE_SOURCE_DIR}/Uwp/sdl3-uwp.patch)
+else()
+  find_package(SDL3 3.4 CONFIG REQUIRED)
+endif()
 add_subdirectory(Tools/NVTriStrip)
 add_subdirectory(metoolkit-karma)
 
@@ -440,6 +468,10 @@ if(EMSCRIPTEN)
 endif()
 if(NINTENDO_SWITCH)
   add_subdirectory(Switch)
+  return()
+endif()
+if(UT_UWP)
+  add_subdirectory(Uwp)
   return()
 endif()
 

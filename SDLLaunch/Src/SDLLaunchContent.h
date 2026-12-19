@@ -87,9 +87,12 @@ struct FDownload
 bool InstallDownload(FInstall& I, const FDownload& D);
 bool InstallUnfinished(const char* Root, const FDownload& D);
 
-#if __SWITCH__
+#if UT_ASSETS_DOWNLOAD
 // TarXz.cpp
 extern const FDownload AssetsDownload;
+#endif
+
+#if __SWITCH__
 // SDLLaunchContent.cpp. The pad's A, B or X, the buttons the lines name, or unknown when the app closes.
 SDL_GamepadButtonLabel AskSetup(const char* const* Lines, int Count);
 // The dedicated server's screen. SDL reads the Switch pads' state when polled, so polling only with each redraw

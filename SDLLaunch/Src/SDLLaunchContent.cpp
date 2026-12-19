@@ -20,6 +20,11 @@ static const SDL_InitFlags SetupSubsystems = SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
 static const SDL_WindowFlags SetupFlags = SDL_WINDOW_FULLSCREEN;
 static const SDL_InitFlags SetupSubsystems = SDL_INIT_VIDEO;
 #endif
+#elif UT_UWP
+// A packaged app's one window fills the screen whatever size it asks for.
+static const int SetupWidth = 800, SetupHeight = 180, SetupTextRows = 270;
+static const SDL_WindowFlags SetupFlags = 0;
+static const SDL_InitFlags SetupSubsystems = SDL_INIT_VIDEO;
 #else
 static const int SetupWidth = 800, SetupHeight = 180, SetupTextRows = 90;
 static const SDL_WindowFlags SetupFlags = 0;

@@ -112,6 +112,10 @@ static void InitSplash(const TCHAR *filename)
 		EM_ASM( Module.showSplash(HEAPU8.subarray($0, $0 + $1)), Data.GetData(), Data.Num() );
 }
 static void ExitSplash(void) { EM_ASM( Module.hideSplash() ); }
+#elif UT_UWP
+// A packaged app has a single window, which SDLDrv needs for the game.
+static void InitSplash(const TCHAR *filename) {}
+static void ExitSplash(void) {}
 #else
 static SDL_Window* SplashWindow = NULL;
 
@@ -272,7 +276,7 @@ static void ExitServerTray(void)
 }
 #endif
 
-#if !UT_SANDBOXED || __SWITCH__
+#if !UT_SANDBOXED || UT_ASSETS_DOWNLOAD
 // Beside the settings, so it is the game folder unless that one is read-only. The default paths look there.
 static TArray<ANSICHAR> DownloadRoot(void)
 {
@@ -313,7 +317,7 @@ static void InstallGame(const FString& Archive)
 
 static bool ContentFound(void)
 {
-#if __SWITCH__
+#if UT_ASSETS_DOWNLOAD
     // The download is deleted once unpacked, so one that is still there was cut short.
     TArray<ANSICHAR> Root = DownloadRoot();
     if (InstallUnfinished(Root.GetTypedData(), AssetsDownload))
@@ -326,7 +330,7 @@ static bool ContentFound(void)
 }
 #endif
 
-#if __SWITCH__
+#if UT_ASSETS_DOWNLOAD
 static void InstallAssets(void)
 {
     TArray<ANSICHAR> Root = DownloadRoot();
@@ -338,8 +342,11 @@ static void InstallAssets(void)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "UT2004", I.Err, NULL);
 }
 
+enum EContentChoice { CONTENT_Quit, CONTENT_Assets, CONTENT_Full };
+
+#if __SWITCH__
 // The Switch has no folder dialog, so a UT2004 install gets copied onto the SD card instead.
-static bool FindContent(void)
+static EContentChoice AskContent(void)
 {
     static const char* Lines[] = {
         "The game content was not found.",
@@ -351,13 +358,37 @@ static bool FindContent(void)
         "A stopped download resumes on the next start.",
         "Or copy the content folders of UT2004 to switch/ut2004.",
     };
+    SDL_GamepadButtonLabel Choice = AskSetup(Lines, SDL_arraysize(Lines));
+    return Choice == SDL_GAMEPAD_BUTTON_LABEL_A ? CONTENT_Assets : Choice == SDL_GAMEPAD_BUTTON_LABEL_X ? CONTENT_Full : CONTENT_Quit;
+}
+#else
+// A packaged app can't read a folder outside its own, so there is nothing to browse to.
+static EContentChoice AskContent(void)
+{
+    static const SDL_MessageBoxButtonData Buttons[] = {
+        { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, CONTENT_Quit, "Quit" },
+        { 0, CONTENT_Full, "Full game" },
+        { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, CONTENT_Assets, "Ten maps" },
+    };
+    static const SDL_MessageBoxData Box = { SDL_MESSAGEBOX_INFORMATION, NULL, "UT2004",
+        "The game content was not found.\n\n"
+        "Download ten maps (1 GB), or the full game from the Internet Archive (up to 5.8 GB, needs 12 GB of free space). "
+        "A stopped download resumes on the next start.",
+        SDL_arraysize(Buttons), Buttons, NULL };
+    int Choice = CONTENT_Quit;
+    return SDL_ShowMessageBox(&Box, &Choice) ? (EContentChoice)Choice : CONTENT_Quit;
+}
+#endif
+
+static bool FindContent(void)
+{
     bool Found = ContentFound();
     while (!Found && !SetupQuit)
     {
-        SDL_GamepadButtonLabel Choice = AskSetup(Lines, SDL_arraysize(Lines));
-        if (Choice != SDL_GAMEPAD_BUTTON_LABEL_A && Choice != SDL_GAMEPAD_BUTTON_LABEL_X)
+        EContentChoice Choice = AskContent();
+        if (Choice == CONTENT_Quit)
             break;
-        if (Choice == SDL_GAMEPAD_BUTTON_LABEL_X)
+        if (Choice == CONTENT_Full)
             InstallGame(FString());
         else
             InstallAssets();
@@ -542,6 +573,12 @@ static bool PostReport(const char* Url, const char* Text)
 #endif
 
 #include "CrashReport.h"
+
+#if UT_UWP
+// SDLLaunchUwp.cpp holds the WinRT entry point.
+extern "C" int SDL_main(int argc, char **argv);
+#define main SDL_main
+#endif
 
 #ifdef __ANDROID__
 #pragma pack(push,8)
@@ -990,9 +1027,26 @@ int main(int argc, char **argv)
 	// The homebrew menu starts the NRO in its own folder, an emulator may start it in the root of the SD card.
 	if( !StartedAsApplication() || (chdir( "System" ) != 0 && chdir( "sdmc:/switch/ut2004/System" ) != 0) )
 		return 1;
+#elif UT_UWP
+	// Windows closes a packaged app whose window does not come up in time, and it only comes up once SDL handles events.
+	SDL_Init( SDL_INIT_VIDEO );
+	SDL_PumpEvents();
+	// The package folder is read-only, and the app's data folder is the one place every device lets it write.
+	// The file manager and the download cache look it up under this name.
+	WCHAR DataDir[MAX_PATH];
+	if( MultiByteToWideChar( CP_UTF8, 0, SDL_GetWinRTFSPath(SDL_WINRT_PATH_LOCAL_FOLDER), -1, DataDir, ARRAY_COUNT(DataDir) ) )
+		SetEnvironmentVariableW( L"LOCALAPPDATA", DataDir );
+	// OpenAL Soft takes the executable's folder from the wide argument list, which the C runtime leaves empty behind SDL's narrow WinMain.
+	static WCHAR ExePath[MAX_PATH];
+	static WCHAR* WideArgs[] = { ExePath, NULL };
+	GetModuleFileNameW( NULL, ExePath, ARRAY_COUNT(ExePath) );
+	__wargv = WideArgs;
 #endif
-	TCHAR CmdLine[4096];
+	TCHAR CmdLine[4096] = TEXT("");
+	// Windows starts packaged apps with a -ServerName: activation argument, which the engine would take for its -server switch.
+#if !UT_UWP
 	appArgsToCmdLine( argc, argv, 1, CmdLine, ARRAY_COUNT(CmdLine) );
+#endif
 #if __SWITCH__
 	RememberProgram( argc > 0 ? argv[0] : NULL );
 	if( !CmdLine[0] )
@@ -1231,7 +1285,7 @@ snprintf(&blah, 1, "%d%d%d", GLoadedSDLDrv, GLoadedOpenGLDrv, GLoadedALAudio);
 	}
 #endif
 
-#if UT_SANDBOXED
+#if UT_SANDBOXED && !_WIN32
 	// appExit would fork for it. The server starts after appExit, as it reads the inis appExit writes.
 	TCHAR ServerCmd[1024] = TEXT("");
 	if( GUnixSpawnOnExit && GIsClient )

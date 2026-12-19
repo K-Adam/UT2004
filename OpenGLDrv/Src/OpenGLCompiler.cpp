@@ -1337,11 +1337,18 @@ UBOOL FOpenGLRenderInterface::CompileMaterial(UMaterial* Material,FString* Error
 	// Two detail levels that hand over keep exactly one of them per sample. Each multisample gets its own
 	// threshold, which the resolve averages into a smooth fade. With a single sample the noise is new
 	// every frame instead, so the eye does the averaging. A hash, as gradient noise shifted per frame keeps a visible pattern.
+#if UT_UWP
+	// The Xbox GPU resets at the first foliage draw while the fade uses the sample mask, so UWP fades like WebGL.
+	#define OGL_IF_SAMPLE_MASK TEXT("#if 0\n")
+#else
+	#define OGL_IF_SAMPLE_MASK TEXT("#ifdef GL_OES_sample_variables\n")
+#endif
 	const TCHAR* Fade = CurrentState->Instanced ? TEXT("in vec2 vFade;\n") : TEXT("");
 	const TCHAR* Dissolve = CurrentState->Instanced
 		? TEXT("\tfloat Samples = 1.0;\n")
-		  TEXT("#ifdef GL_OES_sample_variables\n")
-		  TEXT("\tSamples = float(gl_NumSamples);\n")
+		  OGL_IF_SAMPLE_MASK
+		  // Bounds the loop below against a bogus driver count. 32 is the width of gl_SampleMask[0].
+		  TEXT("\tSamples = clamp(float(gl_NumSamples), 1.0, 32.0);\n")
 		  TEXT("#endif\n")
 		  TEXT("\tuvec3 At = uvec3(gl_FragCoord.xy, Samples > 1.0 ? 0.0 : Options.w);\n")
 		  TEXT("\tuint H = At.x * 1973u + At.y * 9277u + At.z * 26699u;\n")
@@ -1355,7 +1362,7 @@ UBOOL FOpenGLRenderInterface::CompileMaterial(UMaterial* Material,FString* Error
 		  TEXT("\t\tif (vFade.x > T && vFade.y >= 1.0 - T) Mask |= 1 << i;\n")
 		  TEXT("\t}\n")
 		  TEXT("\tif (Mask == 0) discard;\n")
-		  TEXT("#ifdef GL_OES_sample_variables\n")
+		  OGL_IF_SAMPLE_MASK
 		  TEXT("\tgl_SampleMask[0] = Mask;\n")
 		  TEXT("#endif\n")
 		: TEXT("");
