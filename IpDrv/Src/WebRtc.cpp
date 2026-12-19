@@ -10,6 +10,9 @@
 #include <emscripten.h>
 #else
 #include "WebRtcCert.h"
+#if !_WIN32
+#include <sys/stat.h>
+#endif
 #endif
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -761,15 +764,66 @@ static bool ValidUfrag( const std::string& Ufrag )
 	return true;
 }
 
-// One certificate per process, so the advertised fingerprint survives map changes
+// In the player's folder, where the file manager also keeps the inis
+static const TCHAR* const CertFile = TEXT("WebRtcCert.pem");
+static const TCHAR* const CertTemp = TEXT("WebRtcCert.pem.tmp");
+
+static bool ReadCertFile( std::string& Text )
+{
+	FString Pem;
+	if( !appLoadFileToString( Pem, CertFile ) )
+		return false;
+	Text = TCHAR_TO_ANSI( *Pem );
+	return true;
+}
+
+// Only the owner may read the key. The pair goes in whole or not at all, as the next start trusts what it finds.
+static bool WriteCertFile( const std::string& Text )
+{
+	// A file left by a crash would keep its permissions
+	GFileManager->Delete( CertTemp );
+#if !_WIN32
+	mode_t Mask = umask( 077 );
+#endif
+	FArchive* Ar = GFileManager->CreateFileWriter( CertTemp );
+#if !_WIN32
+	umask( Mask );
+#endif
+	if( !Ar )
+		return false;
+	Ar->Serialize( (void*)Text.data(), (INT)Text.size() );
+	bool Ok = Ar->Close() && !Ar->IsError();
+	delete Ar;
+	Ok = Ok && GFileManager->Move( CertFile, CertTemp, 1 );
+	if( !Ok )
+		GFileManager->Delete( CertTemp );
+	return Ok;
+}
+
+// One certificate per process, kept on disk, so the advertised fingerprint survives map changes and restarts.
+// A player who reconnects to a restarted server still has the old one in the URL.
 static bool MakeCertificate( std::string& CertPem, std::string& KeyPem, std::string& Fingerprint )
 {
 	static std::string Cert, Key, Fp;
 	if( Fp.empty() )
 	{
 		unsigned char Md[32];
-		if( !CreateCertificate( Cert, Key, Md ) )
-			return false;
+		std::string Text;
+		const char* End = "-----END CERTIFICATE-----\n";
+		size_t Split = ReadCertFile( Text ) ? Text.find( End ) : std::string::npos;
+		if( Split!=std::string::npos )
+		{
+			Split += strlen( End );
+			Cert = Text.substr( 0, Split );
+			Key = Text.substr( Split );
+		}
+		if( Split==std::string::npos || !CheckCertificate( Cert, Key, 30L*24*3600, Md ) )
+		{
+			if( !CreateCertificate( Cert, Key, Md ) )
+				return false;
+			if( !WriteCertFile( Cert + Key ) )
+				debugf( NAME_Warning, TEXT("WebRTC: could not save the certificate, a restart changes the fingerprint") );
+		}
 		static const char Hex[] = "0123456789ABCDEF";
 		for( unsigned char B : Md )
 		{

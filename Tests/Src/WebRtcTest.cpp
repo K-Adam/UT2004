@@ -5,6 +5,8 @@
 #include "UnSocketApi.h"
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
+#include <openssl/pem.h>
+#include <openssl/x509.h>
 #include <zlib.h>
 #include <chrono>
 #include <cstring>
@@ -164,6 +166,28 @@ static std::string ReceiveText( FSocket Socket )
 	}
 }
 
+// The fingerprint of the certificate the server keeps for its next start
+static std::string SavedFingerprint()
+{
+	FString Text;
+	appLoadFileToString( Text, TEXT("WebRtcCert.pem") );
+	std::string Pem = TCHAR_TO_ANSI( *Text ), Fp;
+	BIO* Bio = BIO_new_mem_buf( Pem.data(), (int)Pem.size() );
+	X509* X = Bio ? PEM_read_bio_X509( Bio, NULL, NULL, NULL ) : NULL;
+	unsigned char Md[32];
+	unsigned int MdLen = 0;
+	if( X && X509_digest( X, EVP_sha256(), Md, &MdLen ) )
+		for( unsigned i=0; i<MdLen; i++ )
+		{
+			char Byte[4];
+			snprintf( Byte, sizeof(Byte), i ? ":%02X" : "%02X", Md[i] );
+			Fp += Byte;
+		}
+	X509_free( X );
+	BIO_free( Bio );
+	return Fp;
+}
+
 TEST( WebRtc, HostsThroughWebMaster )
 {
 	FSocket Listener = socket( AF_INET, SOCK_STREAM, 0 );
@@ -266,7 +290,10 @@ TEST( WebRtc, HostsThroughWebMaster )
 	EXPECT_TRUE( Token==Issued );
 	EXPECT_NE( std::string::npos, Answer.find( "\"type\":\"answer\"" ) ) << Answer;
 	EXPECT_NE( std::string::npos, Answer.find( "\"id\":\"offer-1\"" ) );
-	EXPECT_NE( std::string::npos, Answer.find( "a=fingerprint:sha-256 " ) );
+	// A player reconnecting after a restart still has this fingerprint in the URL
+	std::string Fingerprint = SavedFingerprint();
+	EXPECT_FALSE( Fingerprint.empty() );
+	EXPECT_NE( std::string::npos, Answer.find( "a=fingerprint:sha-256 " + Fingerprint ) ) << Answer;
 	// The test server is bound to the loopback address, which is no candidate to hand out
 	EXPECT_EQ( std::string::npos, Answer.find( "a=candidate:" ) ) << Answer;
 	EXPECT_NE( std::string::npos, Answer.find( "m=application 9 " ) );

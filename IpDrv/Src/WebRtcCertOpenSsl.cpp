@@ -3,6 +3,7 @@
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/x509.h>
+#include <ctime>
 #include <random>
 
 bool CreateCertificate( std::string& CertPem, std::string& KeyPem, unsigned char Sha256[32] )
@@ -39,5 +40,25 @@ bool CreateCertificate( std::string& CertPem, std::string& KeyPem, unsigned char
 	BIO_free( KeyBio );
 	X509_free( X );
 	EVP_PKEY_free( PKey );
+	return Ok;
+}
+
+bool CheckCertificate( const std::string& CertPem, const std::string& KeyPem, long MinSeconds, unsigned char Sha256[32] )
+{
+	BIO* CertBio = BIO_new_mem_buf( CertPem.data(), (int)CertPem.size() );
+	BIO* KeyBio = BIO_new_mem_buf( KeyPem.data(), (int)KeyPem.size() );
+	X509* X = CertBio ? PEM_read_bio_X509( CertBio, NULL, NULL, NULL ) : NULL;
+	// No passphrase, the default would ask for one on the terminal
+	pem_password_cb* NoPassword = []( char*, int, int, void* ) { return 0; };
+	EVP_PKEY* PKey = KeyBio ? PEM_read_bio_PrivateKey( KeyBio, NULL, NoPassword, NULL ) : NULL;
+	time_t Until = time( NULL ) + MinSeconds;
+	unsigned int MdLen = 0;
+	bool Ok = X && PKey && X509_check_private_key( X, PKey )==1
+		&& X509_cmp_time( X509_get0_notAfter(X), &Until ) > 0
+		&& X509_digest( X, EVP_sha256(), Sha256, &MdLen ) && MdLen==32;
+	EVP_PKEY_free( PKey );
+	X509_free( X );
+	BIO_free( KeyBio );
+	BIO_free( CertBio );
 	return Ok;
 }
