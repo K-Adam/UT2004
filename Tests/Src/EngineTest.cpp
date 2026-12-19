@@ -5,6 +5,7 @@
 #pragma pack(pop)
 
 #include "TestEngine.h"
+#include "UnNet.h"
 
 #if __STATIC_LINK
 #include "Editor.h"
@@ -260,6 +261,100 @@ TEST( Engine, BehindViewAimsAtTheCrosshair )
 	FRotator ViewRotation;
 	PC->ProcessEvent( PC->FindFunctionChecked( FName(TEXT("GetViewRotation")) ), &ViewRotation );
 	EXPECT_EQ( PC->Rotation.Pitch, ViewRotation.Pitch );
+}
+
+// The move marks the connection as heard from, which bounds what the server skips after a stall. A server reads it in
+// the next tick's dispatch, when its driver clock is a tick ahead of the level time the move is stamped with.
+static void ServerMove( APlayerController* PC, FLOAT TimeStamp, FVector Accel )
+{
+	UNetConnection* Connection = CastChecked<UNetConnection>( PC->Player );
+	Connection->LastReceiveTime = Connection->Driver->Time + GDeltaTime;
+	UFunction* Function = PC->FindFunctionChecked( FName(TEXT("ServerMove")) );
+	TArray<BYTE> Buffer( Function->ParmsSize );
+	BYTE* Parms = &Buffer(0);
+	appMemzero( Parms, Buffer.Num() );
+	*(FLOAT*)( Parms + FindField<UFloatProperty>( Function, TEXT("TimeStamp") )->Offset ) = TimeStamp;
+	*(FVector*)( Parms + FindField<UStructProperty>( Function, TEXT("InAccel") )->Offset ) = Accel * 10.f;
+	*(INT*)( Parms + FindField<UIntProperty>( Function, TEXT("View") )->Offset ) = (PC->Rotation.Yaw & 65535) / 2;
+	PC->ProcessEvent( Function, Parms );
+}
+
+// A phone's WiFi holds moves back and delivers them in a burst. The server moves the pawn on its own during the gap,
+// and running the late moves as well put it ahead of the client, which then snapped forward. A client that froze
+// instead comes back with its clock behind, and its moves must still be taken.
+TEST( Engine, LateMovesAreNotSimulatedTwice )
+{
+	Travel( DeathmatchURL );
+	AGameInfo* Game = GTestEngine->GLevel->GetLevelInfo()->Game;
+	ASSERT_TRUE( Game );
+	FString Error;
+	APlayerController* PC = Game->eventLogin( TEXT(""), TEXT("?Name=Walker"), Error );
+	ASSERT_TRUE( PC ) << TCHAR_TO_ANSI(*Error);
+	Game->ProcessEvent( Game->FindFunctionChecked( FName(TEXT("RestartPlayer")) ), &PC );
+	APawn* Pawn = PC->Pawn;
+	ASSERT_TRUE( Pawn );
+	PC->RemoteRole = Pawn->RemoteRole = ROLE_AutonomousProxy;
+	PC->AcknowledgedPawn = Pawn;
+	// Its package map is empty, so every call to the client is dropped
+	UNetDriver* Driver = GTestEngine->GLevel->NetDriver;
+	UNetConnection* Connection = new UDemoRecConnection( Driver, FURL() );
+	PC->Player = Connection;
+	struct FRemove { APlayerController* PC; UNetConnection* Connection; ~FRemove()
+	{
+		PC->Player = NULL;
+		Connection->Driver->ClientConnections.AddItem( Connection );
+		delete Connection;
+	} } Remove{ PC, Connection };
+
+	// Walk where the way is clear for longer than the test walks
+	FLOAT BestFree = 0.f;
+	for( INT Yaw=0; Yaw<65536; Yaw+=4096 )
+	{
+		FVector End = Pawn->Location + FRotator(0,Yaw,0).Vector() * 1000.f;
+		FCheckResult Hit(1.f);
+		GTestEngine->GLevel->SingleLineCheck( Hit, Pawn, End, Pawn->Location, TRACE_World, FVector(Pawn->CollisionRadius,Pawn->CollisionRadius,Pawn->CollisionHeight) );
+		if( Hit.Time > BestFree )
+		{
+			BestFree = Hit.Time;
+			PC->Rotation = FRotator(0,Yaw,0);
+		}
+	}
+	ASSERT_GT( BestFree * 1000.f, 600.f ) << "no room to walk";
+	const FVector Accel = PC->Rotation.Vector() * 2000.f;
+
+	const FLOAT Step = 1.f/30.f;
+	FLOAT ClientTime = PC->Level->TimeSeconds;
+	auto Walk = [&]( INT Moves, FVector MoveAccel )
+	{
+		for( INT i=0; i<Moves; i++ )
+		{
+			RunGame( Step );
+			ClientTime += Step;
+			ServerMove( PC, ClientTime, MoveAccel );
+		}
+	};
+	Walk( 30, FVector(0,0,0) );
+	ASSERT_EQ( PHYS_Walking, Pawn->Physics );
+	Walk( 10, Accel );
+	const FVector Start = Pawn->Location;
+	const FLOAT StartTime = ClientTime;
+
+	// The held moves arrive together after the server's forced update
+	const INT Held = 12;
+	RunGame( Held * Step );
+	for( INT i=0; i<Held; i++ )
+	{
+		ClientTime += Step;
+		ServerMove( PC, ClientTime, Accel );
+	}
+	Walk( 6, Accel );
+	EXPECT_NEAR( Pawn->GroundSpeed * (ClientTime - StartTime), (Pawn->Location - Start).Size2D(), 5.f );
+
+	// A frozen client's clock moves at most 0.4 s in its next frame
+	RunGame( 1.5f );
+	ClientTime += 0.4f;
+	Walk( 20, FVector(0,0,0) );
+	EXPECT_EQ( ClientTime, PC->CurrentTimeStamp ) << "the server drops the client's moves";
 }
 
 TEST( Engine, MapChangesDoNotLeak )

@@ -688,7 +688,17 @@ UBOOL APlayerController::Tick( FLOAT DeltaSeconds, ELevelTick TickType )
 			// force position update
 			if ( !Pawn->Velocity.IsZero() )
 			{
-				Pawn->performPhysics( Level->TimeSeconds - ServerTimeStamp );
+				FLOAT Gap = Level->TimeSeconds - ServerTimeStamp;
+				Pawn->performPhysics( Gap );
+				// The client's late moves for this time must not run again. Only silent time is skipped, and less than 0.4 s,
+				// as a frozen client's clock moves no more in one frame (ULevel::Tick) and its later moves would all be dropped.
+				UNetConnection* Connection = Cast<UNetConnection>( Player );
+				if ( Connection )
+				{
+					// ServerMove stamps the level time from before the tick that received it
+					FLOAT Silence = (Connection->Driver->Time - Connection->LastReceiveTime) * Level->TimeDilation + DeltaSeconds;
+					CurrentTimeStamp += ::Max( 0.f, ::Min( ::Min( Gap, Silence ), 0.4f - DeltaSeconds + Gap - Silence ) );
+				}
 			}
 			ServerTimeStamp = Level->TimeSeconds;
 			TimeMargin = 0.f;
