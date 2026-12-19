@@ -106,6 +106,20 @@ static FString GetRealCDKey()
 #   error Please fill in CD Key stuff for your platform!
 #endif
 
+	// Servers ban and mute by the key's hash, so players without a key must not all share the hash of an empty one
+	if( cdkey.Len() == 0 )
+	{
+		GConfig->GetString( TEXT("CDKey"), TEXT("Key"), cdkey, GUserIni );
+		if( cdkey.Len() == 0 )
+		{
+			FGuid Random = appCreateGuid();
+			FString Hex = FString::Printf( TEXT("%08X%08X%08X"), Random.A, Random.B, Random.C );
+			cdkey = Hex.Mid(0,5) + TEXT("-") + Hex.Mid(5,5) + TEXT("-") + Hex.Mid(10,5) + TEXT("-") + Hex.Mid(15,5);
+			GConfig->SetString( TEXT("CDKey"), TEXT("Key"), *cdkey, GUserIni );
+			GConfig->Flush( 0, GUserIni );
+		}
+	}
+
 	// uppercase CD key
 	cdkey = cdkey.Caps();
 

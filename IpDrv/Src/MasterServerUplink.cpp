@@ -370,10 +370,7 @@ private:
 		{
 			GWarn->Logf(TEXT("MasterServerUplink: Master server rejected authentication request."));
 			GWarn->Logf(TEXT("Check your CD key."));
-			if( GetCDKeyHash() == TEXT("d41d8cd98f00b204e9800998ecf8427e") )
-				GWarn->Logf(TEXT("Your CD key appears to be blank.  Double-check it's installed in the registry correctly."));
-			else
-				GWarn->Logf(TEXT("Sent CD key hash: \"%s\""), *GetCDKeyHash() );
+			GWarn->Logf(TEXT("Sent CD key hash: \"%s\""), *GetCDKeyHash() );
 			ShouldTryReconnect = 0;
 			ConnectionFailed = 1;
 		}

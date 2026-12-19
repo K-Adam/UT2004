@@ -241,10 +241,7 @@ void UTVUplink::OnDataReceived()
 					{
 						debugf (TEXT ("Uplink: Master server rejected authentication request."));
 						debugf (TEXT ("Check your CD key."));
-						if( GetCDKeyHash() == TEXT("d41d8cd98f00b204e9800998ecf8427e") )
-							debugf (TEXT ("Your CD key appears to be blank.  Double-check it's installed in the registry correctly."));
-						else
-							debugf (TEXT ("Sent CD key hash: \"%s\""), *GetCDKeyHash() );
+						debugf (TEXT ("Sent CD key hash: \"%s\""), *GetCDKeyHash() );
 					}
 					else
 					{
