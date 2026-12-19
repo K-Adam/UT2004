@@ -3557,7 +3557,8 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 
 	if( GRefusedScript.Len() )
 	{
-		if( Client && Client->Viewports.Num() )
+		// At the entry level with no join under way there is no level to leave, and the travel would only come back here
+		if( Client && Client->Viewports.Num() && (GLevel!=GEntry || GPendingLevel) )
 		{
 			SetClientTravel( Client->Viewports(0), TEXT("?failed"), 0, TRAVEL_Absolute );
 			SetProgress( *FString::Printf(TEXT("menu:%s"),*DisconnectMenuClass), LocalizeError(TEXT("ConnectionFailed"),TEXT("Engine")), *GRefusedScript );
