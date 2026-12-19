@@ -1285,6 +1285,24 @@ void UObject::execSelf( FFrame& Stack, RESULT_DECL )
 }
 IMPLEMENT_FUNCTION( UObject, EX_Self, execSelf );
 
+// A controller destroyed inside a walk of the controller list keeps its link to the next one. Read as None it would end
+// the walk, and retail script destroys surplus bots in such walks, as ONS does in the round reset.
+static UBOOL ReadsNextController( FFrame& Stack )
+{
+	static FName NAME_NextController( TEXT("nextController") ), NAME_Controller( TEXT("Controller") );
+	BYTE* Saved = Stack.Code;
+	Stack.ReadWord();
+	Stack.Code++;
+	UBOOL Result = 0;
+	if( *Stack.Code++ == EX_InstanceVariable )
+	{
+		UProperty* Property = (UProperty*)Stack.ReadObject();
+		Result = Property && Property->GetFName()==NAME_NextController && Property->GetOwnerClass()->GetFName()==NAME_Controller;
+	}
+	Stack.Code = Saved;
+	return Result;
+}
+
 void UObject::execContext( FFrame& Stack, RESULT_DECL )
 {
 	guardexecSlow(UObject::execContext);
@@ -1294,7 +1312,7 @@ void UObject::execContext( FFrame& Stack, RESULT_DECL )
 	Stack.Step( this, &NewContext );
 
 	// Execute or skip the following expression in the actor's context.
-	if( NewContext != NULL && !NewContext->IsPendingKill()) // amb: return None for actors that are about to be deleted
+	if( NewContext != NULL && (!NewContext->IsPendingKill() || ReadsNextController( Stack ))) // amb: return None for actors that are about to be deleted
 	{
 		StepContext( Stack, NewContext, Result );
 	}

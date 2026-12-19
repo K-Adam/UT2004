@@ -172,6 +172,43 @@ TEST( Engine, OnslaughtRuns )
 	EXPECT_GT( Vehicles, 0 );
 }
 
+static void CallScript( UObject* Object, const TCHAR* Name, BYTE FirstParm=0 )
+{
+	UFunction* Function = Object->FindFunctionChecked( FName(Name) );
+	TArray<BYTE> Parms( Function->ParmsSize + 1 );
+	appMemzero( Parms.GetData(), Parms.Num() );
+	Parms(0) = FirstParm;
+	Object->ProcessEvent( Function, Parms.GetData() );
+}
+
+// A bot that was dead when the core fell destroys itself in the reset once a join made it surplus. Read as None, it
+// ended the reset's walk of the controller list, and the players after it kept the turned off pawn of a round end.
+TEST( Engine, OnslaughtResetSurvivesARemovedBot )
+{
+	Travel( OnslaughtURL );
+	RunGame( 5.f );
+	AGameInfo* Game = GTestEngine->GLevel->GetLevelInfo()->Game;
+	ASSERT_TRUE( Game );
+	INT& MinPlayers = *(INT*)( (BYTE*)Game + FindField<UIntProperty>( Game->GetClass(), TEXT("MinPlayers") )->Offset );
+	struct FRestore { INT& Value; INT Old; ~FRestore() { Value = Old; } } Restore{ MinPlayers, MinPlayers };
+
+	FString Error;
+	MinPlayers++;
+	APlayerController* PC = Game->eventLogin( TEXT(""), TEXT("?Name=Late"), Error );
+	ASSERT_TRUE( PC ) << TCHAR_TO_ANSI(*Error);
+	// A bot that joins now waits to spawn, and comes before the player in the list
+	MinPlayers++;
+	CallScript( Game, TEXT("AddBot") );
+	ASSERT_NE( PC, GTestEngine->GLevel->GetLevelInfo()->ControllerList );
+	CallScript( Game, TEXT("MainCoreDestroyed"), 0 );
+	MinPlayers--;
+
+	RunGame( 15.f );
+	ASSERT_TRUE( PC->Pawn ) << "the player was not respawned";
+	EXPECT_FALSE( PC->Pawn->bNoWeaponFiring ) << "the player respawned with the pawn of the round end";
+	EXPECT_NE( PHYS_None, PC->Pawn->Physics );
+}
+
 TEST( Engine, MaxPlayersAboveRetailLimit )
 {
 	Travel( TEXT("DM-Rankin?game=XGame.xDeathMatch?MaxPlayers=255") );
