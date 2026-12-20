@@ -219,7 +219,7 @@ static bool CopyFile(const char* Uri, const char* Dest, FInstall& I)
         WriteOk = SDL_WriteIO(Out, Buf, Got) == Got;
     bool ReadOk = SDL_GetIOStatus(In) != SDL_IO_STATUS_ERROR;
     SDL_CloseIO(In);
-    if (Out && !SDL_CloseIO(Out))
+    if (Out && !FinishContentFile(Out, Dest, ReadOk && WriteOk) && ReadOk)
         WriteOk = false;
     if (!WriteOk)
         return I.WriteFailed();
@@ -275,7 +275,7 @@ static bool ContentPresent(const char* ContentRoot)
     return SDL_GetPathInfo(EntryPath, NULL);
 }
 
-static bool TryInstall(JNIEnv* Env, jclass Activity, FInstall& I)
+static bool TryInstall(JNIEnv* Env, jclass Activity, FInstall& I, bool Importing)
 {
     // The full game is too large to unpack while it arrives, and its download has to survive a lost connection.
     if (SDL_strcmp(I.Src, UT_FULL_URL) == 0)
@@ -303,7 +303,8 @@ static bool TryInstall(JNIEnv* Env, jclass Activity, FInstall& I)
             Env->DeleteLocalRef(Stream);
             I.Size = FdSize[1];
             // Only the built-in download has a known digest, anything else is the player's own choice.
-            bool Checked = UT_ASSETS_SHA256[0] && SDL_strcmp(I.Src, UT_ASSETS_URL) == 0;
+            // An import overwrites existing files, so it never takes what it wrote out again.
+            bool Checked = !Importing && UT_ASSETS_SHA256[0] && SDL_strcmp(I.Src, UT_ASSETS_URL) == 0;
             std::vector<std::string> Created;
             CreatedFiles = Checked ? &Created : NULL;
             Ok = Unpack((int)FdSize[0], I);
@@ -347,11 +348,14 @@ static bool JavaSource(JNIEnv* Env, jclass Activity, const char* Method, const c
 // The content is too large for the APK, so the player picks on first launch where it comes from.
 bool InstallContent(const char* Root)
 {
-    char StampPath[1024], ContentRoot[1024];
+    char StampPath[1024], ImportPath[1024], ContentRoot[1024];
     SDL_snprintf(StampPath, sizeof(StampPath), "%s/content.stamp", Root);
+    SDL_snprintf(ImportPath, sizeof(ImportPath), "%s/import.stamp", Root);
     SDL_snprintf(ContentRoot, sizeof(ContentRoot), "%s/UT2004", Root);
     // Content deleted after the install, by the player or a cleaner app, is asked for again instead of failing in the engine.
-    if (SDL_GetPathInfo(StampPath, NULL) && ContentPresent(ContentRoot))
+    bool Installed = SDL_GetPathInfo(StampPath, NULL) && ContentPresent(ContentRoot);
+    bool Importing = Installed && SDL_GetPathInfo(ImportPath, NULL);
+    if (Installed && !Importing)
         return true;
 
     JNIEnv* Env = (JNIEnv*)SDL_GetAndroidJNIEnv();
@@ -360,16 +364,23 @@ bool InstallContent(const char* Root)
     Env->DeleteLocalRef(ActivityObj);
 
     char Src[1024], Url[1024] = UT_ASSETS_URL;
+    if (Importing)
+        Url[0] = 0;
+    auto AskFirst = [&]() {
+        return Importing ? JavaSource(Env, Activity, "askAssetSource", "Pick a .zip or .iso archive. Its content folders are added to the game.", Url, Src, sizeof(Src))
+            : JavaSource(Env, Activity, "askContentChoice", UT_ASSETS_URL, UT_FULL_URL, Src, sizeof(Src));
+    };
     bool Ok = false;
-    for (bool Asked = JavaSource(Env, Activity, "askContentChoice", UT_ASSETS_URL, UT_FULL_URL, Src, sizeof(Src)); Asked; )
+    for (bool Asked = AskFirst(); Asked; )
     {
         FInstall I = {};
         I.Root = ContentRoot;
         I.Src = Src;
-        if (TryInstall(Env, Activity, I) && (ContentPresent(ContentRoot) || I.Fail("%s doesn't hold the base game content, Maps/Entry.ut2 is missing.")))
+        if (TryInstall(Env, Activity, I, Importing) && (ContentPresent(ContentRoot) || I.Fail("%s doesn't hold the base game content, Maps/Entry.ut2 is missing.")))
         {
             // Written last, so an interrupted install asks again on the next launch.
-            SaveStamp(StampPath, Src);
+            if (!Importing)
+                SaveStamp(StampPath, Src);
             Ok = true;
             break;
         }
@@ -381,12 +392,14 @@ bool InstallContent(const char* Root)
         // A picker covering the activity destroys the window surface, which must not be current then.
         CloseSetupScreen();
         if (Canceled)
-            Asked = JavaSource(Env, Activity, "askContentChoice", UT_ASSETS_URL, UT_FULL_URL, Src, sizeof(Src));
+            Asked = AskFirst();
         else
             Asked = JavaSource(Env, Activity, "askAssetSource", I.Err, Url, Src, sizeof(Src));
     }
     Env->DeleteLocalRef(Activity);
-    return Ok;
+    // A launcher killed mid-import keeps the stamp and asks again. Backing out of an import starts the game as it was.
+    SDL_RemovePath(ImportPath);
+    return Ok || (Importing && !SetupQuit);
 }
 
 void StartServerService(const TCHAR* Cmd)

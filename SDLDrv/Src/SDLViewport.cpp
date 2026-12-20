@@ -751,15 +751,19 @@ UBOOL USDLViewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 			GFileManager->Delete( TEXT("../../assets.stamp") );
 		else if( ParseCommand(&Cmd,TEXT("CONTENT")) )
 			GFileManager->Delete( TEXT("../../content.stamp") );
+		else if( ParseCommand(&Cmd,TEXT("IMPORT")) )
+			appSaveStringToFile( TEXT("import"), TEXT("../../import.stamp") );
 		Ar.Log( TEXT("ANDROID") );
 		return 1;
 	}
 #elif defined(__EMSCRIPTEN__)
-	// The page deletes its stored content once the game has exited, so the inis are saved first.
+	// The page acts once the game has exited, so the inis are saved first.
 	else if( ParseCommand(&Cmd,TEXT("GAMEFILES")) )
 	{
 		if( ParseCommand(&Cmd,TEXT("CONTENT")) )
 			EM_ASM( Module.forget = true; );
+		else if( ParseCommand(&Cmd,TEXT("IMPORT")) )
+			EM_ASM( Module.importing = true; );
 		Ar.Log( TEXT("WEB") );
 		return 1;
 	}

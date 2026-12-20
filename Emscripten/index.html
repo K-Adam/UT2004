@@ -57,9 +57,9 @@
   <button id="action" hidden></button>
   <button id="cancel" hidden>Cancel</button>
   <button id="report" hidden>Send report</button>
-  <button id="pick" hidden>Use a retail zip</button>
+  <button id="pick" hidden>Use a retail zip or ISO</button>
   <button id="forget" hidden>Delete stored content</button>
-  <input id="zip" type="file" accept=".zip" aria-label="Zip of a retail UT2004 install" hidden>
+  <input id="archive" type="file" accept=".zip,.iso" aria-label="Zip or ISO of a retail UT2004 install" hidden>
 </div>
 <dialog class="dialog" id="welcome">
   <form method="dialog">
@@ -88,7 +88,7 @@ const action = document.getElementById('action');
 const pick = document.getElementById('pick');
 const forget = document.getElementById('forget');
 const cancel = document.getElementById('cancel');
-const zipInput = document.getElementById('zip');
+const archiveInput = document.getElementById('archive');
 const canvas = document.getElementById('canvas');
 const splash = document.getElementById('splash');
 
@@ -108,7 +108,7 @@ const STALL = 30000;
 const RETRIES = 5;
 const RETRY_WAIT = 12000;
 
-// Set once a zip was imported, from then on the page runs on the stored content and leaves the asset host alone.
+// Set once an archive was stored, from then on the page runs on the stored content and leaves the asset host alone.
 const ZIP_KEY = 'ut2004-content-zip';
 // Set while the stored content matches the last content list, so the game can start when the list cannot be fetched.
 const SYNCED_KEY = 'ut2004-content-synced';
@@ -191,17 +191,26 @@ async function readContent(path, hash) {
   return entry.blob;
 }
 
-async function consent(missing) {
+const ARCHIVE_INFO = 'The game also runs on the content of a retail UT2004 install: pick a zip of its folder or a disc image.';
+
+// Resolves with the archive when offerArchive lets the player pick one instead.
+async function consent(missing, offerArchive = false) {
   const bytes = missing.reduce((sum, f) => sum + f.size, 0);
   const { quota = 0, usage = 0 } = (await navigator.storage?.estimate?.()) ?? {};
   show('UT2004 keeps its game content in this browser',
     `${missing.length} files (${gb(bytes)}) are stored by the browser once, so later visits start right away.` +
-    (quota ? `\nFree space for this site: ${gb(quota - usage)}.` : ''));
+    (quota ? `\nFree space for this site: ${gb(quota - usage)}.` : '') +
+    (offerArchive ? '\n' + ARCHIVE_INFO : ''));
   progress.hidden = true;
   action.textContent = 'Store and play';
   action.hidden = forget.hidden = false;
-  await new Promise((resolve) => (action.onclick = resolve));
-  action.hidden = forget.hidden = true;
+  pick.hidden = !offerArchive;
+  const archive = await new Promise((resolve) => {
+    action.onclick = () => resolve();
+    if (offerArchive) chooseArchive().then(resolve);
+  });
+  action.hidden = forget.hidden = pick.hidden = true;
+  if (archive) return archive;
   // A reload starts over, a hosted download keeps the files it stored.
   cancel.hidden = false;
   cancel.onclick = () => location.reload();
@@ -328,7 +337,11 @@ async function syncHosted() {
   const missing = files.filter((f) => stored.get(f.path) !== f.hash);
   if (missing.length) {
     localStorage.removeItem(SYNCED_KEY);
-    await consent(missing);
+    const archive = await consent(missing, !kept.length);
+    if (archive) {
+      files = await pickArchive('', ARCHIVE_INFO, true, archive);
+      return;
+    }
     await download(missing);
   }
   localStorage.setItem(SYNCED_KEY, '1');
@@ -345,24 +358,31 @@ function contentPath(name) {
   }
 }
 
+// A read past the end of the file throws a RangeError, which only a broken index causes.
+const view = async (file, start, length) => {
+  const v = new DataView(await file.slice(start, start + length).arrayBuffer());
+  if (v.byteLength != length) throw new RangeError();
+  return v;
+};
+const inflate = (blob, format) => new Response(blob.stream().pipeThrough(new DecompressionStream(format))).blob();
+
 // Zip keeps its index at the end. Slices of the file are read as needed, so a zip of any size stays out of memory.
 async function zipIndex(file) {
-  const view = async (start, length) => new DataView(await file.slice(start, start + length).arrayBuffer());
   const u64 = (v, at) => Number(v.getBigUint64(at, true));
   const tailStart = Math.max(0, file.size - 22 - 65535);
-  const tail = await view(tailStart, file.size - tailStart);
+  const tail = await view(file, tailStart, file.size - tailStart);
   let end = tail.byteLength - 22;
   while (end >= 0 && tail.getUint32(end, true) != 0x06054b50) end--;
   if (end < 0) throw new RangeError();
   let count = tail.getUint16(end + 10, true), dirSize = tail.getUint32(end + 12, true), dirStart = tail.getUint32(end + 16, true);
   if (end >= 20 && tail.getUint32(end - 20, true) == 0x07064b50) {
-    const z = await view(u64(tail, end - 12), 56);
+    const z = await view(file, u64(tail, end - 12), 56);
     if (z.getUint32(0, true) != 0x06064b50) throw new RangeError();
     count = u64(z, 32);
     dirSize = u64(z, 40);
     dirStart = u64(z, 48);
   }
-  const dir = await view(dirStart, dirSize);
+  const dir = await view(file, dirStart, dirSize);
   const text = new TextDecoder();
   const found = new Map();
   for (let p = 0, i = 0; i < count; i++) {
@@ -383,55 +403,158 @@ async function zipIndex(file) {
     if (!path) continue;
     if (flags & 1) throw new Error(`${file.name} is encrypted.`);
     if (method != 0 && method != 8) throw new Error(`${file.name} uses a compression other than deflate.`);
-    const header = await view(local, 30);
+    const header = await view(file, local, 30);
     if (header.getUint32(0, true) != 0x04034b50) throw new RangeError();
     const start = local + 30 + header.getUint16(26, true) + header.getUint16(28, true);
-    found.set(path, { path, size, hash: 'zip', packed: file.slice(start, start + packed), method });
+    const data = file.slice(start, start + packed);
+    const read = async () => (method ? inflate(data, 'deflate-raw') : data);
+    found.set(path, { path, size, hash: 'zip', packed, read });
   }
   return [...found.values()];
 }
 
-async function importZip(file) {
-  // A read past the end of a view throws a RangeError, which only a broken index causes.
-  const list = await zipIndex(file).catch((e) => {
-    throw e instanceof RangeError ? new Error(`${file.name} is damaged or not a zip archive.`) : e;
-  });
+// Only the Joliet names keep the case and length of the retail file names.
+async function isoIndex(file) {
+  let root;
+  for (let sector = 16; !root && sector < 16 + 64; sector++) {
+    const d = await view(file, sector * 2048, 2048);
+    if (String.fromCharCode(...new Uint8Array(d.buffer, 1, 5)) != 'CD001' || d.getUint8(0) == 255) break;
+    if (d.getUint8(0) == 2 && d.getUint8(88) == 0x25 && d.getUint8(89) == 0x2F && [0x40, 0x43, 0x45].includes(d.getUint8(90)))
+      root = [d.getUint32(158, true), d.getUint32(166, true)];
+  }
+  if (!root) throw new Error(`${file.name} has no Joliet file names, which the game needs.`);
+  const found = new Map(), visited = new Set(), names = new TextDecoder('utf-16be');
+  // Directories that overlap each other would be read over and over.
+  let dirSectors = 0;
+
+  async function isoFile(name, offset, length) {
+    const uz2 = /\.uz2$/i.test(name);
+    const path = contentPath(uz2 ? name.slice(0, -4) : name);
+    if (!path) return;
+    const data = file.slice(offset, offset + length);
+    if (!uz2) return found.set(path, { path, size: length, hash: 'iso', packed: length, read: async () => data });
+    // Packages on the retail discs are compressed in chunks, each an int32 compressed and uncompressed size and zlib data.
+    const chunks = [];
+    let size = 0;
+    for (let at = 0; at < length;) {
+      if (at + 8 > length) throw new RangeError();
+      const h = await view(file, offset + at, 8);
+      const packed = h.getUint32(0, true), unpacked = h.getUint32(4, true);
+      if (packed > 1 << 17 || unpacked > 1 << 17 || at + 8 + packed > length) throw new RangeError();
+      chunks.push(data.slice(at + 8, at + 8 + packed));
+      size += unpacked;
+      at += 8 + packed;
+    }
+    const read = async () => {
+      const parts = [];
+      for (const chunk of chunks) parts.push(await inflate(chunk, 'deflate'));
+      return new Blob(parts);
+    };
+    found.set(path, { path, size, hash: 'iso', packed: length, read });
+  }
+
+  // Three levels reach the content folders on a multi disc DVD such as CD1/Maps.
+  async function isoDir(sector, size, path, depth) {
+    if (visited.has(sector)) return;
+    visited.add(sector);
+    for (let pos = 0; pos < size; pos += 2048) {
+      if (++dirSectors > 65536) throw new RangeError();
+      const b = await view(file, sector * 2048 + pos, 2048);
+      // Records don't cross blocks, a zero length pads the rest of one.
+      for (let r = 0; r + 33 < 2048 && b.getUint8(r); r += b.getUint8(r)) {
+        const nameLen = b.getUint8(r + 32), flags = b.getUint8(r + 25);
+        if (b.getUint8(r) < 33 + nameLen || r + b.getUint8(r) > 2048) throw new RangeError();
+        // . and ..
+        if (nameLen == 1 && b.getUint8(r + 33) <= 1) continue;
+        if (flags & 0x80) throw new Error(`${file.name} holds a file in several parts, which the game can't read.`);
+        const name = names.decode(new Uint8Array(b.buffer, r + 33, nameLen)).split(';')[0];
+        const start = b.getUint32(r + 2, true), length = b.getUint32(r + 10, true);
+        if (!(flags & 2)) await isoFile(path + name, start * 2048, length);
+        else if (depth < 3) await isoDir(start, length, `${path}${name}/`, depth + 1);
+      }
+    }
+  }
+  await isoDir(root[0], root[1], '', 1);
+  return [...found.values()];
+}
+
+async function archiveIndex(file) {
+  const magic = new TextDecoder().decode(await file.slice(32769, 32774).arrayBuffer());
+  try {
+    // A zip may have data before it, as a self-extracting one has, so anything that is no ISO is read as one.
+    return await (magic == 'CD001' ? isoIndex(file) : zipIndex(file));
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e;
+  }
+  throw new Error(`${file.name} is damaged or not a zip or ISO archive.`);
+}
+
+// Clear replaces the stored content, the hosted packages are cut down so none of them may stay next to retail ones.
+// Without it the archive's files are added, replacing stored ones of the same name in any case.
+async function storeArchive(file, clear) {
+  show(`Reading ${file.name}`);
+  progress.hidden = false;
+  progress.removeAttribute('value');
+  const list = await archiveIndex(file);
   if (!list.length) throw new Error(`No ${CONTENT_DIRS.join(', ')} folders were found in ${file.name}.`);
+  if (clear && !list.some((f) => f.path.toLowerCase() == 'maps/entry.ut2'))
+    throw new Error(`${file.name} doesn't hold the base game content, Maps/Entry.ut2 is missing.`);
+  const stored = new Map((await storedFiles()).map((f) => [f.path.toLowerCase(), f]));
+  const replaced = clear ? [...stored.values()] : list.map((f) => stored.get(f.path.toLowerCase())).filter(Boolean);
+  const bytes = list.reduce((sum, f) => sum + f.size, 0);
+  const { quota = 0, usage = 0 } = (await navigator.storage?.estimate?.()) ?? {};
+  const free = quota - usage + replaced.reduce((sum, f) => sum + f.size, 0);
+  if (quota && bytes > free) throw new Error(`${file.name} needs ${gb(bytes)}, this site has ${gb(free)} of browser storage free.`);
   await consent(list);
-  // Hosted packages are cut down, so none of them may stay next to the retail ones.
   localStorage.removeItem(SYNCED_KEY);
-  await request(store('readwrite').clear());
-  const total = list.reduce((sum, f) => sum + f.packed.size, 0);
+  if (clear) {
+    await request(store('readwrite').clear());
+    stored.clear();
+  }
+  const total = list.reduce((sum, f) => sum + f.packed, 0);
   let done = 0;
   progress.hidden = false;
   progress.max = total;
   for (const [i, f] of list.entries()) {
     show(`Copying the game content, ${i} of ${list.length} files`, `${mb(done)} of ${mb(total)}\n${f.path}${warning}`);
     progress.value = done;
-    const blob = f.method ? await new Response(f.packed.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob().catch(() => null) : f.packed;
+    const blob = await f.read().catch(() => null);
     if (blob?.size != f.size) throw new Error(`${f.path} in ${file.name} is damaged.`);
-    await put(f.path, { hash: f.hash, blob });
-    done += f.packed.size;
+    await put(stored.get(f.path.toLowerCase())?.path ?? f.path, { hash: f.hash, blob });
+    done += f.packed;
   }
-  return list;
+  // Written last, so an interrupted copy downloads or asks again on the next visit.
+  localStorage.setItem(ZIP_KEY, '1');
+  return storedFiles();
 }
 
-// Like the Android launcher, the page takes the content of a retail install when the asset host fails.
-async function zipFallback(error) {
+const chooseArchive = () => new Promise((resolve) => {
+  pick.onclick = () => archiveInput.click();
+  archiveInput.onchange = () => {
+    const file = archiveInput.files[0];
+    archiveInput.value = '';
+    if (file) resolve(file);
+  };
+});
+
+// Like the Android launcher, the page takes the content of a retail install, and adds the content of an archive on import.
+async function pickArchive(text, info, clear, file) {
   for (;;) {
-    stop(error.message, true, 'The game content could not be downloaded. The game also runs on the content of a retail UT2004 install: zip its folder and pick the zip here.');
-    pick.hidden = false;
-    pick.onclick = () => zipInput.click();
-    const file = await new Promise((resolve) => (zipInput.onchange = () => zipInput.files[0] && resolve(zipInput.files[0])));
-    zipInput.value = '';
-    pick.hidden = action.hidden = forget.hidden = true;
+    if (!file) {
+      stop(text, true, info);
+      if (!clear) {
+        action.textContent = 'Back to the game';
+        forget.hidden = true;
+      }
+      pick.hidden = false;
+      file = await chooseArchive();
+      pick.hidden = action.hidden = forget.hidden = true;
+    }
     try {
-      files = await importZip(file);
-      // Written last, so an interrupted import downloads or asks again on the next visit.
-      localStorage.setItem(ZIP_KEY, '1');
-      return;
+      return await storeArchive(file, clear);
     } catch (e) {
-      error = e;
+      text = e.message;
+      file = null;
     }
   }
 }
@@ -452,7 +575,9 @@ async function sync() {
     // The browser cleared the storage.
     localStorage.removeItem(ZIP_KEY);
   }
-  await syncHosted().catch(zipFallback);
+  await syncHosted().catch(async (e) => {
+    files = await pickArchive(e.message, `The game content could not be downloaded. ${ARCHIVE_INFO}`, true);
+  });
 }
 
 const MAP_NAME = /^[A-Za-z0-9]+-[A-Za-z0-9-]+$/;
@@ -591,6 +716,11 @@ var Module = {
   gameExit: (server) => {
     playing = false;
     if (Module.forget) return forgetContent();
+    if (Module.importing) {
+      canvas.hidden = true;
+      return pickArchive('Import game content', `Pick a zip or ISO archive. Its ${CONTENT_DIRS.join(', ')} folders are added to the content stored in this browser.`, false)
+        .then(() => location.reload());
+    }
     if (server) sessionStorage.setItem(SERVER_KEY, server);
     else sessionStorage.removeItem(SERVER_KEY);
     if (server || serverCmd) return location.reload();

@@ -62,7 +62,10 @@ bool ContentPath(const FInstall& I, const char* Rel, char* Dest, size_t DestSize
 
 // Set while a download with a known digest unpacks, so a wrong one can be taken out again.
 extern std::vector<std::string>* CreatedFiles;
+// Writes to Dest.part, so an import or install cut short never leaves a broken file at Dest.
 SDL_IOStream* CreateContentFile(const char* Dest);
+// Closes File and moves it to Dest when Ok, else removes it.
+bool FinishContentFile(SDL_IOStream* File, const char* Dest, bool Ok);
 
 // Unpacks a zip or an ISO image, both keep their index away from the start, so the stream has to seek.
 bool UnpackArchive(SDL_IOStream* Archive, FInstall& I);

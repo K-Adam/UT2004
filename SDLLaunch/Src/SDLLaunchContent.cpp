@@ -355,7 +355,16 @@ SDL_IOStream* CreateContentFile(const char* Dest)
     SDL_strlcpy(Dir, Dest, sizeof(Dir));
     *SDL_strrchr(Dir, '/') = 0;
     SDL_CreateDirectory(Dir);
-    return SDL_IOFromFile(Dest, "wb");
+    return SDL_IOFromFile((std::string(Dest) + ".part").c_str(), "wb");
+}
+
+bool FinishContentFile(SDL_IOStream* File, const char* Dest, bool Ok)
+{
+    std::string Part = std::string(Dest) + ".part";
+    if (SDL_CloseIO(File) && Ok && SDL_RenamePath(Part.c_str(), Dest))
+        return true;
+    SDL_RemovePath(Part.c_str());
+    return false;
 }
 
 static uint32_t Le16(const uint8_t* P) { return P[0] | P[1] << 8; }
@@ -414,7 +423,7 @@ static bool UnzipEntry(SDL_IOStream* Zip, FInstall& I, Sint64 Offset, Sint64 CSi
     }
     if (Inflating)
         inflateEnd(&Z);
-    if (!SDL_CloseIO(File))
+    if (!FinishContentFile(File, Dest, Ok && WriteOk) && Ok)
         WriteOk = false;
     if (!WriteOk)
         return I.WriteFailed();
@@ -522,7 +531,7 @@ static bool UnUz2(SDL_IOStream* Iso, FInstall& I, Sint64 Offset, Sint64 Size, co
         Offset += 8 + Packed;
         I.Progress(8 + Packed);
     }
-    if (!SDL_CloseIO(File))
+    if (!FinishContentFile(File, Dest, Ok && WriteOk) && Ok)
         WriteOk = false;
     if (!WriteOk)
         return I.WriteFailed();

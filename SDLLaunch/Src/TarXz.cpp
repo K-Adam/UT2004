@@ -152,7 +152,7 @@ static bool Untar(FStreamReader& R, FInstall& I)
                 MetaData[MetaLen] = 0;
             }
         }
-        if (Out && !SDL_CloseIO(Out))
+        if (Out && !FinishContentFile(Out, Dest, ReadOk && WriteOk) && ReadOk)
             WriteOk = false;
         if (!WriteOk)
             return I.WriteFailed();
