@@ -192,7 +192,7 @@ public class UT2004Activity extends SDLActivity {
     private void showContentChoice(String reducedUrl, String fullUrl) {
         String[] items = {
             "Ten maps (1 GB download)",
-            "Full game from the Internet Archive (3.8 to 5.8 GB download, needs up to 12 GB free)",
+            "Full game from the Internet Archive (about 5 GB, needs up to 12 GB free)",
             "Other source...",
         };
         int[] choice = { 0 };

@@ -106,10 +106,13 @@ void DrawProgress(const char* Label, float Fraction, bool Cancelable)
     Bar.w *= SDL_clamp(Fraction, 0.0f, 1.0f);
     SDL_SetRenderDrawColor(SetupRenderer, 0, 0, 0, 255);
     SDL_RenderClear(SetupRenderer);
-    SDL_SetRenderDrawColor(SetupRenderer, 60, 60, 60, 255);
-    SDL_RenderFillRect(SetupRenderer, &Back);
-    SDL_SetRenderDrawColor(SetupRenderer, 40, 120, 230, 255);
-    SDL_RenderFillRect(SetupRenderer, &Bar);
+    if (Fraction >= 0.0f)
+    {
+        SDL_SetRenderDrawColor(SetupRenderer, 60, 60, 60, 255);
+        SDL_RenderFillRect(SetupRenderer, &Back);
+        SDL_SetRenderDrawColor(SetupRenderer, 40, 120, 230, 255);
+        SDL_RenderFillRect(SetupRenderer, &Bar);
+    }
     // The debug font is 8 pixels, whole multiples keep it sharp.
     float Scale = SDL_max(1.0f, SDL_floorf((float)H / SetupTextRows));
     float Char = SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;

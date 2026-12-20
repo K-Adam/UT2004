@@ -6,48 +6,194 @@
 #include "Digest.h"
 
 #pragma pack(push,8)
+#include <deque>
 #include <filesystem>
+#include <memory>
 #include <utility>
 #pragma pack(pop)
 
-// The download as a file, kept between attempts and launches so several gigabytes go on where they stopped.
-struct FPartFile
+// The archive servers cap each connection, so a download of known size goes over several ranged requests.
+static const int Connections = 8;
+static const Sint64 PieceSize = 8 << 20;
+// Pieces wait in memory for those before them, so the download in the .part only ever grows at its end.
+static const size_t Window = Connections + 2;
+
+// Appends Url from byte Have on to File, kept between attempts and launches so several gigabytes go on where they stopped.
+struct FFetch
 {
+    const char* Url;
+    // 0 when unknown.
+    Sint64 Size;
     SDL_IOStream* File;
+    Sint64 Have;
+    // NULL for the speed test, which shows no progress.
     FInstall* I;
+    // For the speed test, which stops this long after the first byte, or after twice that without one.
+    Uint64 Measure;
+    // The start until the first byte arrives.
+    Uint64 FirstByte;
+    Sint64 Received;
+    char Why[256];
+
+    void Count(size_t Bytes)
+    {
+        if (!Received)
+            FirstByte = SDL_GetTicks();
+        Received += Bytes;
+        if (I)
+            I->Progress(Bytes);
+    }
+    bool Expired() const
+    {
+        return Measure && SDL_GetTicks() >= FirstByte + (Received ? Measure : 2 * Measure);
+    }
+    bool Append(const char* Data, size_t Bytes)
+    {
+        if (SDL_WriteIO(File, Data, Bytes) != Bytes)
+        {
+            SDL_snprintf(Why, sizeof(Why), "Couldn't write the download.");
+            return false;
+        }
+        Have += Bytes;
+        return true;
+    }
 };
 
-// Appends the file of Size bytes, 0 when unknown, from byte ResumeFrom on, for at most Seconds when that isn't 0.
-// False with the reason in Why when the transfer did not finish.
-static bool Download(const char* Url, Sint64 Size, Sint64 ResumeFrom, FPartFile& Part, char* Why, size_t WhySize, bool& NoResume, long Seconds = 0)
+static FHttpRequest ArchiveRequest(const char* Url, Sint64 From, std::function<bool(const char*, size_t)> Receive)
 {
     FHttpRequest Request;
     Request.Url = Url;
     Request.FollowRedirects = true;
-    Request.ResumeFrom = ResumeFrom;
+    Request.ResumeFrom = From;
     Request.ConnectTimeout = 20;
-    Request.Timeout = Seconds;
     Request.StallTime = 30;
     // The archive servers are far away, small reads cap the rate.
     Request.BufferSize = 1 << 19;
-    Request.Receive = [&Part](const char* Data, size_t Count)
+    Request.Receive = std::move(Receive);
+    return Request;
+}
+
+struct FPiece
+{
+    Sint64 Start, Length;
+    std::string Data;
+    std::unique_ptr<FHttpTransfer> Transfer;
+    // Attempts in a row that brought nothing.
+    int Failures;
+    Uint64 RetryAt;
+};
+
+// Fetches the rest of a file of known size in pieces. True when the stream in DownloadRest goes on from F.Have,
+// false with the reason in F.Why when the download stops.
+static bool DownloadPieces(FFetch& F)
+{
+    std::deque<FPiece> Pieces;
+    // The archive's redirect takes seconds, so pieces go straight to the server it led to.
+    std::string Direct = F.Url;
+    Sint64 Next = F.Have;
+    bool Go = true, Ranged = true;
+    while (Go && Ranged && !SetupQuit && !F.Expired() && (Next < F.Size || !Pieces.empty()))
     {
-        Part.I->Progress(Count);
-        return !SetupQuit && SDL_WriteIO(Part.File, Data, Count) == Count;
-    };
-    FHttpTransfer Transfer(Request);
+        while (Pieces.size() < Window && Next < F.Size)
+        {
+            FPiece& P = Pieces.emplace_back();
+            P.Start = Next;
+            P.Length = SDL_min(PieceSize, F.Size - Next);
+            P.Data.reserve((size_t)P.Length);
+            Next += P.Length;
+        }
+        Uint64 Now = SDL_GetTicks();
+        int Active = 0;
+        for (const FPiece& P : Pieces)
+            Active += P.Transfer != nullptr;
+        for (FPiece& P : Pieces)
+        {
+            Sint64 Got = (Sint64)P.Data.size();
+            if (!P.Transfer && Got < P.Length && Active < Connections && Now >= P.RetryAt)
+            {
+                FHttpRequest Request = ArchiveRequest(Direct.c_str(), P.Start + Got, [&F, &P](const char* Data, size_t Count)
+                {
+                    P.Data.append(Data, Count);
+                    P.Failures = 0;
+                    F.Count(Count);
+                    return !SetupQuit;
+                });
+                Request.RangeEnd = P.Start + P.Length - 1;
+                Request.MaxSize = (size_t)(P.Length - Got);
+                P.Transfer = std::make_unique<FHttpTransfer>(Request);
+                Active++;
+            }
+            if (!P.Transfer || !P.Transfer->Poll())
+                continue;
+            std::unique_ptr<FHttpTransfer> Done = std::move(P.Transfer);
+            Active--;
+            if ((Sint64)P.Data.size() == P.Length)
+            {
+                if (!Done->EffectiveUrl.empty())
+                    Direct = Done->EffectiveUrl;
+                continue;
+            }
+            // The server ignores ranges, or the file got shorter than its size here.
+            if (Done->Status == 200 || Done->Status == 416)
+            {
+                Ranged = false;
+                break;
+            }
+            // The server it led to may be the one that fails, the archive may name another.
+            Direct = F.Url;
+            if (++P.Failures == 3)
+            {
+                SDL_snprintf(F.Why, sizeof(F.Why), "%s", Done->Error.c_str());
+                Go = false;
+                break;
+            }
+            P.RetryAt = Now + 2000;
+        }
+        while (!Pieces.empty() && !Pieces.front().Transfer && (Sint64)Pieces.front().Data.size() == Pieces.front().Length)
+        {
+            if (!F.Append(Pieces.front().Data.data(), Pieces.front().Data.size()))
+                return false;
+            Pieces.pop_front();
+        }
+        PumpSetup();
+        SDL_Delay(10);
+    }
+    // What arrived of the next piece is kept too.
+    if (!Pieces.empty() && !F.Append(Pieces.front().Data.data(), Pieces.front().Data.size()))
+        return false;
+    if (SetupQuit)
+        SDL_snprintf(F.Why, sizeof(F.Why), "Stopped");
+    return Go && !SetupQuit && !F.Expired();
+}
+
+// One stream from F.Have to the end of the file. NoResume is set when the server can't send it from there.
+static bool DownloadRest(FFetch& F, bool& NoResume)
+{
+    Sint64 From = F.Have;
+    FHttpTransfer Transfer(ArchiveRequest(F.Url, From, [&F](const char* Data, size_t Count)
+    {
+        F.Count(Count);
+        return F.Append(Data, Count) && !SetupQuit;
+    }));
     // The window answers while no data arrives too, and closing it stops the transfer.
-    while (!Transfer.Poll() && !SetupQuit)
+    while (!Transfer.Poll() && !SetupQuit && !F.Expired())
     {
         PumpSetup();
         Transfer.Wait(100);
     }
     // The server has nothing past the end of a file that is already complete.
-    bool Ok = Transfer.Ok() || (ResumeFrom > 0 && (!Size || ResumeFrom >= Size) && Transfer.Status == 416);
+    bool Ok = Transfer.Ok() || (From > 0 && (!F.Size || From >= F.Size) && Transfer.Status == 416);
     NoResume = !Ok && Transfer.RangeRefused;
-    if (!Ok)
-        SDL_snprintf(Why, WhySize, "%s", SetupQuit ? "Stopped" : Transfer.Error.c_str());
+    if (!Ok && (SetupQuit || !F.Why[0]))
+        SDL_snprintf(F.Why, sizeof(F.Why), "%s", SetupQuit ? "Stopped" : Transfer.Error.c_str());
     return Ok;
+}
+
+// The stream after the pieces is for a file of unknown size and servers without ranges.
+static bool Download(FFetch& F, bool& NoResume)
+{
+    NoResume = false;
+    return DownloadPieces(F) && ((F.Size && F.Have == F.Size) || DownloadRest(F, NoResume));
 }
 
 // Reads File to its end into Hex, the lowercase digest.
@@ -118,6 +264,44 @@ static std::string PartPath(const char* Root, const char* Url)
     return std::string(Root) + SDL_strrchr(Url, '/') + ".part";
 }
 
+// Downloads Url into the .part at Path, Have bytes of which are already there.
+static bool Fetch(FInstall& I, const char* Url, Sint64 Size, const std::string& Path, Sint64& Have)
+{
+    I.Size = Size;
+    I.Done = I.Drawn = Have;
+    I.Draw();
+    if (Size && Have == Size)
+        return true;
+    for (int Stalled = 0; ; )
+    {
+        FFetch F = { Url, Size, SDL_IOFromFile(Path.c_str(), "ab"), Have, &I };
+        if (!F.File)
+            return I.Fail("Couldn't write the download of %s. Is the device out of storage?");
+        bool NoResume;
+        bool Ok = Download(F, NoResume);
+        if (!SDL_CloseIO(F.File))
+            Ok = false;
+        if (SetupQuit)
+            return false;
+        // A server or proxy that ignores the range can only send the file from its start.
+        if (NoResume)
+            SDL_RemovePath(Path.c_str());
+        Sint64 Now = FileSize(Path);
+        // Connections to the archive drop now and then, so it gives up only when retries bring nothing more.
+        Stalled = Now > Have ? 0 : Stalled + 1;
+        Have = Now;
+        I.Done = I.Drawn = Have;
+        if (Ok)
+            return true;
+        if (Stalled == 3)
+        {
+            SDL_snprintf(I.Err, sizeof(I.Err), "Couldn't download %s:\n%s\n\nDownloading again goes on where it stopped.", Url, F.Why);
+            return false;
+        }
+        SDL_Delay(2000);
+    }
+}
+
 // Bad is set when this archive can't be used, because it isn't the retail game or doesn't fit, which a retry of
 // the same one won't change.
 static bool InstallFrom(FInstall& I, const char* Url, Sint64 Size, bool& Bad)
@@ -142,39 +326,9 @@ static bool InstallFrom(FInstall& I, const char* Url, Sint64 Size, bool& Bad)
         return false;
     }
 
-    I.Verb = "Downloading the game content";
-    I.Size = Size;
-    I.Done = I.Drawn = Have;
-    I.Draw();
-    for (int Stalled = 0; ; )
-    {
-        FPartFile Part = { SDL_IOFromFile(Path.c_str(), "ab"), &I };
-        if (!Part.File)
-            return I.Fail("Couldn't write the download of %s. Is the device out of storage?");
-        char Why[256] = "";
-        bool NoResume = false;
-        bool Ok = Download(Url, Size, Have, Part, Why, sizeof(Why), NoResume);
-        if (!SDL_CloseIO(Part.File))
-            Ok = false;
-        if (SetupQuit)
-            return false;
-        // A server or proxy that ignores the range can only send the file from its start.
-        if (NoResume)
-            SDL_RemovePath(Path.c_str());
-        Sint64 Now = FileSize(Path);
-        // Connections to the archive drop now and then, so it gives up only when retries bring nothing more.
-        Stalled = Now > Have ? 0 : Stalled + 1;
-        Have = Now;
-        I.Done = I.Drawn = Have;
-        if (Ok)
-            break;
-        if (Stalled == 3)
-        {
-            SDL_snprintf(I.Err, sizeof(I.Err), "Couldn't download %s:\n%s\n\nDownloading again goes on where it stopped.", Url, Why);
-            return false;
-        }
-        SDL_Delay(2000);
-    }
+    I.Verb = "Downloading the full game";
+    if (!Fetch(I, Url, Size, Path, Have))
+        return false;
 
     SDL_IOStream* Archive = SDL_IOFromFile(Path.c_str(), "rb");
     if (!Archive)
@@ -223,19 +377,18 @@ static Sint64 SecondsLeft(FInstall& I, const char* Url, Sint64 Size)
     }
     if (!Size || Have == Size)
         return 0;
-    I.Src = Url;
-    FPartFile Part = { SDL_IOFromFile(Path.c_str(), "ab"), &I };
-    if (!Part.File)
+    // The redirect to the archive's server alone can take seconds, which says nothing about the rate after it.
+    FFetch F = { Url, Size, SDL_IOFromFile(Path.c_str(), "ab"), Have, NULL, 8000, SDL_GetTicks() };
+    if (!F.File)
         return SDL_MAX_SINT64;
-    char Why[256];
-    bool NoResume = false;
-    Uint64 Start = SDL_GetTicks();
-    Download(Url, Size, Have, Part, Why, sizeof(Why), NoResume, 8);
-    SDL_CloseIO(Part.File);
-    Sint64 Got = NoResume ? 0 : FileSize(Path) - Have;
+    bool NoResume;
+    Download(F, NoResume);
+    SDL_CloseIO(F.File);
     if (NoResume)
         SDL_RemovePath(Path.c_str());
-    return Got > 0 ? SDL_max(Size - Have - Got, (Sint64)0) * (Sint64)(SDL_GetTicks() - Start) / 1000 / Got : SDL_MAX_SINT64;
+    // Every connection counts, also what arrived of pieces that didn't make it into the file.
+    Sint64 Left = SDL_max(Size - FileSize(Path), (Sint64)0);
+    return F.Received > 0 && !NoResume ? Left * (Sint64)(SDL_GetTicks() - F.FirstByte) / 1000 / F.Received : SDL_MAX_SINT64;
 }
 
 bool InstallFull(FInstall& I, const char* StockList)
@@ -252,9 +405,7 @@ bool InstallFull(FInstall& I, const char* StockList)
     int Count = UT_ISO_URL[0] ? 2 : 1;
     if (Count == 2)
     {
-        I.Verb = "Finding the fastest download";
-        I.Size = I.Done = I.Drawn = 0;
-        I.Draw();
+        DrawProgress("Finding the fastest download", -1.0f, true);
         Sint64 Zip = SecondsLeft(I, Sources[0].Url, Sources[0].Size);
         if (Zip && !SetupQuit && SecondsLeft(I, Sources[1].Url, Sources[1].Size) < Zip)
             std::swap(Sources[0], Sources[1]);
@@ -297,41 +448,11 @@ bool InstallDownload(FInstall& I, const FDownload& D)
     }
 
     I.Verb = "Downloading the game content";
-    I.Size = D.Size;
-    I.Done = I.Drawn = Have;
-    I.Draw();
-    for (int Stalled = 0; !D.Size || Have < D.Size; )
-    {
-        FPartFile Part = { SDL_IOFromFile(Path.c_str(), "ab"), &I };
-        if (!Part.File)
-            return I.Fail("Couldn't write the download of %s. Is the device out of storage?");
-        char Why[256] = "";
-        bool NoResume = false;
-        bool Ok = Download(I.Src, D.Size, Have, Part, Why, sizeof(Why), NoResume);
-        if (!SDL_CloseIO(Part.File))
-            Ok = false;
-        if (SetupQuit)
-            return false;
-        // A server or proxy that ignores the range can only send the file from its start.
-        if (NoResume)
-            SDL_RemovePath(Path.c_str());
-        Sint64 Now = FileSize(Path);
-        // Connections to the archive drop now and then, so it gives up only when retries bring nothing more.
-        Stalled = Now > Have ? 0 : Stalled + 1;
-        Have = Now;
-        I.Done = I.Drawn = Have;
-        if (Ok)
-            break;
-        if (Stalled == 3)
-        {
-            SDL_snprintf(I.Err, sizeof(I.Err), "Couldn't download %s:\n%s\n\nDownloading again goes on where it stopped.", I.Src, Why);
-            return false;
-        }
-        SDL_Delay(2000);
-    }
+    if (!Fetch(I, I.Src, D.Size, Path, Have))
+        return false;
 
-    FPartFile Part = { SDL_IOFromFile(Path.c_str(), "rb"), &I };
-    if (!Part.File)
+    SDL_IOStream* File = SDL_IOFromFile(Path.c_str(), "rb");
+    if (!File)
         return I.Fail("Couldn't read the download of %s.");
     I.Size = Have;
     I.Done = I.Drawn = 0;
@@ -340,10 +461,10 @@ bool InstallDownload(FInstall& I, const FDownload& D)
     {
         I.Verb = "Checking the download";
         char Hex[65];
-        bool Read = HashFile(I, Part.File, FDigest::Sha256, Hex);
+        bool Read = HashFile(I, File, FDigest::Sha256, Hex);
         if (!Read && !SetupQuit)
         {
-            SDL_CloseIO(Part.File);
+            SDL_CloseIO(File);
             return I.Fail("Couldn't read the download of %s.");
         }
         Ok = Read && SDL_strcasecmp(Hex, D.Sha256) == 0;
@@ -352,14 +473,14 @@ bool InstallDownload(FInstall& I, const FDownload& D)
     if (Ok)
     {
         I.Verb = "Unpacking the game content";
-        Ok = SDL_SeekIO(Part.File, 0, SDL_IO_SEEK_SET) == 0 && D.Unpack(Part.File, I);
-        SDL_CloseIO(Part.File);
+        Ok = SDL_SeekIO(File, 0, SDL_IO_SEEK_SET) == 0 && D.Unpack(File, I);
+        SDL_CloseIO(File);
         // A failed unpack keeps a checked download, as it is the disk that ran out.
         if (Ok || !D.Sha256[0])
             SDL_RemovePath(Path.c_str());
         return Ok;
     }
-    SDL_CloseIO(Part.File);
+    SDL_CloseIO(File);
     // A closed window stopped the check, which says nothing about the file.
     if (SetupQuit)
         return false;

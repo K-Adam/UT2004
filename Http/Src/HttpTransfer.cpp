@@ -222,6 +222,8 @@ size_t FHttpTransfer::Write( char* Data, size_t Size, size_t Count, void* Transf
 	curl_easy_getinfo( T->Impl->Easy, CURLINFO_RESPONSE_CODE, &Status );
 	if( Status < 200 || Status >= 300 )
 		return Bytes;
+	if( T->Request.RangeEnd && Status != 206 )
+		return 0;
 	return T->Request.Receive( Data, Bytes ) ? Bytes : 0;
 }
 
@@ -270,7 +272,10 @@ FHttpTransfer::FHttpTransfer( const FHttpRequest& InRequest )
 	}
 	if( Request.BufferSize )
 		curl_easy_setopt( Easy, CURLOPT_BUFFERSIZE, Request.BufferSize );
-	curl_easy_setopt( Easy, CURLOPT_RESUME_FROM_LARGE, (curl_off_t)Request.ResumeFrom );
+	if( Request.RangeEnd )
+		curl_easy_setopt( Easy, CURLOPT_RANGE, (std::to_string( Request.ResumeFrom ) + "-" + std::to_string( Request.RangeEnd )).c_str() );
+	else
+		curl_easy_setopt( Easy, CURLOPT_RESUME_FROM_LARGE, (curl_off_t)Request.ResumeFrom );
 	curl_easy_setopt( Easy, CURLOPT_FOLLOWLOCATION, Request.FollowRedirects ? 1L : 0L );
 	curl_easy_setopt( Easy, CURLOPT_MAXREDIRS, 5L );
 	if( Request.Ipv4 )
@@ -315,6 +320,9 @@ bool FHttpTransfer::Poll()
 	CURLMsg* Message = curl_multi_info_read( Impl->Multi, &Left );
 	CURLcode Code = Message && Message->msg == CURLMSG_DONE ? Message->data.result : CURLE_FAILED_INIT;
 	curl_easy_getinfo( Impl->Easy, CURLINFO_RESPONSE_CODE, &Status );
+	char* Effective = nullptr;
+	curl_easy_getinfo( Impl->Easy, CURLINFO_EFFECTIVE_URL, &Effective );
+	EffectiveUrl = Effective ? Effective : "";
 	Complete = Code == CURLE_OK;
 	// An error reply to a resumed request fails the range check too, it says nothing about resuming.
 	RangeRefused = Code == CURLE_RANGE_ERROR && Status >= 200 && Status < 300;

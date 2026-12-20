@@ -20,6 +20,7 @@ struct FHttpRequest
 	long StallTime = 0;				// Seconds below 1 KB/s before it gives up, 0 for never. Native only.
 	long BufferSize = 0;			// Bytes libcurl reads at once, 0 for its default. Native only.
 	long long ResumeFrom = 0;		// Native only.
+	long long RangeEnd = 0;			// Native only. Asks for bytes ResumeFrom to RangeEnd inclusive, another reply fails.
 	bool FollowRedirects = false;	// Native only, the browser always follows.
 	bool Ipv4 = false;				// Native only.
 	size_t MaxSize = 0;				// Bytes of reply, 0 for no limit.
@@ -50,6 +51,7 @@ public:
 	long Status = 0;			// 0 when no reply came.
 	long long Received = 0;
 	long long Total = 0;			// The reply's size as its server gave it, 0 when it gave none.
+	std::string EffectiveUrl;		// Where the redirects led, once done. Native only.
 	std::string Body;
 	std::string Error;
 

@@ -356,7 +356,7 @@ static EContentChoice AskContent(void)
         "The game content was not found.",
         "",
         "A  Ten maps (1 GB download)",
-        "X  Full game from the Internet Archive (up to 5.8 GB, needs 12 GB free)",
+        "X  Full game from the Internet Archive (about 5 GB)",
         "B  Quit",
         "",
         "A stopped download resumes on the next start.",
@@ -371,12 +371,12 @@ static EContentChoice AskContent(void)
 {
     static const SDL_MessageBoxButtonData Buttons[] = {
         { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, CONTENT_Quit, "Quit" },
-        { 0, CONTENT_Full, "Full game" },
+        { 0, CONTENT_Full, "Full game (~5 GB)" },
         { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, CONTENT_Assets, "Ten maps" },
     };
     static const SDL_MessageBoxData Box = { SDL_MESSAGEBOX_INFORMATION, NULL, "UT2004",
         "The game content was not found.\n\n"
-        "Download ten maps (1 GB), or the full game from the Internet Archive (up to 5.8 GB, needs 12 GB of free space). "
+        "Download ten maps (1 GB), or the full game from the Internet Archive (about 5 GB, needs up to 12 GB of free space). "
         "A stopped download resumes on the next start.",
         SDL_arraysize(Buttons), Buttons, NULL };
     int Choice = CONTENT_Quit;
@@ -470,11 +470,11 @@ static bool FindContent(void)
         { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, Quit, "Quit" },
         { 0, Browse, "Folder..." },
         { 0, Archive, "Archive..." },
-        { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, Download, "Download" },
+        { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, Download, "Full game (~5 GB)" },
     };
     static const SDL_MessageBoxData Box = { SDL_MESSAGEBOX_INFORMATION, NULL, "UT2004",
         "The game content was not found.\n\n"
-        "Download it from the Internet Archive (3.8 to 5.8 GB, needs up to 12 GB of free space), "
+        "Download the full game from the Internet Archive (about 5 GB, needs up to 12 GB of free space), "
         "pick the folder of a UT2004 install, the one that holds Maps and Textures, "
         "or pick a zip of such a folder or an ISO of the game disc.",
         SDL_arraysize(Buttons), Buttons, NULL };
