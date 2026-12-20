@@ -16,7 +16,6 @@ extern bool SetupQuit;
 
 // Keeps the setup window answering and notes when it gets closed or canceled.
 void PumpSetup();
-// A negative Fraction shows the label without a bar.
 void DrawProgress(const char* Label, float Fraction, bool Cancelable);
 void CloseSetupScreen();
 // Whether the step that just ended was canceled, which goes back to the content choice instead of quitting.

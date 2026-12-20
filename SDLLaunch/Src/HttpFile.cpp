@@ -30,8 +30,9 @@ struct FFetch
     FInstall* I;
     // For the speed test, which stops this long after the first byte, or after twice that without one.
     Uint64 Measure;
-    // The start until the first byte arrives.
-    Uint64 FirstByte;
+    Uint64 Start, FirstByte, Drawn;
+    // The part of the speed test's bar this test fills.
+    float BarFrom, BarShare;
     Sint64 Received;
     char Why[256];
 
@@ -43,9 +44,23 @@ struct FFetch
         if (I)
             I->Progress(Bytes);
     }
+    Uint64 Deadline() const
+    {
+        return Received ? FirstByte + Measure : Start + 2 * Measure;
+    }
     bool Expired() const
     {
-        return Measure && SDL_GetTicks() >= FirstByte + (Received ? Measure : 2 * Measure);
+        return Measure && SDL_GetTicks() >= Deadline();
+    }
+    // Keeps the window answering. The speed test's bar moves with its time, as it shows no bytes.
+    void Pump()
+    {
+        Uint64 Now = SDL_GetTicks();
+        if (!Measure || Now - Drawn < 100)
+            return PumpSetup();
+        Drawn = Now;
+        float Done = SDL_min(1.0f, (float)(Now - Start) / (float)SDL_max(Deadline() - Start, (Uint64)1));
+        DrawProgress("Finding the fastest download", BarFrom + BarShare * Done, true);
     }
     bool Append(const char* Data, size_t Bytes)
     {
@@ -155,7 +170,7 @@ static bool DownloadPieces(FFetch& F)
                 return false;
             Pieces.pop_front();
         }
-        PumpSetup();
+        F.Pump();
         SDL_Delay(10);
     }
     // What arrived of the next piece is kept too.
@@ -178,7 +193,7 @@ static bool DownloadRest(FFetch& F, bool& NoResume)
     // The window answers while no data arrives too, and closing it stops the transfer.
     while (!Transfer.Poll() && !SetupQuit && !F.Expired())
     {
-        PumpSetup();
+        F.Pump();
         Transfer.Wait(100);
     }
     // The server has nothing past the end of a file that is already complete.
@@ -366,7 +381,7 @@ static bool InstallFrom(FInstall& I, const char* Url, Sint64 Size, bool& Bad)
 
 // The Internet Archive serves each file from one of its servers, and their speed differs a lot from day to day.
 // A few seconds of download, kept in the .part, tell how long the rest would take.
-static Sint64 SecondsLeft(FInstall& I, const char* Url, Sint64 Size)
+static Sint64 SecondsLeft(FInstall& I, const char* Url, Sint64 Size, float BarFrom)
 {
     std::string Path = PartPath(I.Root, Url);
     Sint64 Have = FileSize(Path);
@@ -378,7 +393,8 @@ static Sint64 SecondsLeft(FInstall& I, const char* Url, Sint64 Size)
     if (!Size || Have == Size)
         return 0;
     // The redirect to the archive's server alone can take seconds, which says nothing about the rate after it.
-    FFetch F = { Url, Size, SDL_IOFromFile(Path.c_str(), "ab"), Have, NULL, 8000, SDL_GetTicks() };
+    Uint64 Now = SDL_GetTicks();
+    FFetch F = { Url, Size, SDL_IOFromFile(Path.c_str(), "ab"), Have, NULL, 8000, Now, Now, 0, BarFrom, 0.5f };
     if (!F.File)
         return SDL_MAX_SINT64;
     bool NoResume;
@@ -405,9 +421,8 @@ bool InstallFull(FInstall& I, const char* StockList)
     int Count = UT_ISO_URL[0] ? 2 : 1;
     if (Count == 2)
     {
-        DrawProgress("Finding the fastest download", -1.0f, true);
-        Sint64 Zip = SecondsLeft(I, Sources[0].Url, Sources[0].Size);
-        if (Zip && !SetupQuit && SecondsLeft(I, Sources[1].Url, Sources[1].Size) < Zip)
+        Sint64 Zip = SecondsLeft(I, Sources[0].Url, Sources[0].Size, 0.0f);
+        if (Zip && !SetupQuit && SecondsLeft(I, Sources[1].Url, Sources[1].Size, 0.5f) < Zip)
             std::swap(Sources[0], Sources[1]);
     }
     // The other one is the fallback for an archive that isn't the retail game.
