@@ -12,6 +12,10 @@ Revision history:
 #include "SDLLaunchContent.h"
 #include "HttpTransfer.h"
 #endif
+#if !_WIN32 && !__SWITCH__ && !__EMSCRIPTEN__ && !__ANDROID__
+#include <signal.h>
+#define UT_SETUP_SIGNALS 1
+#endif
 #include "SDLLaunchPrivate.h"
 
 #if __STATIC_LINK
@@ -1113,7 +1117,19 @@ snprintf(&blah, 1, "%d%d%d", GLoadedSDLDrv, GLoadedOpenGLDrv, GLoadedALAudio);
 		GIsScriptable = 1;
 		GLazyLoad     = !GIsClient || ParseParam(appCmdLine(),TEXT("LAZY"));
 
+#if UT_SETUP_SIGNALS
+		// The engine's handlers only flag an exit, which the setup screen never looks at. With the defaults in
+		// place SDL installs its own, which turn a terminate into the quit that stops a download.
+		struct sigaction Default = {}, Term, Int;
+		Default.sa_handler = SIG_DFL;
+		sigaction( SIGTERM, &Default, &Term );
+		sigaction( SIGINT, &Default, &Int );
+#endif
 		UBOOL HasContent = !GIsClient || FindContent();
+#if UT_SETUP_SIGNALS
+		sigaction( SIGTERM, &Term, NULL );
+		sigaction( SIGINT, &Int, NULL );
+#endif
 
 		// Figure out whether to show log or splash screen.
 		UBOOL ShowLog = ParseParam(appCmdLine(),TEXT("LOG"));
