@@ -51,8 +51,6 @@ static function bool TakeDomain( out array<GameInfo.ServerResponseLine> Rows, in
 	Domain = ServerDetail(s, "Domain");
 	if ( i < 0 )
 	{
-		if ( Domain == "" )
-			return false;
 		for ( j = 0; j < Rows.Length; j++ )
 			if ( Rows[j].IP == s.IP && Rows[j].Port == s.Port )
 			{

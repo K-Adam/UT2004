@@ -462,6 +462,9 @@ public:
 			if( OutstandingPings(i).QueryAddr.Addr == INADDR_BROADCAST )
 				bc = i;
 		}
+		// A late reply would reach script as index -1, which a master client takes as the web master's row
+		if( i == OutstandingPings.Num() && bc < 0 )
+			return;
 
 		// Same issue with GCurrentTime here....GCurrentTime is sometimes slightly behind what appSeconds() would return,
 		// but here, using GCurrentTime can result in server's appearing in the list with zero ping
@@ -474,12 +477,7 @@ public:
 			OutstandingPings(i).GotReply = 1;
 		}
 		else
-		if( bc >= 0 )
-		{
 			Ping = appRound( (appSeconds() - OutstandingPings(bc).PingSendTime) * 1000 );
-		}
-		else
-			Ping = 9999;
 
 		BYTE Command;
 		ArRecv << Command;
@@ -652,7 +650,7 @@ class FMasterServerClientLink : public FTcpLink
 	TArray<FServerResponseLine>			Pending;
 	INT									FinishCode;	// -1 while running
 	TMap<FString,UBOOL>					Listed;		// IP:port of every server script got, so each shows once
-	TMap<FString,FServerResponseLine>	WebRows;	// IP:port to the web master's row, for servers whose domain it checked
+	TMap<FString,FServerResponseLine>	WebRows;	// IP:port to the web master's row
 	// A query started from a script callback may get a link at the old one's address
 	INT									QueryId;
 public:
@@ -871,9 +869,6 @@ public:
 			for( INT i=0; i<Servers.Num(); i++ )
 			{
 				FString Key = FString::Printf( TEXT("%s:%i"), *Servers(i).IP, Servers(i).Port );
-				FString Domain = GetServerDetail( Servers(i).ServerInfo, TEXT("Domain") );
-				if( !Domain.Len() )
-					continue;
 				WebRows.Set( *Key, Servers(i) );
 				// Another master's row went to script before this list came. Script takes a reply for no row as an update.
 				if( Listed.Find( *Key ) )
