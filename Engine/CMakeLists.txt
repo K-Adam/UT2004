@@ -27,3 +27,4 @@ ut_module(Engine SHARED
   PCH EnginePrivate.h AFileLog.cpp
   NOPCH UnCDKey.cpp UStreamInterface.cpp UExportCacheCommandlet.cpp)
 target_link_libraries(Engine PRIVATE nvtristrip karma::karma ${SQUISH_TARGET} PUBLIC Core)
+set_property(SOURCE Src/UnGame.cpp APPEND PROPERTY COMPILE_DEFINITIONS UT_VERSION="${UT_VERSION}")

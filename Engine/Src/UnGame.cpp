@@ -653,6 +653,11 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		Ar.Logf( TEXT("%f"), GetMaxTickRate() );
 		return 1;
 	}
+	else if( ParseCommand( &Str, TEXT("GETBUILDVERSION") ) )
+	{
+		Ar.Log( appFromAnsi(UT_VERSION) );
+		return 1;
+	}
 	else if( ParseCommand(&Str,TEXT("SAVEGAME")) )
 	{
 		if( appIsDigit(Str[0]) )

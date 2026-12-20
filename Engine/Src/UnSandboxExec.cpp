@@ -13,6 +13,7 @@ static const struct { const TCHAR* Verb; ECommandRule Rule; } Rules[] =
 	{ TEXT("GET"), CR_Allow }, { TEXT("GETALL"), CR_Allow }, { TEXT("GETCURRENTRES"), CR_Allow },
 	{ TEXT("GETCURRENTRENDERDEVICE"), CR_Allow }, { TEXT("ISFULLSCREEN"), CR_Allow }, { TEXT("GETPING"), CR_Allow },
 	{ TEXT("GETLOSS"), CR_Allow }, { TEXT("GETCURRENTTICKRATE"), CR_Allow }, { TEXT("GETMAXTICKRATE"), CR_Allow },
+	{ TEXT("GETBUILDVERSION"), CR_Allow },
 	{ TEXT("KEYNUMBER"), CR_Allow }, { TEXT("KEYNAME"), CR_Allow }, { TEXT("LOCALIZEDKEYNAME"), CR_Allow },
 	{ TEXT("KEYBINDING"), CR_Allow }, { TEXT("COUNTBINDINGTOKEY"), CR_Allow }, { TEXT("FINDKEYBINDS"), CR_Allow },
 	{ TEXT("BINDINGTOKEY"), CR_Allow }, { TEXT("NAMECOUNT"), CR_Allow }, { TEXT("CHECKSOUNDPLAYING"), CR_Allow },
