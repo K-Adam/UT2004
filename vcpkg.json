@@ -18,8 +18,6 @@
     { "name": "mimalloc", "platform": "windows & !uwp" }
   ],
   "overrides": [
-    { "name": "libdatachannel", "version": "0.24.7" },
-    { "name": "libjuice", "version": "1.7.4" },
     { "name": "opus", "version": "1.6.1" },
     { "name": "sdl3", "version": "3.4.22" },
     { "name": "vcpkg-get-python-packages", "version": "2025-04-05", "port-version": 1 }

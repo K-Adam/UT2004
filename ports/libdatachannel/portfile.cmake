@@ -2,15 +2,11 @@ vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO paullouisageneau/libdatachannel
     REF "v${VERSION}"
-    SHA512 fc4e1ae2b640e8439fb8ca490cfaa27461e74ee44abc1798d49a97a97f1de7fec5cc776b7dedf58e72eb0ccbb5bf0edaf92e4db8052980667567ef6e783b4b39
+    SHA512 524f98a2bea897ad96146aa4cb08e5cafcb4404637f548586c6ab32b4677616a0c171eaf258dd6e97d69bfeaf32bf8d8e3255dbc54af69b88860ff8f582090ab
     HEAD_REF master
     PATCHES
         dependencies.diff
         uwp-warnings.patch
-        # The release parses URLs with a grammar the Microsoft library refuses, so no WebSocket opens. From upstream after this release
-        url-regex.patch
-        # OpenSSL takes a CA bundle as text, which is what Android has. From upstream after this release
-        ws-ca-pem.patch
         # A WebSocket verifies its server on Windows too, against the system store
         ws-windows-verify.patch
 )
@@ -39,6 +35,19 @@ if(VCPKG_LIBRARY_LINKAGE STREQUAL "static")
     vcpkg_replace_string("${CURRENT_PACKAGES_DIR}/include/rtc/common.hpp" "#ifdef RTC_STATIC" "#if 1")
     vcpkg_replace_string("${CURRENT_PACKAGES_DIR}/include/rtc/rtc.h" "#ifdef RTC_STATIC" "#if 1")
 endif()
+
+if("stdcall" IN_LIST FEATURES)
+    vcpkg_replace_string("${CURRENT_PACKAGES_DIR}/include/rtc/rtc.h" "#ifdef CAPI_STDCALL" "#if 1")
+endif()
+
+foreach(header IN ITEMS common.hpp rtc.h)
+    if(NOT "srtp" IN_LIST FEATURES)
+        vcpkg_replace_string("${CURRENT_PACKAGES_DIR}/include/rtc/${header}" "#define RTC_ENABLE_MEDIA 1" "#define RTC_ENABLE_MEDIA 0")
+    endif()
+    if(NOT "ws" IN_LIST FEATURES)
+        vcpkg_replace_string("${CURRENT_PACKAGES_DIR}/include/rtc/${header}" "#define RTC_ENABLE_WEBSOCKET 1" "#define RTC_ENABLE_WEBSOCKET 0")
+    endif()
+endforeach()
 
 file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/debug/include" "${CURRENT_PACKAGES_DIR}/debug/share")
 

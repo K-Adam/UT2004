@@ -1,6 +1,6 @@
 {
   "name": "usrsctp",
-  "version-date": "2025-06-26",
+  "version-date": "2026-11-22",
   "description": "A userland SCTP stack supporting FreeBSD, Linux, Mac OS X and Windows.",
   "homepage": "https://github.com/sctplab/usrsctp",
   "license": "BSD-3-Clause",
