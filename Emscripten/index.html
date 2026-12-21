@@ -12,7 +12,7 @@
 <meta property="og:url" content="https://ut2004.dev/">
 <meta property="og:title" content="UT2004 - Unreal Tournament 2004 in the browser">
 <meta property="og:description" content="Play Unreal Tournament 2004 in your browser. A free, open source port of the game with online multiplayer, no install needed.">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "UT2004", "url": "https://ut2004.dev/"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "UT2004", "alternateName": "Unreal Tournament 2004", "url": "https://ut2004.dev/"}</script>
 <meta property="og:image" content="https://assets.ut2004.dev/web/og.jpg">
 <meta property="og:image:width" content="800">
 <meta property="og:image:height" content="420">
@@ -27,7 +27,7 @@
   #about { margin: 0; }
   #about, #details { max-width: 560px; color: #999; font-size: 14px; line-height: 1.5; }
   #details { white-space: pre-line; }
-  #details a { color: #ddd; }
+  #about a, #details a { color: #ddd; }
   progress { width: min(480px, 80vw); }
   button { font: inherit; padding: 8px 20px; }
   canvas[hidden], #server[hidden] { display: none; }
@@ -50,7 +50,7 @@
 </div>
 <div id="status">
   <h1>Unreal Tournament 2004 in the browser</h1>
-  <p id="about">A free, open source port of UT2004 that runs in a desktop browser, with online multiplayer and no install.</p>
+  <p id="about">A free, open source port of UT2004 that runs in a desktop browser. Play online or against bots, with no install. Windows, Linux and Android versions are on <a href="https://github.com/K-Adam/UT2004">GitHub</a>.</p>
   <span id="message" aria-live="polite">Loading</span>
   <div id="details"></div>
   <progress id="progress" aria-labelledby="message"></progress>
@@ -73,9 +73,9 @@
   <form method="dialog">
     <h2>Made for desktop</h2>
     <p>The browser version is intended for desktop users.</p>
-    <p>On Android, download the APK from the <a href="https://github.com/K-Adam/UT2004/releases">releases</a> page instead.</p>
-    <p>The iOS version is in progress, open its <a href="https://github.com/K-Adam/UT2004/pull/15">pull request</a> to try it out.</p>
-    <button autofocus>Continue</button>
+    <p id="android" hidden>Install the Android app instead: download the file ending in android.apk from the <a href="https://github.com/K-Adam/UT2004/releases">releases</a> page.</p>
+    <p id="ios" hidden>The iOS version is in progress. Open its <a href="https://github.com/K-Adam/UT2004/pull/15">pull request</a> to try it out.</p>
+    <button id="mobileGo" autofocus>Continue</button>
   </form>
 </dialog>
 <script>
@@ -835,7 +835,13 @@ async function welcome() {
 
 // Phones skip everything below, so they never download the content.
 if (matchMedia('(max-width: 800px), (pointer: coarse)').matches) {
-  status.hidden = true;
+  message.hidden = progress.hidden = true;
+  const ua = navigator.userAgent;
+  // iPadOS reports a Mac user agent.
+  const ios = /iPhone|iPad|iPod|Mac/.test(ua) && navigator.maxTouchPoints > 1;
+  document.getElementById('android').hidden = ios;
+  document.getElementById('ios').hidden = !ios;
+  if (/Android/.test(ua)) document.getElementById('mobileGo').textContent = 'Download the Android app';
   ask('mobile').then(() => location.replace('https://github.com/K-Adam/UT2004/releases'));
 } else if (!document.createElement('canvas').getContext('webgl2')) {
   stop('This browser has no WebGL 2.');
