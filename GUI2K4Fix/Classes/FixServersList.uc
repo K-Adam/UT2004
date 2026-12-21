@@ -115,10 +115,57 @@ function Connect( bool Spectator )
 
 function MyOnReceivedServer( GameInfo.ServerResponseLine s )
 {
+	local int i;
+
 	// LAN replies already carry the details, master rows only get them from the ping
 	if ( tp_MyPage.ConnectLAN && class'FixServerBrowser'.default.bWebServersOnly && WebRtcDetails(s) == "" )
 		return;
-	Super.MyOnReceivedServer(s);
+	if ( !bPresort )
+	{
+		Super.MyOnReceivedServer(s);
+		return;
+	}
+	// The query of a game type left behind still runs and would fill this list
+	if ( !(s.GameType ~= GetItemName(tp_MyPage.Browser.CurrentGameType)) )
+		return;
+	// A master's rows show and get pinged as they come instead of after the slowest master. Appended, because pings
+	// are matched to rows by index.
+	i = Servers.Length;
+	Servers[i] = s;
+	if ( s.Ping == 0 )
+		Servers[i].Ping = 9999;
+	AddedItem(i);
+	AutoPingServers();
+}
+
+function MyQueryFinished( MasterServerClient.EResponseInfo ResponseInfo, int Info )
+{
+	if ( !bPresort )
+		Super.MyQueryFinished(ResponseInfo, Info);
+	else if ( ResponseInfo == RI_Success )
+		KeepPinging();
+}
+
+function FakeFinished()
+{
+	if ( bPresort )
+		KeepPinging();
+	else
+		Super.FakeFinished();
+}
+
+// The retail reping on query end reset the counts, which now carry over to the next query
+function Clear()
+{
+	NumReceivedPings = 0;
+	NumPlayers = 0;
+	Super.Clear();
+}
+
+function KeepPinging()
+{
+	AutoPingServers();
+	SetTimer(5.0, True);
 }
 
 function AutoPingServers()
