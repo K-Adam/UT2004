@@ -659,23 +659,32 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 //  RenderActor
 //
 DWORD GConsideredTag = 0;
+
+// sjs --- case where mesh should not be rendered unless lit, todo: generalize
+static UBOOL SkipUnlessLit(AActor* Actor)
+{
+	return !GIsEditor && Actor->bSpecialLit && Actor->ExcludeTag[0] != NAME_None;
+}
+
+// Collected for the plants drawn with the solid pass, so translucent actors blend over them.
+static UBOOL TakeFoliage(FRenderState& RenderState,FDynamicActor* DynamicActor)
+{
+	if( SkipUnlessLit(DynamicActor->Actor) || !FFoliage::ReplacesActor(RenderState.SceneNode,DynamicActor->Actor) )
+		return 0;
+	RenderState.FoliageActors.AddItem(DynamicActor);
+	return 1;
+}
+
 static void RenderActor(FRenderState& RenderState,FDynamicActor* DynamicActor)
 {
 	AActor*							RenderActor = DynamicActor->Actor;
 	TList<FDynamicLight*>*			ActorLights = NULL;
 	TList<FProjectorRenderInfo*>*	ActorProjectors = NULL;
 
-    // sjs --- case where mesh should not be rendered unless lit, todo: generalize
-    bool skipRendering = false;
-    if( !GIsEditor && RenderActor->bSpecialLit && RenderActor->ExcludeTag[0] != NAME_None )
-        skipRendering = true;
-    // --- sjs
+	bool skipRendering = SkipUnlessLit(RenderActor);
 
-	if( !skipRendering && FFoliage::ReplacesActor(RenderState.SceneNode,RenderActor) )
-	{
-		RenderState.FoliageActors.AddItem(DynamicActor);
+	if( TakeFoliage(RenderState,DynamicActor) )
 		return;
-	}
 
 	// Offset the bounding sphere to account for root motion.
 
@@ -924,7 +933,7 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 					FDynamicActor*	DynamicActor = Actor->GetActorRenderData();
 					if(DynamicActor->VisibilityTag != CurrentVisibilityTag && ((RenderState.Zones[iZone].Visible(DynamicActor->BoundingBox) && CheckCullDistance(RenderState.SceneNode->ViewOrigin,DynamicActor,RenderState.SceneNode->Viewport)) || RenderState.SceneNode->Viewport->Precaching))
 					{
-						if(DynamicActor->Translucent)
+						if(DynamicActor->Translucent && !TakeFoliage(RenderState,DynamicActor))
 						{
 							TList<FTranslucentDrawItem>**	DrawTail = &RenderState.TranslucentDrawList;
 							FLOAT							DistanceSquared = (DynamicActor->BoundingSphere - RenderState.SceneNode->ViewOrigin).SizeSquared();
@@ -952,7 +961,7 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 
 							*DrawTail = new(GSceneMem) TList<FTranslucentDrawItem>(TranslucentActorItem,*DrawTail);
 						}
-						else
+						else if(!DynamicActor->Translucent)
 							RenderState.ActorDrawList = new(GSceneMem) TList<FDynamicActor*>(DynamicActor,RenderState.ActorDrawList);
 
 						if( DynamicActor->Actor->bCorona 
@@ -977,7 +986,7 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 			FDynamicActor*	DynamicActor = ActorList->Element;
 			if(DynamicActor->VisibilityTag != CurrentVisibilityTag && ((RenderState.Zones[iZone].Visible(DynamicActor->BoundingBox) && CheckCullDistance(RenderState.SceneNode->ViewOrigin,DynamicActor,RenderState.SceneNode->Viewport)) || RenderState.SceneNode->Viewport->Precaching) && (DynamicActor->Actor->DrawType != DT_AntiPortal || !(RenderState.SceneNode->Viewport->Actor->ShowFlags & SHOW_PlayerCtrl)))
 			{
-				if(DynamicActor->Translucent)
+				if(DynamicActor->Translucent && !TakeFoliage(RenderState,DynamicActor))
 				{
 					TList<FTranslucentDrawItem>**	DrawTail = &RenderState.TranslucentDrawList;
 					FLOAT							DistanceSquared = (DynamicActor->BoundingSphere - RenderState.SceneNode->ViewOrigin).SizeSquared();
@@ -1005,7 +1014,7 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 
 					*DrawTail = new(GSceneMem) TList<FTranslucentDrawItem>(TranslucentActorItem,*DrawTail);
 				}
-				else
+				else if(!DynamicActor->Translucent)
 					RenderState.ActorDrawList = new(GSceneMem) TList<FDynamicActor*>(DynamicActor,RenderState.ActorDrawList);
 
 				if( DynamicActor->Actor->bCorona 
@@ -1993,6 +2002,35 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 
 	RI->PopState();
 
+	// Leaves and grass write their depth, so translucent actors behind them stay hidden and the
+	// ones in front blend over them.
+	if( SceneNode->Viewport->Actor->ShowFlags & SHOW_Terrain )
+	{
+		clockScope(GStats.DWORDStats(GEngineStats.STATS_DecoLayer_RenderCycles));
+
+		FRenderStateScope StateScope( RI );
+
+		for(INT ZoneIndex = 0;ZoneIndex < Model->NumZones;ZoneIndex++)
+		{
+			AZoneInfo*	ZoneActor = Level->GetZoneActor(ZoneIndex);
+
+			if(ZoneActor->bTerrainZone && (!SceneNode->ViewZone || (RenderState.ActiveZoneMask & ((QWORD) 1 << ZoneIndex))) && ZoneIndex != SceneNode->InvisibleZone)
+			{
+				for(INT TerrainIndex = 0;TerrainIndex < ZoneActor->Terrains.Num();TerrainIndex++) 
+				{
+					ATerrainInfo*	TerrainInfo = ZoneActor->Terrains(TerrainIndex);
+
+					if( TerrainInfo->Inverted )
+						RI->SetCullMode(SceneNode->Determinant < 0.0f ? CM_CW : CM_CCW);
+
+					TerrainInfo->RenderDecorations(SceneNode,RI,SceneNode->ViewZone ? &RenderState.Zones[ZoneIndex] : &RenderState.Zones[0]);
+
+					if( TerrainInfo->Inverted )
+						RI->SetCullMode(SceneNode->Determinant < 0.0f ? CM_CCW : CM_CW);
+				}
+			}
+		}
+	}
 
 	// Render translucent actors.
 
@@ -2035,38 +2073,6 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	}
 
 	GProjectorBatchList = SavedGProjectorBatchList;
-
-	// The retail plants are translucent, so some only turn up in the pass above.
-	FFoliage::RenderActors(RenderState.FoliageActors,SceneNode,RI);
-
-	// Render terrain decorations.
-	if( SceneNode->Viewport->Actor->ShowFlags & SHOW_Terrain )
-	{
-		clockScope(GStats.DWORDStats(GEngineStats.STATS_DecoLayer_RenderCycles));
-
-		FRenderStateScope StateScope( RI );
-
-		for(INT ZoneIndex = 0;ZoneIndex < Model->NumZones;ZoneIndex++)
-		{
-			AZoneInfo*	ZoneActor = Level->GetZoneActor(ZoneIndex);
-
-			if(ZoneActor->bTerrainZone && (!SceneNode->ViewZone || (RenderState.ActiveZoneMask & ((QWORD) 1 << ZoneIndex))) && ZoneIndex != SceneNode->InvisibleZone)
-			{
-				for(INT TerrainIndex = 0;TerrainIndex < ZoneActor->Terrains.Num();TerrainIndex++) 
-				{
-					ATerrainInfo*	TerrainInfo = ZoneActor->Terrains(TerrainIndex);
-
-					if( TerrainInfo->Inverted )
-						RI->SetCullMode(SceneNode->Determinant < 0.0f ? CM_CW : CM_CCW);
-
-					TerrainInfo->RenderDecorations(SceneNode,RI,SceneNode->ViewZone ? &RenderState.Zones[ZoneIndex] : &RenderState.Zones[0]);
-
-					if( TerrainInfo->Inverted )
-						RI->SetCullMode(SceneNode->Determinant < 0.0f ? CM_CCW : CM_CW);
-				}
-			}
-		}
-	}
 
     // sjs ---
     for( int i=0; i<deferredActors.Num(); i++ )

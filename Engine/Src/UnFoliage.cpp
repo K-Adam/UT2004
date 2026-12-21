@@ -70,8 +70,8 @@ struct FFoliageMaterial
 			Blend = ConstructObject<UFinalBlend>(UFinalBlend::StaticClass());
 			GGlobalTempObjects->AddGlobalObject((UObject**)&Blend);
 			Blend->Material				= Bitmap;
-			// Blended without depth like the retail leaves, so the device can soften the cut outline and
-			// write the depth of the solid part itself.
+			// Blended without depth like the retail leaves, so the device draws it as
+			// a cutout with a smooth outline.
 			Blend->FrameBufferBlending	= FB_AlphaBlend;
 			Blend->ZWrite				= 0;
 			Blend->ZTest				= 1;
@@ -137,11 +137,33 @@ struct FFoliageVariant
 	FLOAT					Weight;
 	UBOOL					Narrow;		// Small enough for ground too broken to carry the wide ones.
 	FFoliageInstanceStream	Placed;		// This frame's hand placed plants.
-	// This frame's decorations of the terrain being drawn, by detail level and by whether its light texture lights them.
+	// The groups of the terrain being drawn, by detail level and by whether its light texture lights them.
+	TArray<FFoliageGroup*>	Sources[FOLIAGE_LODS][2];
+};
+
+// A terrain's decorations of one variant and the groups they were merged from, so an unchanged frame skips the
+// upload. Per terrain, since terrains sharing a set would otherwise merge over each other every frame.
+struct FFoliageMerge
+{
 	FFoliageInstanceStream	Merged[FOLIAGE_LODS][2];
-	// This frame's groups and the ones Merged was built from, so an unchanged frame skips the upload.
-	TArray<FFoliageGroup*>	Sources[FOLIAGE_LODS][2],
-							MergedFrom[FOLIAGE_LODS][2];
+	TArray<FFoliageGroup*>	From[FOLIAGE_LODS][2];
+
+	FFoliageMerge()
+	{
+		for( INT LOD=0; LOD<FOLIAGE_LODS; LOD++ )
+			Merged[LOD][0].Dynamic = Merged[LOD][1].Dynamic = 1;
+	}
+	void Forget(URenderDevice* RenDev)
+	{
+		for( INT LOD=0; LOD<FOLIAGE_LODS; LOD++ )
+			for( INT Lightmapped=0; Lightmapped<2; Lightmapped++ )
+			{
+				From[LOD][Lightmapped].Empty();
+				Merged[LOD][Lightmapped].Instances.Empty();
+				if( RenDev )
+					RenDev->FlushResource(Merged[LOD][Lightmapped].CacheId);
+			}
+	}
 };
 
 struct FFoliageSet
@@ -189,6 +211,7 @@ struct FFoliageTerrain
 	INT						NumSectors;
 	FFoliageLightTexture*	Light;
 	FMatrix					WorldToLight;
+	FFoliageMerge*			Merges;		// One per variant of the library, in the order of its sets.
 };
 
 // A layer whose plants show the terrain's own light takes it from the light texture, point by point.
@@ -209,6 +232,7 @@ struct FFoliageMeshEntry
 struct FFoliageLibrary
 {
 	TArray<FFoliageSet*>					Sets;
+	INT										NumVariants;
 	TMap<FString,INT>						Replace;	// Retail mesh path to set.
 	TMap<QWORD,FFoliageMeshEntry>			Meshes;		// By mesh address, checked against the names since addresses come back.
 	TMap<QWORD,FFoliageTerrain*>			Terrains;
@@ -240,6 +264,7 @@ static FFoliageLibrary* LoadLibrary()
 	TMap<FString,FFoliageMaterial*>	Materials;
 	TMap<FString,FFoliageVariant*>	Variants;
 	TMap<FString,INT>				SetNames;
+	Library->NumVariants = 0;
 	Library->WindYaw	= 0.f;
 	Library->WindLevel	= NULL;
 	Library->WindStrength = 1.f;
@@ -282,8 +307,6 @@ static FFoliageLibrary* LoadLibrary()
 				Variant->LODs[Variant->NumLODs++] = Mesh;
 			}
 			Variant->Placed.Dynamic = 1;
-			for( INT LOD=0; LOD<FOLIAGE_LODS; LOD++ )
-				Variant->Merged[LOD][0].Dynamic = Variant->Merged[LOD][1].Dynamic = 1;
 			if( !Variant->NumLODs )
 			{
 				delete Variant;
@@ -360,6 +383,7 @@ static FFoliageLibrary* LoadLibrary()
 			continue;
 		}
 		Set->Material = *Material;
+		Library->NumVariants += Set->Variants.Num();
 		SetNames.Set(*Sections(i).Mid(4),Library->Sets.AddItem(Set));
 	}
 
@@ -912,6 +936,7 @@ UBOOL FFoliage::RenderDecorations(ATerrainInfo* Terrain,INT LayerIndex,INT Secto
 		Built->NumSectors = Terrain->Sectors.Num();
 		Built->Sectors.AddZeroed(Terrain->DecoLayers.Num() * Built->NumSectors);
 		Built->Light = NULL;
+		Built->Merges = new FFoliageMerge[Library->NumVariants];
 	}
 	if( !Built->Light && Terrain->VertexColors.Num() >= Terrain->HeightmapX * Terrain->HeightmapY )
 	{
@@ -997,17 +1022,18 @@ void FFoliage::FlushDecorations(ATerrainInfo* Terrain,FLevelSceneNode* SceneNode
 	{
 		// Static lighting is what brings the instance colour in.
 		RI->EnableLighting(0,1,1,Lightmapped ? (*Built)->Light : NULL,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly);
+		FFoliageMerge* Merge = (*Built)->Merges;
 		for( INT s=0; s<Library->Sets.Num(); s++ )
 		{
 			FFoliageSet* Set = Library->Sets(s);
-			for( INT v=0; v<Set->Variants.Num(); v++ )
+			for( INT v=0; v<Set->Variants.Num(); v++, Merge++ )
 			{
 				FFoliageVariant* Variant = Set->Variants(v);
 				for( INT LOD=0; LOD<Variant->NumLODs; LOD++ )
 				{
-					FFoliageInstanceStream&	Merged = Variant->Merged[LOD][Lightmapped];
+					FFoliageInstanceStream&	Merged = Merge->Merged[LOD][Lightmapped];
 					TArray<FFoliageGroup*>&	Sources = Variant->Sources[LOD][Lightmapped];
-					TArray<FFoliageGroup*>&	MergedFrom = Variant->MergedFrom[LOD][Lightmapped];
+					TArray<FFoliageGroup*>&	MergedFrom = Merge->From[LOD][Lightmapped];
 					// The cells come sorted by distance, which changes order as the viewer moves.
 					appQsort(Sources.GetTypedData(),Sources.Num(),sizeof(FFoliageGroup*),(QSORT_COMPARE)CompareGroups);
 					if( Sources.Num() != MergedFrom.Num() || appMemcmp(Sources.GetTypedData(),MergedFrom.GetTypedData(),Sources.Num() * sizeof(FFoliageGroup*)) )
@@ -1056,17 +1082,10 @@ void FFoliage::ForgetTerrain(ATerrainInfo* Terrain,INT SectorIndex)
 		return;
 	FFoliageTerrain*	Built = *Found;
 	URenderDevice*		RenDev = Terrain->GetLevel() && Terrain->GetLevel()->Engine ? Terrain->GetLevel()->Engine->GRenDev : NULL;
-	// A new group can come back at the address of one deleted here. The merge goes too, a set the next
-	// level never sources would otherwise match its empty MergedFrom and keep drawing the old plants.
-	for( INT s=0; s<Library->Sets.Num(); s++ )
-		for( INT v=0; v<Library->Sets(s)->Variants.Num(); v++ )
-			for( INT LOD=0; LOD<FOLIAGE_LODS; LOD++ )
-				for( INT Lightmapped=0; Lightmapped<2; Lightmapped++ )
-				{
-					FFoliageVariant* Variant = Library->Sets(s)->Variants(v);
-					Variant->MergedFrom[LOD][Lightmapped].Empty();
-					Variant->Merged[LOD][Lightmapped].Instances.Empty();
-				}
+	// A new group can come back at the address of one deleted here. The merge goes too, a variant the terrain
+	// no longer sources would otherwise match its empty From and keep drawing the old plants.
+	for( INT i=0; i<Library->NumVariants; i++ )
+		Built->Merges[i].Forget(RenDev);
 	for( INT i=0; i<Built->Sectors.Num(); i++ )
 	{
 		if( !Built->Sectors(i) || (SectorIndex != INDEX_NONE && i % Built->NumSectors != SectorIndex) )
@@ -1084,6 +1103,7 @@ void FFoliage::ForgetTerrain(ATerrainInfo* Terrain,INT SectorIndex)
 	}
 	if( SectorIndex == INDEX_NONE )
 	{
+		delete [] Built->Merges;
 		delete Built;
 		Library->Terrains.Remove((QWORD)(PTRINT)Terrain);
 	}
@@ -1094,7 +1114,7 @@ void FFoliage::ForgetTerrain(ATerrainInfo* Terrain,INT SectorIndex)
 UBOOL FFoliage::ReplacesActor(FLevelSceneNode* SceneNode,AActor* Actor)
 {
 	// A skin or a projector means the map wants this very mesh, a mirrored one has no rotation to pass on.
-	// Only additive actors are deferred past the point the plants are drawn.
+	// An additive mesh is a glow rather than a plant.
 	if( Actor->DrawType != DT_StaticMesh || !Actor->StaticMesh || !Actor->bStatic || Actor->Style == STY_Additive || Actor->UV2Texture || Actor->Projectors.Num() || Actor->Skins.Num()
 	||	Actor->DrawScale <= 0.f || Actor->DrawScale3D.X <= 0.f || Actor->DrawScale3D.Y <= 0.f || Actor->DrawScale3D.Z <= 0.f
 	||	Actor->DrawScale * Actor->DrawScale3D.GetMax() > FOLIAGE_MAX_SCALE )

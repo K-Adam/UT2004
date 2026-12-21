@@ -3616,20 +3616,24 @@ void ATerrainInfo::RenderDecorations(FLevelSceneNode* SceneNode,FRenderInterface
 			RenderedDecorations	= 0;
 	FLOAT	MaxMeshExtent		= 0.f;
 
-	// Find maximum mesh extent.
+	// The fade scale of each layer to draw, negative for the others.
+	FMemScope	Scope(GMem);
+	FLOAT*		FadeScales = New<FLOAT>(GMem,DecoLayers.Num());
 	for( INT i=0; i<DecoLayers.Num(); i++ )
 	{
-		if ( DecoLayers(i).StaticMesh )
-		{
-			FVector Extent = DecoLayers(i).StaticMesh->BoundingBox.GetExtent();
-			MaxMeshExtent = Max<FLOAT>( MaxMeshExtent, (Extent.GetMax() + FFoliage::WindReach(SceneNode,DecoLayers(i).StaticMesh)) * DecoLayers(i).ScaleMultiplier.GetMax().GetMax() );
-		}
+		const FDecorationLayer& DecoLayer = DecoLayers(i);
+		FadeScales[i] = -1.f;
+		if( !DecoLayer.StaticMesh || !DecoLayer.DensityMap || !DecoLayer.ShowOnTerrain )
+			continue;
+		FadeScales[i] = FFoliage::FadeScale(this,i,SceneNode);
+		FVector Extent = DecoLayer.StaticMesh->BoundingBox.GetExtent();
+		MaxMeshExtent = Max<FLOAT>( MaxMeshExtent, (Extent.GetMax() + FFoliage::WindReach(SceneNode,DecoLayer.StaticMesh)) * DecoLayer.ScaleMultiplier.GetMax().GetMax() );
 	}
 
 	const  FVector& Origin = SceneNode->ViewOrigin;
 
 	// Roughly sort sectors by distance. (decolayer 0 is dominant)
-	INT* SectorIndices = new INT[Sectors.Num()];
+	INT* SectorIndices = New<INT>(GMem,Sectors.Num());
 	for( INT s=Sectors.Num()-1; s>=0; s-- )
 		SectorIndices[s] = s + (((INT) FDist( Origin, DecoLayerData(0).Sectors(s).Location )) << 16);
 	if( DecoLayers(0).DrawOrder != SORT_NoSort )
@@ -3658,8 +3662,7 @@ void ATerrainInfo::RenderDecorations(FLevelSceneNode* SceneNode,FRenderInterface
 		{
 			const FDecorationLayer& DecoLayer = DecoLayers(LayerIndex);
 					
-			// Don't render if it doesn't make sense.
-			if ( !DecoLayer.StaticMesh || !DecoLayer.DensityMap || !DecoLayer.ShowOnTerrain )
+			if ( FadeScales[LayerIndex] < 0.f )
 				continue;
 
 			// Early out if nothing to render.
@@ -3670,7 +3673,7 @@ void ATerrainInfo::RenderDecorations(FLevelSceneNode* SceneNode,FRenderInterface
 			// Bail out if sector too far away.
 			const FVector&	SectorLocation	= DecoLayerData(LayerIndex).Sectors(SectorIndices[s]).Location;
 			const FLOAT&	SectorRadius	= DecoLayerData(LayerIndex).Sectors(SectorIndices[s]).Radius;
-			const FLOAT		FadeScale		= FFoliage::FadeScale(this,LayerIndex,SceneNode);
+			const FLOAT		FadeScale		= FadeScales[LayerIndex];
 			const FLOAT		FadeMin			= DecoLayer.FadeoutRadius.Min * FadeScale;
 			const FLOAT		FadeMax			= DecoLayer.FadeoutRadius.Max * FadeScale;
 			if ( FDistSquared( Origin, SectorLocation ) > Square(FadeMax + MaxMeshExtent + SectorRadius) )
@@ -3810,8 +3813,6 @@ void ATerrainInfo::RenderDecorations(FLevelSceneNode* SceneNode,FRenderInterface
 	}
 
 	FFoliage::FlushDecorations(this,SceneNode,RI);
-
-	delete [] SectorIndices;
 
 	GStats.DWORDStats( GEngineStats.STATS_DecoLayer_Triangles ) += RenderedTriangles;
 	GStats.DWORDStats( GEngineStats.STATS_DecoLayer_Decorations ) += RenderedDecorations;
