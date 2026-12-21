@@ -96,6 +96,8 @@ The web page starts what its address names after the `#`:
 
 While playing, the address becomes the link to the current map or listed server. In the menu, on an unlisted server and while hosting it has no `#` part.
 
+<https://master.ut2004.dev> lists the servers on the web master by game type, with their map and players. Selecting a server with a join link opens it on <https://ut2004.dev>.
+
 A server listed on the web master logs its link as `Join link:` and keeps it across restarts and address changes through `LinkToken` in `[IpDrv.MasterServerLink]` of `UT2004.ini`, as long as its port stays the same. Servers with a copied ini and the same port share a link until one deletes its `LinkToken`.
 
 A server with a domain name can set `ServerDomain=play.example.com` in `[IpDrv.MasterServerLink]`. It advertises the name as the `Domain` server detail. The web master lists the name once its DNS A record is the address the server posts from, and players then join, see and keep the server in their favorites by the name, so it is found again after its address changes. Up to 64 characters, lowercase letters, digits, `-` and `.`.
