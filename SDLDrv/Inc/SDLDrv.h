@@ -318,6 +318,7 @@ class USDLViewport : public UViewport
 	void SendMouse( FLOAT DX, FLOAT DY );
 
 	void VJSafeArea( FLOAT& L, FLOAT& T, FLOAT& R, FLOAT& B );
+	void VJLayoutArea( FLOAT& L, FLOAT& T, FLOAT& R, FLOAT& B );
 	void VJClamp( FLOAT& X, FLOAT& Y, FLOAT R );
 	void VJPlace( const FVJButton& B, FLOAT& X, FLOAT& Y, FLOAT& R );
 	UBOOL VJOnMoveSide( FLOAT X );

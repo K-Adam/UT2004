@@ -6,11 +6,13 @@ endif()
 
 # UT_NO_DLOPEN: the modules are linked in and looked up in a generated table, there is no dynamic loader.
 # UT_SANDBOXED: the game is an app or a page, it cannot spawn processes, relaunch itself or find its executable.
+# UT_MOBILE: a phone or tablet app, with one fullscreen window that the system can send to the background.
 # UT_CONTENT_DOWNLOAD: the launcher offers to download the game content on first run.
 # UT_ASSETS_DOWNLOAD: the launcher also offers the hosted ten maps.
 # UT_FILE_NOCASE: file names are matched without case on a file system that has case.
 set(UT_NO_DLOPEN OFF)
 set(UT_SANDBOXED OFF)
+set(UT_MOBILE OFF)
 set(UT_CONTENT_DOWNLOAD ON)
 set(UT_ASSETS_DOWNLOAD OFF)
 set(UT_FILE_NOCASE ON)
@@ -31,6 +33,7 @@ elseif(ANDROID)
     message(FATAL_ERROR "Android needs UT_STATIC_LINK, the app is a single libmain.so: cmake --preset android-arm64")
   endif()
   set(UT_SANDBOXED ON)
+  set(UT_MOBILE ON)
 elseif(EMSCRIPTEN)
   if(NOT UT_STATIC_LINK OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "The web build is a single wasm32 module: cmake --preset web")
@@ -40,6 +43,16 @@ elseif(EMSCRIPTEN)
   set(UT_NO_DLOPEN ON)
   set(UT_SANDBOXED ON)
   set(UT_CONTENT_DOWNLOAD OFF)
+elseif(IOS)
+  if(NOT UT_STATIC_LINK)
+    message(FATAL_ERROR "iOS needs UT_STATIC_LINK, the app is a single executable: cmake --preset ios-arm64")
+  endif()
+  set(UT_NO_DLOPEN ON)
+  set(UT_SANDBOXED ON)
+  set(UT_ASSETS_DOWNLOAD ON)
+  set(UT_MOBILE ON)
+  # The haptics and the audio session have only Objective-C interfaces.
+  enable_language(OBJCXX)
 elseif(APPLE)
   if(NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64" OR CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
     message(FATAL_ERROR "macOS is built for Apple Silicon only: cmake --preset mac-arm64")
@@ -54,7 +67,7 @@ elseif(NINTENDO_SWITCH)
   # The SD card's FAT has no case.
   set(UT_FILE_NOCASE OFF)
 elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|i.86|aarch64")
-  message(FATAL_ERROR "Only Windows, x86, x64 or arm64 Linux, arm64 macOS, arm64 Android, the web and the Switch are supported: cmake --preset win32|win64|linux64|linux32|mac-arm64|android-arm64|web|switch")
+  message(FATAL_ERROR "Only Windows, x86, x64 or arm64 Linux, arm64 macOS, arm64 Android, iOS, the web and the Switch are supported: cmake --preset win32|win64|linux64|linux32|mac-arm64|android-arm64|ios-arm64|web|switch")
 endif()
 # Linux loads the modules as shared libraries, and Android links the static ones into libmain.so.
 if(NOT WIN32 AND NOT EMSCRIPTEN)
@@ -89,7 +102,7 @@ endif()
 # Dev.ini and the web page served from build/web read the content through this link.
 file(TO_CMAKE_PATH "$ENV{UT_ASSETS_DIR}" UT_ASSETS_ENV_DIR)
 set(UT_ASSETS_DIR "${UT_ASSETS_ENV_DIR}" CACHE PATH "Content set for development runs, with the packages in src and the packed web files in build/web")
-if(UT_ASSETS_DIR AND NOT ANDROID AND NOT EXISTS ${CMAKE_BINARY_DIR}/assets)
+if(UT_ASSETS_DIR AND NOT UT_MOBILE AND NOT EXISTS ${CMAKE_BINARY_DIR}/assets)
   if(CMAKE_HOST_WIN32)
     # A junction, because symbolic links need administrator rights on Windows.
     file(TO_NATIVE_PATH ${CMAKE_BINARY_DIR}/assets link)
@@ -129,11 +142,13 @@ add_library(ut_common INTERFACE)
 target_compile_features(ut_common INTERFACE cxx_std_17)
 target_compile_definitions(ut_common INTERFACE
   UNICODE _UNICODE __STATIC_LINK=$<BOOL:${UT_STATIC_LINK}>
-  UT_NO_DLOPEN=$<BOOL:${UT_NO_DLOPEN}> UT_SANDBOXED=$<BOOL:${UT_SANDBOXED}> UT_UWP=$<BOOL:${UT_UWP}> UT_ASSETS_DOWNLOAD=$<BOOL:${UT_ASSETS_DOWNLOAD}>
+  UT_NO_DLOPEN=$<BOOL:${UT_NO_DLOPEN}> UT_SANDBOXED=$<BOOL:${UT_SANDBOXED}> UT_MOBILE=$<BOOL:${UT_MOBILE}> UT_UWP=$<BOOL:${UT_UWP}> UT_ASSETS_DOWNLOAD=$<BOOL:${UT_ASSETS_DOWNLOAD}>
   DO_GUARD=1 DO_CHECK=1 DO_STAT=1
   # A clock read is a JS call on the web.
   DO_CLOCK=$<IF:$<BOOL:${EMSCRIPTEN}>,0,1>
   DO_GUARD_SLOW=0 DO_STAT_SLOW=0 DO_CLOCK_SLOW=0
+  # Apple's compilers tell iOS apart only through TargetConditionals.h, which Core does not include.
+  $<$<BOOL:${IOS}>:UT_IOS=1>
   $<IF:$<CONFIG:Debug>,UT_DEBUG=1$<SEMICOLON>DO_CHECK_SLOW=1,DO_CHECK_SLOW=0>)
 target_link_libraries(ut_common INTERFACE karma_api)
 
@@ -323,7 +338,11 @@ if(VCPKG_TOOLCHAIN)
   if(ANDROID)
     find_package(OpenAL CONFIG REQUIRED)
     find_library(GLES_TARGET GLESv3 REQUIRED)
-    find_package(LibLZMA REQUIRED)
+  elseif(IOS)
+    find_package(OpenAL CONFIG REQUIRED)
+    # ANGLE runs OpenGL ES on Metal, linked in with its EGL, which SDL calls directly.
+    find_package(unofficial-angle CONFIG REQUIRED)
+    set(GLES_TARGET unofficial::angle::libGLESv2 unofficial::angle::libEGL)
   elseif(WIN32)
     # vcpkg has no mimalloc for packaged apps, which keep the C runtime's heap.
     if(NOT UT_UWP)
@@ -472,6 +491,10 @@ if(NINTENDO_SWITCH)
 endif()
 if(UT_UWP)
   add_subdirectory(Uwp)
+  return()
+endif()
+if(IOS)
+  add_subdirectory(iOS)
   return()
 endif()
 

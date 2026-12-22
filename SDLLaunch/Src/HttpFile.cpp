@@ -279,6 +279,16 @@ static std::string PartPath(const char* Root, const char* Url)
     return std::string(Root) + SDL_strrchr(Url, '/') + ".part";
 }
 
+static SDL_IOStream* AppendPart(const std::string& Path)
+{
+    SDL_IOStream* File = SDL_IOFromFile(Path.c_str(), "ab");
+#if UT_IOS
+    if (File)
+        ExcludeFromBackup(Path.c_str());
+#endif
+    return File;
+}
+
 // Downloads Url into the .part at Path, Have bytes of which are already there.
 static bool Fetch(FInstall& I, const char* Url, Sint64 Size, const std::string& Path, Sint64& Have)
 {
@@ -289,7 +299,7 @@ static bool Fetch(FInstall& I, const char* Url, Sint64 Size, const std::string& 
         return true;
     for (int Stalled = 0; ; )
     {
-        FFetch F = { Url, Size, SDL_IOFromFile(Path.c_str(), "ab"), Have, &I };
+        FFetch F = { Url, Size, AppendPart(Path), Have, &I };
         if (!F.File)
             return I.Fail("Couldn't write the download of %s. Is the device out of storage?");
         bool NoResume;
@@ -394,7 +404,7 @@ static Sint64 SecondsLeft(FInstall& I, const char* Url, Sint64 Size, float BarFr
         return 0;
     // The redirect to the archive's server alone can take seconds, which says nothing about the rate after it.
     Uint64 Now = SDL_GetTicks();
-    FFetch F = { Url, Size, SDL_IOFromFile(Path.c_str(), "ab"), Have, NULL, 8000, Now, Now, 0, BarFrom, 0.5f };
+    FFetch F = { Url, Size, AppendPart(Path), Have, NULL, 8000, Now, Now, 0, BarFrom, 0.5f };
     if (!F.File)
         return SDL_MAX_SINT64;
     bool NoResume;

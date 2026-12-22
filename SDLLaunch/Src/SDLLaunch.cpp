@@ -105,7 +105,7 @@ public:
 };
 FFeedbackContextSDL Warn;
 
-#ifdef __ANDROID__
+#if UT_MOBILE
 static void ExitSplash(void) {}
 #elif __EMSCRIPTEN__
 // The page shows the logo over the canvas, a 2D context would keep SDLDrv from getting WebGL on it.
@@ -377,8 +377,11 @@ static EContentChoice AskContent(void)
     static const SDL_MessageBoxData Box = { SDL_MESSAGEBOX_INFORMATION, NULL, "UT2004",
         "The game content was not found.\n\n"
         "Download ten maps (1 GB), or the full game from the Internet Archive (about 5 GB, needs up to 12 GB of free space). "
-        "A stopped download resumes on the next start.",
-        SDL_arraysize(Buttons), Buttons, NULL };
+        "A stopped download resumes on the next start."
+#if UT_IOS
+        " Or copy the content folders of an install, such as Maps and Textures, into UT2004 in the Files app."
+#endif
+        , SDL_arraysize(Buttons), Buttons, NULL };
     int Choice = CONTENT_Quit;
     return SDL_ShowMessageBox(&Box, &Choice) ? (EContentChoice)Choice : CONTENT_Quit;
 }
@@ -399,6 +402,9 @@ static bool FindContent(void)
         Found = ContentFound();
     }
     CloseSetupScreen();
+#if UT_IOS
+    ExcludeContentFromBackup();
+#endif
     return Found;
 }
 #elif UT_SANDBOXED
@@ -589,7 +595,7 @@ extern "C" int SDL_main(int argc, char **argv);
 #define main SDL_main
 #endif
 
-#ifdef __ANDROID__
+#if UT_MOBILE
 #pragma pack(push,8)
 #include <SDL3/SDL_main.h>
 #pragma pack(pop)
@@ -1001,12 +1007,14 @@ static UEngine* InitEngine()
 //
 int main(int argc, char **argv)
 {
+#if UT_MOBILE
+	// Mouse clicks would arrive as fingers too and bring the on-screen controls back.
+	SDL_SetHint( SDL_HINT_MOUSE_TOUCH_EVENTS, "0" );
+#endif
 #ifdef __ANDROID__
 	SDL_SetHint( SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight" );
 	// Back opens and closes menus like Escape instead of closing the app.
 	SDL_SetHint( SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1" );
-	// Mouse clicks would arrive as fingers too and bring the on-screen controls back.
-	SDL_SetHint( SDL_HINT_MOUSE_TOUCH_EVENTS, "0" );
 	// A game on the network has to keep ticking in the background, SDLViewport sleeps for any other.
 	SDL_SetHint( SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0" );
 	// App specific storage needs no permission, and players can still reach the inis over USB.
@@ -1050,17 +1058,35 @@ int main(int argc, char **argv)
 	static WCHAR* WideArgs[] = { ExePath, NULL };
 	GetModuleFileNameW( NULL, ExePath, ARRAY_COUNT(ExePath) );
 	__wargv = WideArgs;
+#elif UT_IOS
+	// SDL would draw the splash and setup screens with Metal, which takes the OpenGL flag off the window the game adopts.
+	SDL_SetHint( SDL_HINT_RENDER_DRIVER, "opengles2" );
+	// Out of the folder the Files app shows, and out of backups.
+	char Dir[1024];
+	SDL_snprintf( Dir, sizeof(Dir), "%s/Library/Caches", SDL_getenv( "HOME" ) );
+	setenv( "XDG_CACHE_HOME", Dir, 1 );
+	// The bundle is flat, the game folder sits beside the executable.
+	SDL_snprintf( Dir, sizeof(Dir), "%sSystem", SDL_GetBasePath() );
+	if( chdir(Dir) != 0 )
+		return 1;
 #endif
 	TCHAR CmdLine[4096] = TEXT("");
 	// Windows starts packaged apps with a -ServerName: activation argument, which the engine would take for its -server switch.
 #if !UT_UWP
 	appArgsToCmdLine( argc, argv, 1, CmdLine, ARRAY_COUNT(CmdLine) );
 #endif
+#if UT_IOS
+	// Touch is the main input, as on Android, whose activity passes the same.
+	appStrncat( CmdLine, TEXT(" -VIRTUALJOYSTICK"), ARRAY_COUNT(CmdLine) );
+#endif
 #if __SWITCH__
 	RememberProgram( argc > 0 ? argv[0] : NULL );
 	if( !CmdLine[0] )
 		LoadCommandLineFile( CmdLine, ARRAY_COUNT(CmdLine) );
 	return RunEngineWithLargeStack( CmdLine );
+#elif UT_IOS
+	// SDL's app delegate keeps the app on a black screen after main returns.
+	exit( RunEngine( CmdLine ) );
 #else
 	return RunEngine( CmdLine );
 #endif
@@ -1239,8 +1265,8 @@ snprintf(&blah, 1, "%d%d%d", GLoadedSDLDrv, GLoadedOpenGLDrv, GLoadedALAudio);
 					TArray<FString> Names;
 					new(Names) FString( appUserName() );
 					new(Names) FString( appComputerName() );
-#ifndef __ANDROID__
-					// Unix has no login name without a terminal, the home folder carries it there. On Android that folder is the app's.
+#if !UT_MOBILE
+					// Unix has no login name without a terminal, the home folder carries it there. On Android and iOS that folder is the app's.
 					if( const char* Home = SDL_GetUserFolder( SDL_FOLDER_HOME ) )
 					{
 						FString Folder = appFromUtf8( Home );

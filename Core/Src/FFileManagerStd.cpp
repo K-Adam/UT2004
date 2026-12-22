@@ -93,7 +93,7 @@ static FString LocalAppData()
 #endif
 
 // Windows keeps the player's folder in their local application data and the game folder when that can be written.
-// Unix keeps it in ~/.ut2004, macOS in ~/Library/Application Support/UT2004, unless home can't be written.
+// Unix keeps it in ~/.ut2004, macOS in ~/Library/Application Support/UT2004, iOS in the app's Documents, unless home can't be written.
 static FString PlayerDir()
 {
 #ifdef _WIN32
@@ -117,7 +117,10 @@ static FString PlayerDir()
 	// A path that is not UTF-8 decodes to "?"
 	if( Dir[0]!='/' )
 		return FString();
-#if __APPLE__
+#if UT_IOS
+	// What the Files app shows of the app, so players can copy content in and reach the inis and logs.
+	const char* Sub = "/Documents";
+#elif __APPLE__
 	const char* Sub = "/Library/Application Support/UT2004";
 #else
 	const char* Sub = "/.ut2004";

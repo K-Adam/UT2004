@@ -1,4 +1,4 @@
-// The .tar.xz unpacker of the hosted content, shared by the Android, Switch and UWP launchers.
+// The .tar.xz unpacker of the hosted content, shared by the Android, iOS, Switch and UWP launchers.
 
 #pragma once
 

@@ -116,6 +116,10 @@ static void CloseDeviceHaptic()
 	DeviceHapticInit = false;
 }
 
+#if UT_IOS
+void IOSVibrate( float Strength, int Milliseconds );
+#endif
+
 static void SDLRumble( FLOAT Low, FLOAT High, INT Milliseconds )
 {
 	if( USDLClient::Gamepad && SDL_RumbleGamepad( USDLClient::Gamepad, (Uint16)(Clamp(Low, 0.f, 1.f) * 65535), (Uint16)(Clamp(High, 0.f, 1.f) * 65535), Milliseconds ) )
@@ -124,6 +128,9 @@ static void SDLRumble( FLOAT Low, FLOAT High, INT Milliseconds )
 	// SDL lists Android's own vibrator first.
 	if( !USDLClient::VirtualPad )
 		return;
+#if UT_IOS
+	IOSVibrate( Clamp( Max(Low, High), 0.f, 1.f ), Milliseconds );
+#else
 	if( !DeviceHapticInit && (DeviceHapticInit = SDL_InitSubSystem( SDL_INIT_HAPTIC )) )
 	{
 		int Count = 0;
@@ -137,6 +144,7 @@ static void SDLRumble( FLOAT Low, FLOAT High, INT Milliseconds )
 	}
 	if( DeviceHaptic )
 		SDL_PlayHapticRumble( DeviceHaptic, Clamp( Max(Low, High), 0.f, 1.f ), Milliseconds );
+#endif
 }
 
 #if UT_UWP
@@ -499,8 +507,8 @@ void USDLClient::Tick()
   	for( INT i=0; i<Viewports.Num(); i++ )
 	{
 		USDLViewport* Viewport = CastChecked<USDLViewport>(Viewports(i));
-#if __ANDROID__ || __EMSCRIPTEN__
-		// An app in the background has no GL context, and a hidden page has nobody to draw for.
+#if UT_MOBILE || __EMSCRIPTEN__
+		// An app in the background has no GL context on Android and may not use the GPU on iOS, and a hidden page has nobody to draw for.
 		if( Window && (SDL_GetWindowFlags( Window ) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) )
 			continue;
 #endif
