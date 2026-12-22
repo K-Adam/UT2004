@@ -1025,7 +1025,7 @@ void FOpenGLRenderInterface::Draw(EPrimitiveType PrimitiveType,INT FirstIndex,IN
 	// the reflectivity of what it covers there.
 	UBOOL ReflectivityPass = (M.Reflectivity || M.Cutout) && !RenDev->GL.AlphaMask && RenDev->ScreenSpaceReflections;
 	UBOOL Blend = RenDev->GL.Blend;
-	UBOOL Coverage = M.Cutout && RenDev->World.Samples;
+	UBOOL Coverage = M.Cutout && RenDev->World.Samples && !RenDev->SampleMask;
 	if( M.Cutout )
 	{
 		glDepthMask(RenDev->GL.DepthMask = GL_TRUE);

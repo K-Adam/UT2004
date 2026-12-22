@@ -506,6 +506,7 @@ class UOpenGLRenderDevice : public URenderDevice
 			ParallelCompile,
 			ProgramBinaries,
 			RestartLists,
+			SampleMask,
 			SingleSampledPost;
 	INT		MaxTextureSize,
 			MaxAnisotropy,

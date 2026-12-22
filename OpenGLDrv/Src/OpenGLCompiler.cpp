@@ -1,5 +1,12 @@
 #include "OpenGLDrv.h"
 
+#if UT_UWP
+	// The Xbox GPU resets at the first foliage draw while the fade uses the sample mask, so UWP fades like WebGL.
+	#define OGL_IF_SAMPLE_MASK TEXT("#if 0\n")
+#else
+	#define OGL_IF_SAMPLE_MASK TEXT("#ifdef GL_OES_sample_variables\n")
+#endif
+
 struct FOpenGLModifierInfo
 {
 	UBOOL	ModifyTextureTransforms,
@@ -205,6 +212,8 @@ public:
 	UBOOL								Beam;
 	UBOOL								PerspectiveWorld,	// A material drawn into the world's view, not a particle, terrain layer or projector.
 										SoftAlpha;	// Its alpha fades somewhere, by a texture, vertex colour or constant.
+	INT									AlphaCoords,	// The coordinates and unit of the last texture that gives the alpha.
+										AlphaUnit;
 	INT									Heat;
 	UBOOL								Cube[OGL_MAX_TEXTURES];
 	FString*							ErrorString;
@@ -216,7 +225,7 @@ public:
 
 	FOpenGLCompiler(FOpenGLRenderInterface* InRI,FOpenGLMaterialState& InState,TArray<BYTE>& InKey,FString* InCode,FString* InErrorString,UMaterial** InErrorMaterial)
 	:	RI(InRI), S(InRI->CurrentState), State(InState), Key(InKey), KeyNum(0), Code(InCode), NumTemps(0)
-	,	EnvSampled(0), ReflE(INDEX_NONE), ReflMask(INDEX_NONE), Lit(INDEX_NONE), Light(INDEX_NONE), Beam(0), PerspectiveWorld(0), SoftAlpha(0), Heat(HEAT_None)
+	,	EnvSampled(0), ReflE(INDEX_NONE), ReflMask(INDEX_NONE), Lit(INDEX_NONE), Light(INDEX_NONE), Beam(0), PerspectiveWorld(0), SoftAlpha(0), AlphaCoords(INDEX_NONE), AlphaUnit(0), Heat(HEAT_None)
 	,	ErrorString(InErrorString), ErrorMaterial(InErrorMaterial), FogMode(FOG_Normal)
 	{
 		Time = RI->Viewport->Actor ? RI->Viewport->Actor->Level->TimeSeconds : 0.f;
@@ -349,6 +358,11 @@ public:
 		K(Cube[Unit]);
 
 		INT TC = TexCoord(Mod,Cube[Unit]);
+		if( !Detail && !Cube[Unit] && Texture != S->Lightmap )
+		{
+			AlphaCoords	= TC;
+			AlphaUnit	= Unit;
+		}
 		if( TC == INDEX_NONE )
 			return INDEX_NONE;
 		INT T = NewTemp();
@@ -370,6 +384,7 @@ public:
 		INT Unit = State.NumTextures++;
 		State.Textures[Unit] = RI->CacheTexture(Bitmap->GetRenderInterface());
 		SoftAlpha |= !State.Textures[Unit] || State.Textures[Unit]->SoftAlpha;
+		AlphaCoords = INDEX_NONE;
 		Cube[Unit] = 0;
 		State.SamplerFlags[Unit] = 0;
 		K(Cube[Unit]);
@@ -441,7 +456,9 @@ public:
 			return Fail(TEXT("Combiner must specify Material1"),Combiner);
 
 		INT A = Combined(Combiner->Material1,Mod);
+		INT CoordsA = AlphaCoords, UnitA = AlphaUnit;
 		INT B = Combined(Combiner->Material2,Mod);
+		INT CoordsB = AlphaCoords, UnitB = AlphaUnit;
 		if( A == INDEX_NONE || B == INDEX_NONE )
 			return INDEX_NONE;
 
@@ -507,6 +524,14 @@ public:
 			break;
 		}
 
+		// The outline that sharpens is that of the operand the alpha comes from.
+		UBOOL FromA = Combiner->AlphaOperation == AO_Use_Alpha_From_Material1
+			|| (Combiner->AlphaOperation == AO_Use_Mask && MaskSource == 0);
+		if( FromA || Combiner->AlphaOperation != AO_Use_Mask )
+		{
+			AlphaCoords	= FromA ? CoordsA : CoordsB;
+			AlphaUnit	= FromA ? UnitA : UnitB;
+		}
 		switch( Combiner->AlphaOperation )
 		{
 		case AO_Multiply:
@@ -673,13 +698,34 @@ public:
 					Emit(TEXT("\tfloat r%i = r%i.a / max(r%i.a, 0.0001);\n"),A,C,Lit);
 				else
 					Emit(TEXT("\tfloat r%i = r%i.a;\n"),A,C);
-				Emit(TEXT("\tr%i.a = clamp((r%i - %f) / max(fwidth(r%i), 0.0001) + 0.5, 0.0, 1.0)%s;\n"),C,A,Edge,A,
+				INT Sharp = NewTemp();
+				Emit(TEXT("\tfloat r%i = clamp((r%i - %f) / max(fwidth(r%i), 0.0001) + 0.5, 0.0, 1.0);\n"),Sharp,A,Edge,A);
+				// A minified twig averages below the edge in its mips and would break up, coverage keeps it thin and whole.
+				K(State.Cutout && AlphaCoords != INDEX_NONE);
+				if( State.Cutout && AlphaCoords != INDEX_NONE )
+				{
+					INT Texels = NewTemp();
+					Emit(TEXT("\tvec2 r%i = fwidth(r%i.xy) * vec2(textureSize(s%i, 0));\n"),Texels,AlphaCoords,AlphaUnit);
+					Emit(TEXT("\tr%i = mix(r%i, r%i, clamp(max(r%i.x, r%i.y) - 1.0, 0.0, 1.0));\n"),Sharp,Sharp,A,Texels,Texels);
+				}
+				Emit(TEXT("\tr%i.a = r%i%s;\n"),C,Sharp,
 					State.Cutout && Lit != INDEX_NONE ? *FString::Printf(TEXT(" * r%i.a"),Lit) : TEXT(""));
 				State.AlphaRef = 0.f;
 			}
 			Emit(TEXT("\tif (r%i.a <= AlphaRef) discard;\n"),C);
 		}
 		Emit(TEXT("\tFragColor = vec4(ApplyFog(r%i.rgb, %s), r%i.a);\n"),C,FogTarget(),C);
+		// Coverage by alpha per sample, as drivers differ in how much alpha to coverage covers. Sample 0, whose depth
+		// the post process reads, is covered last, so a faint fringe does not hide what is behind it.
+		if( State.Cutout )
+		{
+			Emit(OGL_IF_SAMPLE_MASK);
+			Emit(TEXT("\tif (gl_NumSamples > 1)\n\t{\n\t\tint Cover = 0;\n"));
+			Emit(TEXT("\t\tfor (int i = 0; i < min(gl_NumSamples, 32); i++)\n"));
+			Emit(TEXT("\t\t\tif (FragColor.a > 1.0 - (float(i) + 0.5) / float(gl_NumSamples)) Cover |= 1 << i;\n"));
+			Emit(TEXT("\t\tgl_SampleMask[0] = Cover%s;\n\t}\n"),S->Instanced ? TEXT(" & Mask") : TEXT(""));
+			Emit(TEXT("#endif\n"));
+		}
 		// Blended draws leave the reflection of the surface below. Modulating and darkening scale it like
 		// the colour, other blends keep it whole, as attachments share the blend and the alpha cannot
 		// both weight and hold the reflectivity.
@@ -759,6 +805,7 @@ public:
 		}
 
 		INT C = Combined(Diffuse,Mod);
+		INT DiffuseCoords = AlphaCoords, DiffuseUnit = AlphaUnit;
 		if( C == INDEX_NONE )
 			return 0;
 		if( !Unlit && ApplyLighting(C,S->UseStaticLighting || S->UseDynamicLighting,S->Lightmap != NULL) == INDEX_NONE )
@@ -800,6 +847,8 @@ public:
 
 		if( !Opacity )
 		{
+			AlphaCoords	= DiffuseCoords;
+			AlphaUnit	= DiffuseUnit;
 			if( SelfIllumination )
 				Emit(TEXT("\tr%i.rgb = mix(r%i.rgb, r%i.rgb, r%i.a);\n"),C,C,SI,SIMask);
 			UMaterial*	DetailMaterial	= Shader->Detail;
@@ -1360,12 +1409,6 @@ UBOOL FOpenGLRenderInterface::CompileMaterial(UMaterial* Material,FString* Error
 	// Two detail levels that hand over keep exactly one of them per sample. Each multisample gets its own
 	// threshold, which the resolve averages into a smooth fade. With a single sample the noise is new
 	// every frame instead, so the eye does the averaging. A hash, as gradient noise shifted per frame keeps a visible pattern.
-#if UT_UWP
-	// The Xbox GPU resets at the first foliage draw while the fade uses the sample mask, so UWP fades like WebGL.
-	#define OGL_IF_SAMPLE_MASK TEXT("#if 0\n")
-#else
-	#define OGL_IF_SAMPLE_MASK TEXT("#ifdef GL_OES_sample_variables\n")
-#endif
 	const TCHAR* Fade = CurrentState->Instanced ? TEXT("in vec2 vFade;\n") : TEXT("");
 	const TCHAR* Dissolve = CurrentState->Instanced
 		? TEXT("\tfloat Samples = 1.0;\n")

@@ -371,6 +371,7 @@ UBOOL UOpenGLRenderDevice::InitContext()
 	SupportsDXT1		= !VirtualMac && (S3TC || SDL_GL_ExtensionSupported("GL_EXT_texture_compression_dxt1"));
 	SupportsDXT35		= !VirtualMac && (S3TC || (SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt3") && SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt5")));
 	SupportsFloatTargets = SDL_GL_ExtensionSupported("GL_EXT_color_buffer_float");
+	SampleMask			= !UT_UWP && SDL_GL_ExtensionSupported("GL_OES_sample_variables");
 	DynamicVertexBuffer.MapRanges = DynamicIndexBuffer.MapRanges = !strstr((const ANSICHAR*)glGetString(GL_RENDERER),"ANGLE");
 	UBOOL AngleMetal = strstr((const ANSICHAR*)glGetString(GL_RENDERER),"ANGLE Metal") != NULL;
 	RestartLists = !AngleMetal;
@@ -400,7 +401,7 @@ UBOOL UOpenGLRenderDevice::InitContext()
 		if( MaxShaderCompilerThreads )
 			MaxShaderCompilerThreads(0xFFFFFFFF);
 	}
-	debugf(TEXT("OpenGLDrv: DXT1 %i, DXT3/5 %i, anisotropy %i, max texture %i, base vertex %i, parallel compile %i, sample variables %i"),SupportsDXT1,SupportsDXT35,MaxAnisotropy,MaxTextureSize,DrawElementsBaseVertex != NULL,ParallelCompile,SDL_GL_ExtensionSupported("GL_OES_sample_variables"));
+	debugf(TEXT("OpenGLDrv: DXT1 %i, DXT3/5 %i, anisotropy %i, max texture %i, base vertex %i, parallel compile %i, sample variables %i"),SupportsDXT1,SupportsDXT35,MaxAnisotropy,MaxTextureSize,DrawElementsBaseVertex != NULL,ParallelCompile,SampleMask);
 
 	// WebGL has no program binaries.
 	GLint BinaryFormats = 0;
