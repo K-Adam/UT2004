@@ -98,6 +98,7 @@ public:
 	INT		Width,
 			Height,
 			NumMips;
+	UBOOL	SoftAlpha;	// Its alpha fades rather than cutting a shape out.
 	GLuint	Framebuffer,
 			DepthStencil;
 	TArray<INT>	ChildRevisions;
@@ -110,7 +111,7 @@ public:
 private:
 	void Release();
 	void Allocate(GLenum InTarget,GLenum InFormat,INT InWidth,INT InHeight,INT InNumMips);
-	void Upload(GLenum Face,INT Level,FTexture* Source,INT SourceMip,ETextureFormat Format,INT MipWidth,INT MipHeight);
+	void Upload(GLenum Face,INT Level,FTexture* Source,INT SourceMip,ETextureFormat Format,INT MipWidth,INT MipHeight,UBOOL Measure);
 };
 
 class FOpenGLVertexStream : public FOpenGLResource
@@ -218,6 +219,7 @@ struct FOpenGLMaterialState
 					Beam,			// A fake light shaft, drawn after the rest of the level.
 					Heat,			// Writes how hot it looks into the world's alpha, for the heat haze.
 					DepthPass,		// Blended without depth, drawn again into depth where mostly opaque, so the post process fog sees it.
+					Cutout,			// A blended plant or fence drawn solid, its alpha is how much of the pixel it covers.
 					Reflectivity;	// Blends its reflectivity into the reflection's alpha.
 
 	void Reset();

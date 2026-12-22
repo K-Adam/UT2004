@@ -14,7 +14,7 @@ FOpenGLResource::~FOpenGLResource()
 
 FOpenGLTexture::FOpenGLTexture(UOpenGLRenderDevice* InRenDev,QWORD InCacheId)
 :	FOpenGLResource(InRenDev,InCacheId), Texture(0), Target(GL_TEXTURE_2D), InternalFormat(0)
-,	Width(0), Height(0), NumMips(0), Framebuffer(0), DepthStencil(0)
+,	Width(0), Height(0), NumMips(0), SoftAlpha(1), Framebuffer(0), DepthStencil(0)
 {}
 
 FOpenGLTexture::~FOpenGLTexture()
@@ -71,7 +71,20 @@ void FOpenGLTexture::Allocate(GLenum InTarget,GLenum InFormat,INT InWidth,INT In
 	glTexStorage2D(Target,NumMips,InternalFormat,Width,Height);
 }
 
-void FOpenGLTexture::Upload(GLenum Face,INT Level,FTexture* Source,INT SourceMip,ETextureFormat Format,INT MipWidth,INT MipHeight)
+// Leaves, grass and fences are mostly clear or opaque. Glass, smoke and clouds fade over more than they leave clear.
+static UBOOL IsSoftAlpha(const BYTE* RGBA,INT Count)
+{
+	INT Clear = 0, Mid = 0;
+	for( INT i=0; i<Count; i++ )
+	{
+		BYTE A = RGBA[i * 4 + 3];
+		Clear += A < 16;
+		Mid += A >= 16 && A < 240;
+	}
+	return Mid * 3 >= Count || Mid > Clear;
+}
+
+void FOpenGLTexture::Upload(GLenum Face,INT Level,FTexture* Source,INT SourceMip,ETextureFormat Format,INT MipWidth,INT MipHeight,UBOOL Measure)
 {
 	if( !Source )
 		return;
@@ -86,11 +99,16 @@ void FOpenGLTexture::Upload(GLenum Face,INT Level,FTexture* Source,INT SourceMip
 		if( InternalFormat != GL_RGBA8 )
 		{
 			glCompressedTexSubImage2D(Face,Level,0,0,MipWidth,MipHeight,InternalFormat,Size,Blocks.GetTypedData());
-			return;
+			if( !Measure )
+				return;
 		}
 		// Static lightmaps have no UTexture to decompress them, so squish decodes every DXT texture. It writes RGBA, as GL wants it.
 		TArray<BYTE> Data(MipWidth * MipHeight * 4);
 		squish::DecompressImage(Data.GetTypedData(),MipWidth,MipHeight,Blocks.GetTypedData(),Format == TEXF_DXT1 ? squish::kDxt1 : Format == TEXF_DXT3 ? squish::kDxt3 : squish::kDxt5);
+		if( Measure )
+			SoftAlpha = IsSoftAlpha(Data.GetTypedData(),MipWidth * MipHeight);
+		if( InternalFormat != GL_RGBA8 )
+			return;
 		glTexSubImage2D(Face,Level,0,0,MipWidth,MipHeight,GL_RGBA,GL_UNSIGNED_BYTE,Data.GetTypedData());
 		return;
 	}
@@ -119,6 +137,8 @@ void FOpenGLTexture::Upload(GLenum Face,INT Level,FTexture* Source,INT SourceMip
 		Source->GetTextureData(SourceMip,Data.GetTypedData(),MipWidth * 4,TEXF_RGBA8);
 	}
 
+	if( Measure )
+		SoftAlpha = IsSoftAlpha(Data.GetTypedData(),MipWidth * MipHeight);
 	SwapRedBlue(Data.GetTypedData(),MipWidth * MipHeight);
 	glTexSubImage2D(Face,Level,0,0,MipWidth,MipHeight,GL_RGBA,GL_UNSIGNED_BYTE,Data.GetTypedData());
 }
@@ -207,14 +227,19 @@ void FOpenGLTexture::Cache(FBaseTexture* Source)
 	else
 		BindForUpload(RenDev,Target,Texture);
 
+	// A mip of at most 256 still shows how the alpha is spread and keeps measuring cheap.
+	SoftAlpha = Format != TEXF_DXT1;
+	INT MeasureLevel = 0;
+	while( MeasureLevel < Levels - 1 && Max(TopWidth,TopHeight) >> MeasureLevel > 256 )
+		MeasureLevel++;
 	for( INT Level=0; Level<Levels; Level++ )
 	{
 		INT MipWidth = Max(1,TopWidth >> Level), MipHeight = Max(1,TopHeight >> Level);
 		if( Cubemap )
 			for( INT Face=0; Face<6; Face++ )
-				Upload(GL_TEXTURE_CUBE_MAP_POSITIVE_X + Face,Level,Cubemap->GetFace(Face),FirstMip + Level,Format,MipWidth,MipHeight);
+				Upload(GL_TEXTURE_CUBE_MAP_POSITIVE_X + Face,Level,Cubemap->GetFace(Face),FirstMip + Level,Format,MipWidth,MipHeight,0);
 		else
-			Upload(GL_TEXTURE_2D,Level,Plain,FirstMip + Level,Format,MipWidth,MipHeight);
+			Upload(GL_TEXTURE_2D,Level,Plain,FirstMip + Level,Format,MipWidth,MipHeight,Level == MeasureLevel && SoftAlpha);
 	}
 
 	unguard;

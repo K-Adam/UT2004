@@ -761,10 +761,12 @@ void FOpenGLRenderInterface::Commit()
 	// Wrapped at the period of the shader's waves, which keeps the time precise.
 	if( S->Instanced && Program->Wind != -1 )
 		glUniform4f(Program->Wind,S->InstanceWind.X,S->InstanceWind.Y,appFmod(S->InstanceWind.Z,1024.f),S->InstanceWind.W);
-	if( M.AlphaTest && Program->SentAlphaRef != M.AlphaRef )
+	// Multisampling turns a cutout's alpha into coverage, a single sample cuts it at half.
+	FLOAT AlphaRef = M.Cutout && !RenDev->World.Samples ? 0.5f : M.AlphaRef;
+	if( M.AlphaTest && Program->SentAlphaRef != AlphaRef )
 	{
-		Program->SentAlphaRef = M.AlphaRef;
-		glUniform1f(Program->AlphaRef,M.AlphaRef);
+		Program->SentAlphaRef = AlphaRef;
+		glUniform1f(Program->AlphaRef,AlphaRef);
 	}
 	for( INT i=0; i<M.NumMatrices; i++ )
 		if( appMemcmp(&Program->SentMatrices[i],&M.Matrices[i],sizeof(FMatrix)) != 0 )
@@ -1019,9 +1021,18 @@ void FOpenGLRenderInterface::Draw(EPrimitiveType PrimitiveType,INT FirstIndex,IN
 	// Only the perspective world's depth feeds the post process, flat labels and the HUD go to the overlay.
 	UBOOL DepthPass = M.DepthPass && InWorld && !S->RenderTarget && S->CameraToScreen.M[2][3] == 1.f;
 	// The mask that keeps blended draws off the heat haze in the world's alpha covers every attachment,
-	// so a puddle's reflectivity is drawn once more into the reflection's alpha alone.
-	UBOOL ReflectivityPass = M.Reflectivity && !RenDev->GL.AlphaMask && RenDev->ScreenSpaceReflections;
+	// so a puddle's reflectivity is drawn once more into the reflection's alpha alone. A cutout clears
+	// the reflectivity of what it covers there.
+	UBOOL ReflectivityPass = (M.Reflectivity || M.Cutout) && !RenDev->GL.AlphaMask && RenDev->ScreenSpaceReflections;
 	UBOOL Blend = RenDev->GL.Blend;
+	UBOOL Coverage = M.Cutout && RenDev->World.Samples;
+	if( M.Cutout )
+	{
+		glDepthMask(RenDev->GL.DepthMask = GL_TRUE);
+		SetCap(GL_BLEND,0,RenDev->GL.Blend);
+		if( Coverage )
+			glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+	}
 	for( INT Pass=0; Pass<3; Pass++ )
 	{
 		if( Pass == 1 )
@@ -1076,6 +1087,8 @@ void FOpenGLRenderInterface::Draw(EPrimitiveType PrimitiveType,INT FirstIndex,IN
 	}
 	if( DepthPass || ReflectivityPass )
 		glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,RenDev->GL.AlphaMask);
+	if( Coverage )
+		glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 	// A new layout cost a compile, a crash before the next flush would lose it.
 	if( Program->Layouts != Layouts )
 		RenDev->SaveProgram(Program);

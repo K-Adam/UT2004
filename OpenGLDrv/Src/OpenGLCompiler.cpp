@@ -203,6 +203,8 @@ public:
 										Lit,		// The dynamic and static lighting, once applied.
 										Light;		// All lighting multiplied into the colour.
 	UBOOL								Beam;
+	UBOOL								PerspectiveWorld,	// A material drawn into the world's view, not a particle, terrain layer or projector.
+										SoftAlpha;	// Its alpha fades somewhere, by a texture, vertex colour or constant.
 	INT									Heat;
 	UBOOL								Cube[OGL_MAX_TEXTURES];
 	FString*							ErrorString;
@@ -214,7 +216,7 @@ public:
 
 	FOpenGLCompiler(FOpenGLRenderInterface* InRI,FOpenGLMaterialState& InState,TArray<BYTE>& InKey,FString* InCode,FString* InErrorString,UMaterial** InErrorMaterial)
 	:	RI(InRI), S(InRI->CurrentState), State(InState), Key(InKey), KeyNum(0), Code(InCode), NumTemps(0)
-	,	EnvSampled(0), ReflE(INDEX_NONE), ReflMask(INDEX_NONE), Lit(INDEX_NONE), Light(INDEX_NONE), Beam(0), Heat(HEAT_None)
+	,	EnvSampled(0), ReflE(INDEX_NONE), ReflMask(INDEX_NONE), Lit(INDEX_NONE), Light(INDEX_NONE), Beam(0), PerspectiveWorld(0), SoftAlpha(0), Heat(HEAT_None)
 	,	ErrorString(InErrorString), ErrorMaterial(InErrorMaterial), FogMode(FOG_Normal)
 	{
 		Time = RI->Viewport->Actor ? RI->Viewport->Actor->Level->TimeSeconds : 0.f;
@@ -367,6 +369,7 @@ public:
 			return Fail(TEXT("Too many textures"),NULL);
 		INT Unit = State.NumTextures++;
 		State.Textures[Unit] = RI->CacheTexture(Bitmap->GetRenderInterface());
+		SoftAlpha |= !State.Textures[Unit] || State.Textures[Unit]->SoftAlpha;
 		Cube[Unit] = 0;
 		State.SamplerFlags[Unit] = 0;
 		K(Cube[Unit]);
@@ -393,7 +396,10 @@ public:
 			return SampleTriplanar(Triplanar);
 		UBitmapMaterial* Current = Bitmap->Get(RI->Viewport->CurrentTime,RI->Viewport);
 		FBaseTexture* Base = Current ? Current->GetRenderInterface() : NULL;
-		return SampleTexture(Base ? RI->CacheTexture(Base) : NULL,Bitmap->UClampMode,Bitmap->VClampMode,Mod,Detail);
+		FOpenGLTexture* Texture = Base ? RI->CacheTexture(Base) : NULL;
+		// A detail texture only tints.
+		SoftAlpha |= !Detail && (!Texture || Texture->SoftAlpha);
+		return SampleTexture(Texture,Bitmap->UClampMode,Bitmap->VClampMode,Mod,Detail);
 	}
 
 	INT Combined(UMaterial* InMaterial,FOpenGLModifierInfo Mod)
@@ -411,12 +417,17 @@ public:
 		}
 		if( (VertexColor = CheckMaterial<UVertexColor,MT_VertexColor>(Time,InMaterial,&Mod)) != NULL )
 		{
+			SoftAlpha = 1;
 			INT T = NewTemp();
 			Emit(TEXT("\tvec4 r%i = vDiffuse;\n"),T);
 			return T;
 		}
 		if( (ConstantMaterial = CheckMaterial<UConstantMaterial,MT_ConstantMaterial>(Time,InMaterial,&Mod)) != NULL )
-			return Constant(ConstantMaterial->GetColor(Time).Plane());
+		{
+			FColor Color = ConstantMaterial->GetColor(Time);
+			SoftAlpha |= Color.A < 255;
+			return Constant(Color.Plane());
+		}
 		if( (Bitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(Time,InMaterial,&Mod)) != NULL )
 			return Sample(Bitmap,Mod);
 		if( (Combiner = CheckMaterial<UCombiner,MT_Combiner>(Time,InMaterial,&Mod)) != NULL )
@@ -599,6 +610,7 @@ public:
 		if( Mod.AlphaBlend && State.SrcBlend == GL_ONE && State.DstBlend == GL_ZERO )
 			SetBlend(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,FogMode);
 		State.TwoSided |= Mod.TwoSided;
+		SoftAlpha |= Mod.Color.A < 255;
 		INT Tint = Constant(Mod.Color.Plane(),1);
 		if( Tint == INDEX_NONE )
 			return INDEX_NONE;
@@ -618,7 +630,7 @@ public:
 	// blend but modulation, where a half doubles back to it.
 	void SurfaceNormal()
 	{
-		if( State.SrcBlend == GL_ONE && State.DstBlend == GL_ZERO )
+		if( (State.SrcBlend == GL_ONE && State.DstBlend == GL_ZERO) || State.Cutout )
 			Emit(TEXT("\tNormal = dot(vWorldNormal, vWorldNormal) > 0.0 ? vec4(normalize(mat3(WorldToCamera) * vWorldNormal) * 0.5 + 0.5, 1.0) : vec4(0.0);\n"));
 		else if( State.DstBlend == GL_SRC_COLOR )
 			Emit(TEXT("\tNormal = vec4(0.5);\n"));
@@ -646,13 +658,23 @@ public:
 		K(State.AlphaTest);
 		if( State.AlphaTest )
 		{
-			// Multisampling smooths triangle edges, not the outline a plant's texture cuts. Its alpha becomes how
-			// much of the pixel the outline covers. A tree's leaves that only drop their clear texels blend
-			// softly from zero and have no outline to sharpen.
-			if( State.AlphaRef > 0.f && S->Instanced && State.SrcBlend == GL_SRC_ALPHA && State.DstBlend == GL_ONE_MINUS_SRC_ALPHA )
+			// A blended cutout is drawn solid, its faint rim would hide what draws later behind it. Its alpha becomes
+			// outline coverage, as multisampling only smooths triangle edges.
+			UBOOL Blended = State.SrcBlend == GL_SRC_ALPHA && State.DstBlend == GL_ONE_MINUS_SRC_ALPHA;
+			State.Cutout = PerspectiveWorld && !SoftAlpha && Blended && State.ZTest;
+			K(State.Cutout);
+			if( State.Cutout || (State.AlphaRef > 0.f && S->Instanced && Blended) )
 			{
-				K(appRound(State.AlphaRef * 255.f));
-				Emit(TEXT("\tr%i.a = clamp((r%i.a - %f) / max(fwidth(r%i.a), 0.0001) + 0.5, 0.0, 1.0);\n"),C,C,State.AlphaRef,C);
+				FLOAT Edge = State.Cutout ? Max(State.AlphaRef,0.5f) : State.AlphaRef;
+				K(appRound(Edge * 255.f));
+				// A fade by the vertex or lighting alpha stays a fade, only the texture's outline sharpens.
+				INT A = NewTemp();
+				if( State.Cutout && Lit != INDEX_NONE )
+					Emit(TEXT("\tfloat r%i = r%i.a / max(r%i.a, 0.0001);\n"),A,C,Lit);
+				else
+					Emit(TEXT("\tfloat r%i = r%i.a;\n"),A,C);
+				Emit(TEXT("\tr%i.a = clamp((r%i - %f) / max(fwidth(r%i), 0.0001) + 0.5, 0.0, 1.0)%s;\n"),C,A,Edge,A,
+					State.Cutout && Lit != INDEX_NONE ? *FString::Printf(TEXT(" * r%i.a"),Lit) : TEXT(""));
 				State.AlphaRef = 0.f;
 			}
 			Emit(TEXT("\tif (r%i.a <= AlphaRef) discard;\n"),C);
@@ -1246,11 +1268,12 @@ public:
 		||	(Base = CheckMaterial<UConstantMaterial,MT_ConstantMaterial>(Time,Material,&Mod)) != NULL
 		||	(Base = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(Time,Material,&Mod)) != NULL )
 		{
+			PerspectiveWorld = RI->InWorld && !S->RenderTarget && S->CameraToScreen.M[2][3] == 1.f;
 			if( !(Shader ? this->Shader(Shader,Mod) : Simple(Base,Mod)) )
 				return 0;
 			// Leaves and other cutouts, not particles, projectors or terrain layers. Reflective films such as
 			// puddles lie on the floor, their own depth would be a step that ambient occlusion and contact shadows outline.
-			State.DepthPass = !State.Beam && !State.Reflectivity && State.AlphaTest && !State.ZWrite && State.ZTest && State.DstBlend == GL_ONE_MINUS_SRC_ALPHA;
+			State.DepthPass = !State.Cutout && !State.Beam && !State.Reflectivity && State.AlphaTest && !State.ZWrite && State.ZTest && State.DstBlend == GL_ONE_MINUS_SRC_ALPHA;
 			return 1;
 		}
 		if( (Terrain = CheckMaterial<UTerrainMaterial,MT_TerrainMaterial>(Time,Material,&Mod)) != NULL )
